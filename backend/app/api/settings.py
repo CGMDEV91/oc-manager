@@ -1,0 +1,83 @@
+import re
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_app_settings, get_cipher
+from app.config import Settings
+from app.database import get_db
+from app.models import NotificationKind
+from app.security.auth import require_admin
+from app.security.crypto import CredentialCipher
+from app.services import backup, opencode_sync, ui_settings
+from app.utils import utcnow
+
+router = APIRouter(prefix="/api", tags=["settings"], dependencies=[Depends(require_admin)])
+
+
+class SettingsUpdate(BaseModel):
+    opencode_format: Literal["auto", "v1", "v2", ""] | None = Field(None, description="'' restores the env value")
+    opencode_config_filename: str | None = None
+    quota_thresholds: list[int] | None = None
+    muted_kinds: list[NotificationKind] | None = None
+
+    @field_validator("opencode_config_filename")
+    @classmethod
+    def _filename(cls, v):
+        if v and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}\.json", v):
+            raise ValueError("A plain file name ending in .json (no folders)")
+        return v
+
+    @field_validator("quota_thresholds")
+    @classmethod
+    def _thresholds(cls, v):
+        if v is not None and (not v or any(t < 1 or t > 100 for t in v)):
+            raise ValueError("Thresholds are percentages between 1 and 100")
+        return sorted(set(v)) if v else v
+
+
+def _current(settings: Settings, db: Session) -> dict:
+    stored = ui_settings.load(db)
+    fmt, source = opencode_sync.detect_format(settings)
+    return {"host": settings.host, "port": settings.port, "public_base_url": settings.public_base_url,
+            "timezone": settings.timezone, "limit_error_status_long": settings.limit_error_status_long,
+            "webhook_enabled": settings.webhook_enabled, "frontend_origin": settings.frontend_origin,
+            "opencode_config_path": str(settings.opencode_config_path.expanduser()),
+            "opencode_config_filename": settings.opencode_config_path.name,
+            "opencode_format": stored.get("opencode_format") or "", "effective_format": fmt, "format_source": source,
+            "quota_thresholds": settings.quota_thresholds, "muted_kinds": stored.get("muted_kinds", []),
+            "notification_kinds": [k.value for k in NotificationKind]}
+
+
+@router.get("/settings")
+def read_settings(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    return _current(settings, db)
+
+
+@router.put("/settings")
+def update_settings(payload: SettingsUpdate, request: Request, db: Session = Depends(get_db),
+                    settings: Settings = Depends(get_app_settings)):
+    values = payload.model_dump(exclude_unset=True, exclude_none=True, mode="json")
+    stored = ui_settings.save(db, values)
+    ui_settings.apply(settings, stored, request.app.state.setting_defaults)
+    return _current(settings, db)
+
+
+@router.get("/opencode/preview")
+def preview(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    cfg, fmt, src = opencode_sync.preview(db, settings)
+    return {"format": fmt, "format_source": src, "path": str(settings.opencode_config_path.expanduser()), "config": cfg}
+
+
+@router.post("/opencode/sync")
+def sync(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    return opencode_sync.sync(db, settings).as_dict()
+
+
+@router.post("/backup/export")
+def export_backup(db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher)):
+    """All data, encrypted as a whole with FAM_MASTER_KEY. Credentials stay individually encrypted inside."""
+    return Response(content=backup.export_blob(db, cipher), media_type="application/octet-stream",
+                    headers={"content-disposition": f'attachment; filename="fam-backup-{utcnow():%Y%m%d-%H%M%S}.enc"'})

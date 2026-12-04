@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+
+const account = {
+  id: 1, provider: 'gemini', display_name: 'Personal', slug: 'personal', key_hint: '…0001', project_id: 'demo-proj-1',
+  quota_scope: 'project:demo-proj-1', tier: 'free', legitimacy_ack: true, legitimacy_ack_at: '2026-12-03T10:00:00',
+  legitimacy_ack_reason: 'personal', enabled: true, status: 'limited', last_used_at: null, last_error: null,
+  last_error_class: null, recovery_at: '2026-12-04T08:00:00', recovery_estimated: false,
+}
+const alias = {
+  id: 1, alias_id: 'flash', qualified_id: 'free-accounts/flash', account_id: 1, account_name: 'Personal',
+  quota_scope: 'project:demo-proj-1', upstream_model: 'gemini-3.5-flash-lite', display_name: 'Gemini Flash',
+  context_limit: 1048576, output_limit: 65536, cap_tools: true, cap_vision: false, cap_reasoning: false, enabled: true,
+}
+const routes: Record<string, unknown> = {
+  '/api/auth/me': { username: 'admin' },
+  '/api/accounts': [account],
+  '/api/accounts/legal-notice': { text: 'Legal notice text' },
+  '/api/accounts/1/limits': { official_limits_url: 'https://example.test', limits: [
+    { model: 'm', dimension: 'rpd', used: 3, limit: null, limit_source: null, percent: null, blocked_until: null, blocked_estimated: false }] },
+  '/api/aliases': [alias],
+  '/api/usage/errors': [{ id: 1, ts: '2026-12-03T10:00:00', account_id: 1, account_name: 'Personal', model: 'm-flash', alias_id: 'flash',
+    error_class: 'rate_limit_minute', http_status: 429, severity: 'warning', dimension: 'tpm', limit: 250000 }],
+  '/api/accounts/1/models': { models: [
+    { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true },
+    { id: 'gemini-pro-latest', name: 'Gemini Pro Latest', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true }] },
+  '/api/stats': { timezone: 'Europe/Madrid', days: ['2026-12-03'], errors_by_class: { daily_limit: 1 },
+    limit_history: [{ ts: '2026-12-03T10:00:00', account_id: 1, alias_id: 'flash', model: 'm', error_class: 'daily_limit' }],
+    rows: [{ day: '2026-12-03', account_id: 1, alias_id: 'flash', model: 'm', requests: 4, input_tokens: 10, output_tokens: 2, errors: 1, rejected_locally: 0, estimated: 0 }] },
+  '/api/notifications/unread-count': { unread: 1 },
+  '/api/usage/live': { now: '2026-12-03T10:00:00Z', timezone: 'Europe/Madrid',
+    quota_day: { start: '2026-12-03T08:00:00Z', resets_at: '2026-12-04T08:00:00Z' },
+    totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])),
+    accounts: [{ id: 1, display_name: 'Personal', tier: 'free', status: 'available', enabled: true, quota_scope: 'project:demo-proj-1',
+      recovery_at: null, recovery_estimated: false, last_used_at: null,
+      totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])),
+      models: [{ model: 'gemini-3.5-flash-lite', aliases: ['flash'], windows: [
+        { dimension: 'rpm', window: 'minute', used: 2, limit: null, limit_source: null, percent: null, resets_at: null, blocked_until: null },
+        { dimension: 'tpm', window: 'minute', used: 1000, limit: 250000, limit_source: 'provider', percent: 0.4, resets_at: null, blocked_until: null },
+        { dimension: 'rpd', window: 'quota_day', used: 4, limit: null, limit_source: null, percent: null, resets_at: '2026-12-04T08:00:00Z', blocked_until: null },
+        { dimension: 'tpd', window: 'quota_day', used: 10, limit: null, limit_source: null, percent: null, resets_at: '2026-12-04T08:00:00Z', blocked_until: null }],
+        totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])) }] }],
+    models: [{ model: 'gemini-3.5-flash-lite', accounts: [1], totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])) }] },
+  '/api/notifications': [{ id: 1, ts: '2026-12-03T10:00:00', kind: 'quota_exhausted', severity: 'error', title: 'Daily limit reached', message: 'm', read: false }],
+  '/api/settings': { host: '0.0.0.0', port: 8787, public_base_url: 'http://127.0.0.1:8787', timezone: 'Europe/Madrid',
+    opencode_config_path: '/x/opencode.json', opencode_config_filename: 'opencode.json', opencode_format: '',
+    effective_format: 'v1', format_source: 'setting', quota_thresholds: [80, 95], muted_kinds: [],
+    notification_kinds: ['recovered'], webhook_enabled: false, limit_error_status_long: 403 },
+}
+let calls: { url: string; method: string; headers: Record<string, string>; body?: unknown }[] = []
+let loggedIn = true
+
+beforeEach(() => {
+  calls = []
+  loggedIn = true
+  location.hash = ''
+  vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body })
+    const path = url.split('?')[0]
+    if (path === '/api/auth/me' && !loggedIn) return Response.json({ detail: { message: 'Not logged in', setup_required: true } }, { status: 401 })
+    if (path === '/api/auth/login') { loggedIn = true; return Response.json({ username: 'admin' }) }
+    if (init.method !== 'GET') return Response.json({ opencode_sync: { ok: true } })
+    return path in routes ? Response.json(routes[path]) : Response.json({ detail: 'nf' }, { status: 404 })
+  })
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const go = (hash: string) => { location.hash = hash; render(<App />) }
+
+describe('dashboard', () => {
+  it('shows login with setup instructions, then the summary', async () => {
+    loggedIn = false
+    go('summary')
+    await screen.findByText(/No dashboard user yet/)
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'some-password-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await screen.findByText(/Daily limit reached/)
+    expect(screen.queryByText(/paid one/)).toBeNull()  // no advice to move to a paid account
+  })
+
+  it.each([
+    ['summary', 'project:demo-proj-1'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
+    ['usage', 'View usage'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'],
+  ])('renders the %s page', async (page, text) => {
+    go(page)
+    await waitFor(() => expect(screen.getAllByText(text, { exact: false }).length).toBeGreaterThan(0))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('requires the legal confirmation for free accounts and validates project_id', async () => {
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))
+    expect(await screen.findByText(/Legal notice text/)).toBeTruthy()
+    expect((screen.getByRole('checkbox') as HTMLInputElement).required).toBe(true)
+    fireEvent.change(screen.getByLabelText(/Google Cloud project_id/), { target: { value: 'Bad Project!' } })
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows no percentage without a known limit', async () => {
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Operations for Personal' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Quota' }))
+    expect(await screen.findByText('unknown')).toBeTruthy()
+    expect(screen.queryByText(/\d %/)).toBeNull()
+  })
+
+  it('lists one row per account and a summary per model on the usage page', async () => {
+    go('usage')
+    expect(await screen.findByRole('link', { name: 'View usage of Personal' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'By model' })).toBeTruthy()
+    expect(screen.getAllByText('What is this page and what can I do here?').length).toBe(1)
+    expect(screen.getAllByText('gemini-3.5-flash-lite').length).toBeGreaterThan(0)
+  })
+
+  it('adds accounts and models only from the accounts page', async () => {
+    go('models')
+    await screen.findByText('free-accounts/flash')
+    expect(screen.queryByRole('button', { name: 'Add model' })).toBeNull()
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Operations for Personal' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add models', 'Test connection', 'Quota', 'Edit', 'Disable', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add models' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(await screen.findByText('Add models to Personal')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Gemini Pro Latest/ }))
+    expect(screen.getByDisplayValue('Personal')).toBeTruthy()  // one model: exactly the account name
+    fireEvent.click(screen.getByRole('checkbox', { name: /Gemini 3.5 Flash/ }))
+    expect(screen.getByDisplayValue('Personal Gemini Pro Latest')).toBeTruthy()  // several: account + model name
+    fireEvent.change(screen.getByDisplayValue('Personal Gemini 3.5 Flash'), { target: { value: 'My Flash' } })
+    expect(screen.getByDisplayValue('My Flash')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 models' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases'))).toHaveLength(2))
+    const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
+    expect(names.sort()).toEqual(['My Flash', 'Personal Gemini Pro Latest'])
+  })
+
+  it('shows Claude-Code-style meters only against known limits and switches period', async () => {
+    go('usage/1')
+    expect(await screen.findByText('Latest messages')).toBeTruthy()
+    expect(await screen.findByText('Input tokens per minute')).toBeTruthy()
+    const meters = screen.getAllByRole('meter')
+    expect(meters.filter((m) => m.getAttribute('aria-valuenow') !== null)).toHaveLength(1)  // only TPM has a limit
+    expect(screen.getAllByText('limit unknown').length).toBe(3)
+    fireEvent.click(screen.getByRole('button', { name: 'All time' }))
+    expect(screen.getByRole('button', { name: 'All time' }).getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/stats?days=90'))).toBe(true))
+  })
+
+  it('sends the CSRF header on writes', async () => {
+    go('models')
+    fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.headers['x-fam-csrf'] === '1')).toBe(true))
+  })
+
+  it('lists errors by model and filters them by level', async () => {
+    go('errors/1')
+    expect((await screen.findAllByText('Per-minute limit reached: input tokens per minute (250,000)')).length).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Errors' }))
+    expect(screen.getByText('No errors with these filters.')).toBeTruthy()
+  })
+})

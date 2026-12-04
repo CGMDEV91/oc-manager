@@ -1,0 +1,8 @@
+{
+ "status": 200,
+ "sse": [
+  "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"extra_content\":{\"google\":{\"thought_signature\":\"EqMBCqABAVjVB3vJyi9xgze6/INtkUwWyuGV3zAWIJsT3V1DvuZc2OrTiUQMtl2mpGwESS9ZzcDh6+MmKIPV4uhU10aHbq4H/pABBB1Der26PW0VUFLmMihNPk0TNpoVYEUrxLWQ1XeEX5mV2yRI8ajOFyuYvETKkoQAfbaktk7epcaoUmgg/AQr+QV4DH0drV9pLehrPIzEgNhhEHSuIjf3oblulQ==\"}},\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Madrid\\\"}\",\"name\":\"get_weather\"},\"id\":\"call_6597594252489057110\",\"type\":\"function\"}]},\"index\":0}],\"created\":1796301894,\"id\":\"RmQRa8PmDsjOvdIP_oeDqQg\",\"model\":\"gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":16,\"prompt_tokens\":53,\"total_tokens\":69}}",
+  "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"index\":0}],\"created\":1796301894,\"id\":\"RmQRa8PmDsjOvdIP_oeDqQg\",\"model\":\"gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":16,\"prompt_tokens\":53,\"total_tokens\":69}}",
+  "data: [DONE]"
+ ]
+}

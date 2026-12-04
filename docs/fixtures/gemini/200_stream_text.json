@@ -1,0 +1,9 @@
+{
+ "status": 200,
+ "sse": [
+  "data: {\"choices\":[{\"delta\":{\"content\":\"1,\",\"role\":\"assistant\"},\"index\":0}],\"created\":1796301894,\"id\":\"RWQRa-CxKNGd3boPvfHV4Ac\",\"model\":\"gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":2,\"prompt_tokens\":9,\"total_tokens\":11}}",
+  "data: {\"choices\":[{\"delta\":{\"content\":\" 2, 3, 4, 5.\",\"role\":\"assistant\"},\"index\":0}],\"created\":1796301894,\"id\":\"RWQRa-CxKNGd3boPvfHV4Ac\",\"model\":\"gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":14,\"prompt_tokens\":9,\"total_tokens\":23}}",
+  "data: {\"choices\":[{\"delta\":{\"extra_content\":{\"google\":{\"thought_signature\":\"EqQBCqEBAVjVB3sw9nb9C+YfPjud+niRbSz2b8ZG4hTvWX4Y7/P1hNMAMJZRtfzBp7FbNgvvvyiRxGzsbC2+ZYqKq7aSwwiq28U7yU/Nn7VpftQDABmDhyLoFosjcYoEmZ403GWfe5ZM5mKKAFPA4UWaowNot+Cw8nW/fdnVMbyz0bgmab0fYkJzDH+529QH13aQdLlLjjCzuTMvgKZAfhyK+NtaJkU=\"}},\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"index\":0}],\"created\":1796301894,\"id\":\"RWQRa-CxKNGd3boPvfHV4Ac\",\"model\":\"gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":14,\"prompt_tokens\":9,\"total_tokens\":23}}",
+  "data: [DONE]"
+ ]
+}

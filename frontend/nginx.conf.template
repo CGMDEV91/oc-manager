@@ -1,0 +1,36 @@
+# Template: the nginx image fills ${FAM_DASHBOARD_HOST} at start (envsubst only replaces variables that are set).
+server_tokens off;
+
+server {
+    listen 80 default_server;
+    return 444;                      # unknown Host header (DNS rebinding): close the connection
+}
+
+server {
+    listen 80;
+    server_name 127.0.0.1 localhost ${FAM_DASHBOARD_HOST};
+    root /usr/share/nginx/html;
+
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+    location /api/ {
+        # Docker DNS, re-resolved so a recreated backend container is picked up.
+        resolver 127.0.0.11 valid=10s;
+        set $backend http://fam-backend:8787;
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        # The backend sends its own security headers.
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Content-Security-Policy;
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

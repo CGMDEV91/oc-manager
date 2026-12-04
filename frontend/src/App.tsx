@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Icon, Logo, type IconName } from './components/icons'
+import { useLoad } from './hooks/useLoad'
+import Accounts from './pages/Accounts'
+import Errors from './pages/Errors'
+import Login from './pages/Login'
+import Models from './pages/Models'
+import Notifications from './pages/Notifications'
+import Settings from './pages/Settings'
+import Summary from './pages/Summary'
+import Usage from './pages/Usage'
+import { api, ApiError, setUnauthorizedHandler } from './services/api'
+
+const PAGES = {
+  summary: { label: 'Overview', icon: 'overview', component: Summary },
+  usage: { label: 'Usage', icon: 'usage', component: Usage },
+  errors: { label: 'Errors', icon: 'alert', component: Errors },
+  accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
+  models: { label: 'Models', icon: 'models', component: Models },
+  notifications: { label: 'Notifications', icon: 'bell', component: Notifications },
+  settings: { label: 'Settings', icon: 'settings', component: Settings },
+} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element }>
+type PageKey = keyof typeof PAGES
+const pageFromHash = (): PageKey => {
+  const key = location.hash.slice(1).split('/')[0]
+  return key in PAGES ? (key as PageKey) : 'summary'
+}
+
+type Theme = 'dark' | 'light'
+// Preferences are cosmetic: if storage is unavailable, fall back to defaults.
+const pref = {
+  get: (k: string) => { try { return globalThis.localStorage?.getItem(k) ?? null } catch { return null } },
+  set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v) } catch { /* ignore */ } },
+}
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => (new URLSearchParams(location.search).get('theme') as Theme) || (pref.get('fam-theme') as Theme) || 'dark')
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    pref.set('fam-theme', theme)
+  }, [theme])
+  return [theme, () => setTheme(theme === 'dark' ? 'light' : 'dark')]
+}
+
+export function Backdrop() {
+  return (
+    <div className="backdrop" aria-hidden="true">
+      <div className="blob blob-1" /><div className="blob blob-2" /><div className="blob blob-3" />
+    </div>
+  )
+}
+
+function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate }: {
+  page: PageKey; collapsed: boolean; onToggle: () => void; unread: number; user: string; onLogout: () => void; onNavigate: () => void
+}) {
+  return (
+    <aside className={`card flex h-full flex-col rounded-[20px] p-3 transition-[width] duration-300 ${collapsed ? 'w-[72px]' : 'w-[244px]'}`}>
+      <div className="flex items-center gap-3 px-1.5 pb-4 pt-1">
+        <Logo />
+        {!collapsed && (
+          <div className="leading-tight">
+            <div className="text-[14px] font-semibold">Accounts Manager</div>
+            <div className="muted text-[11px]">for OpenCode</div>
+          </div>
+        )}
+      </div>
+      {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
+      <nav className="flex flex-col gap-1 pl-3 -ml-3" aria-label="Main">
+        {(Object.keys(PAGES) as PageKey[]).map((key) => (
+          <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page ? 'page' : undefined}
+            className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
+            <Icon name={PAGES[key].icon} />
+            {!collapsed && <span className="flex-1">{PAGES[key].label}</span>}
+            {key === 'notifications' && unread > 0 && (
+              <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
+                style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
+            )}
+          </a>
+        ))}
+      </nav>
+      <div className="mt-auto space-y-2 pt-4">
+        {!collapsed && (
+          <div className="rounded-xl border border-[var(--border)] p-3 text-xs" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent)' }}>
+            <div className="mb-1 flex items-center gap-1.5 font-semibold"><Icon name="shield" size={14} /> You stay in control</div>
+            <div className="muted">Accounts are never switched automatically. Pick another model in OpenCode when one hits a limit.</div>
+          </div>
+        )}
+        <div className={`flex items-center gap-2 rounded-xl p-1.5 ${collapsed ? 'flex-col' : ''}`}>
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold uppercase"
+            style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', color: 'var(--accent-ink)' }}>{user.slice(0, 2)}</div>
+          {!collapsed && <div className="min-w-0 flex-1 truncate text-[13px] font-medium">{user}</div>}
+          <button className="icon-btn h-8 w-8" onClick={onLogout} title="Log out" aria-label={`Log out (${user})`}><Icon name="logout" size={16} /></button>
+        </div>
+        <button className="icon-btn hidden h-8 w-full lg:grid" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <Icon name={collapsed ? 'expand' : 'collapse'} size={16} />
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+export default function App() {
+  const [user, setUser] = useState<string | null | undefined>(undefined) // undefined = checking
+  const [setupRequired, setSetupRequired] = useState(false)
+  const [page, setPage] = useState<PageKey>(pageFromHash)
+  const [theme, toggleTheme] = useTheme()
+  const [collapsed, setCollapsed] = useState(() => pref.get('fam-sidebar') === 'collapsed')
+  const [drawer, setDrawer] = useState(false)
+
+  const check = useCallback(async () => {
+    try {
+      setUser((await api<{ username: string }>('/auth/me')).username)
+    } catch (e) {
+      setSetupRequired(Boolean((e as ApiError & { detail?: any }).detail?.setup_required))
+      setUser(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null))
+    void check()
+    const onHash = () => { setPage(pageFromHash()); setDrawer(false) }
+    addEventListener('hashchange', onHash)
+    return () => removeEventListener('hashchange', onHash)
+  }, [check])
+  useEffect(() => { pref.set('fam-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
+
+  if (user === undefined) return <><Backdrop /><div className="relative grid min-h-screen place-items-center"><Logo size={44} /></div></>
+  if (user === null) return <><Backdrop /><Login setupRequired={setupRequired} onLogin={check} /></>
+
+  const logout = async () => { await api('/auth/logout', 'POST'); setUser(null) }
+  return <Shell {...{ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout }} />
+}
+
+function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout }: {
+  page: PageKey; user: string; theme: Theme; toggleTheme: () => void; collapsed: boolean; setCollapsed: (v: boolean) => void
+  drawer: boolean; setDrawer: (v: boolean) => void; logout: () => void
+}) {
+  const unread = useLoad<{ unread: number }>('/notifications/unread-count', 20000).data?.unread ?? 0
+  const Current = PAGES[page].component
+  const sidebar = (mobile: boolean) => (
+    <Sidebar page={page} collapsed={!mobile && collapsed} onToggle={() => setCollapsed(!collapsed)} unread={unread}
+      user={user} onLogout={logout} onNavigate={() => setDrawer(false)} />
+  )
+  return (
+    <>
+      <Backdrop />
+      <div className="relative z-[1] flex min-h-screen gap-5 p-3 lg:p-4">
+        <div className="sticky top-4 hidden h-[calc(100vh-2rem)] lg:block">{sidebar(false)}</div>
+        {drawer && (
+          <div className="fixed inset-0 z-30 lg:hidden" onClick={() => setDrawer(false)}>
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div className="anim-in absolute inset-y-3 left-3" onClick={(e) => e.stopPropagation()}>{sidebar(true)}</div>
+          </div>
+        )}
+        <main className="min-w-0 flex-1">
+          <header className="mb-6 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button className="icon-btn lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" /></button>
+              <div className="muted flex items-center gap-2 text-[13px]">
+                <span>Workspace</span><span>/</span><span className="text-[var(--ink)]">{PAGES[page].label}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="pill hidden sm:inline-flex"><span className="dot-live" /> Live on 127.0.0.1</span>
+              <a href="#notifications" className="icon-btn relative" aria-label={`Notifications (${unread} unread)`}>
+                <Icon name="bell" size={17} />
+                {unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)]" style={{ background: 'var(--accent)' }} />}
+              </a>
+              <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+              </button>
+            </div>
+          </header>
+          <div key={page} className="mx-auto max-w-[1280px]"><Current /></div>
+        </main>
+      </div>
+    </>
+  )
+}

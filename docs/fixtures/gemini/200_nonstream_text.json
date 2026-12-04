@@ -1,0 +1,29 @@
+{
+ "status": 200,
+ "body": {
+  "choices": [
+   {
+    "finish_reason": "stop",
+    "index": 0,
+    "message": {
+     "content": "Hola",
+     "extra_content": {
+      "google": {
+       "thought_signature": "EqQBCqEBAVjVB3vuNmGDNAyD09CaBB9WiWkmUbQgtEC9H+ZyvyP/SZ0cpB9mQ5u1iGAjwec/06mlMBPfg5FZsHJiSQMX27CH97K8Zz74nX69STO+Vwdiu9XqF57icc79EwZtW9Eyp5PEqNRk+lL2JRf1qLt5oE9XAS9jIEoEnchaT11cpK2Zh9NKbTM3/irvRMrElk7HoZbjIj2r3pcME4SrgEycaFc="
+      }
+     },
+     "role": "assistant"
+    }
+   }
+  ],
+  "created": 1796301893,
+  "id": "RGQRa5a0IvrjnsEPmLKLwAY",
+  "model": "gemini-3.5-flash-lite",
+  "object": "chat.completion",
+  "usage": {
+   "completion_tokens": 1,
+   "prompt_tokens": 9,
+   "total_tokens": 10
+  }
+ }
+}

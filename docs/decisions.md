@@ -1,0 +1,201 @@
+# Architecture decisions (ADRs)
+
+Format: context → decision → consequences. ADR-001…011 accepted on 2026-12-03 (end of Phase 0). ADR-004 was approved with "403, configurable".
+
+## ADR-001 — OpenCode config format: V1 by default, V2 detected by version
+- **Context**: OpenCode 1.19.6 only loads `provider` (V1). It ignores `providers` (V2), which is what the current docs describe for 2.x (research §1.1).
+- **Decision**:
+  - `opencode_sync` supports both formats.
+  - It picks automatically from `opencode --version`: major < 2 → V1, ≥ 2 → V2.
+  - A manual override is available in Settings.
+- **Consequences**:
+  - The V2 generator is tested only against the schema until 2.x is installed.
+  - V2 → `providers.free-accounts{package, env:["FAM_API_TOKEN"], settings.baseURL, models.<alias>{modelID, name, limit, capabilities}}`.
+
+## ADR-002 — Own config file, loaded with `OPENCODE_CONFIG`
+- **Context**: `OPENCODE_CONFIG` merges on top of the global config (research §1.2). Arrays are replaced, not merged, and the user's global config restricts `enabled_providers`.
+- **Decision**:
+  - The app writes `~/.config/opencode-accounts-manager/opencode.json` (configurable path) with an atomic write (tmp + `os.replace`).
+  - It **reads** the effective `enabled_providers` from the global/project config and writes the union with `free-accounts`. It also keeps `disabled_providers` without our ID.
+  - It never writes the personal `opencode.json`. The shared-file mode (backup, write only our key, validate) stays as a documented fallback but is off.
+- **Consequences**:
+  - The user launches OpenCode with `OPENCODE_CONFIG=...`, documented as an alias in `opencode-setup.md`.
+  - If the user changes their `enabled_providers`, they need to run "Sync now" again. The dashboard warns when it detects a mismatch.
+
+## ADR-003 — The catalog needs an OpenCode restart
+- **Context**: OpenCode doesn't call `/v1/models` and doesn't hot-reload `OPENCODE_CONFIG` (research §1.3).
+- **Decision**:
+  - After each sync, the dashboard and the API say "Restart OpenCode to see the changes in /models".
+  - `/v1/models` is still implemented for other clients and to diagnose problems.
+- **Consequences**: we document it in `opencode-setup.md`.
+- **Disabling an alias**: the generated config only includes enabled aliases. If OpenCode hasn't been restarted yet, the proxy answers the old alias with a clear 404 (`model_disabled`, "Reinicia OpenCode…").
+
+## ADR-004 — Limit errors: status depends on the time to recovery (accepted: 403, configurable)
+- **Context**:
+  - OpenCode retries 429s with backoff and honours `retry-after`. A daily limit reported as 429 either hangs OpenCode or delays the message.
+  - With 400/402/403, OpenCode shows our message immediately with a single request (research §1.6).
+  - The brief asks for a "429 in OpenAI format".
+- **Decision**:
+  - `rate_limit_minute` (recovery ≤ 60 s) → **429** with `retry-after: <retryDelay>`. OpenCode retries by itself on the **same** account, which isn't rotation. While `recovery_at` hasn't passed, the proxy answers from its own state and doesn't hit Gemini.
+  - `daily_limit` / `monthly_limit` / `quota_exhausted` (recovery far away) → **non-retryable status**, default **403**, with `type:"rate_limit_exceeded"`, `code:"daily_limit"` and the readable message (time in Europe/Madrid plus alternatives from another `quota_scope`). The status is configurable in Settings (`limit_error_status_long`: 429 | 402 | 403).
+  - The response body is always in OpenAI format: `{"error":{"message","type","code","param":null}}`.
+- **Consequences**:
+  - The message appears in the TUI in under 1 s.
+  - It departs from the brief's literal "429". That's why it's configurable and why I'm asking for your approval.
+
+## ADR-005 — Classifying Gemini errors
+- **Context**: errors come in Google format inside a JSON array, with full `details` (research §2.3).
+- **Decision**: the classifier normalises both forms (`[{error}]` and `{error}`), then classifies by HTTP status, `status`, `details[].@type`, `quotaId` and `message`.
+
+  | Condition | Class |
+  |---|---|
+  | 429 + `quotaId ~ PerMinute` | `rate_limit_minute` (TPM if `quotaMetric ~ token`) |
+  | 429 + `PerDay` | `daily_limit`, `recovery_at` = next midnight Pacific time |
+  | 429 without a recognisable quota | `quota_exhausted`; `recovery_at` comes from `retryDelay`, or is an estimate marked `estimated` |
+  | 401 / 403 `PERMISSION_DENIED` / "API key not valid" / "leaked" | `auth_error` |
+  | 404 / "no longer available" | `model_unavailable` (at alias level, not the account) |
+  | 400 + "token count exceeds" / context | `context_too_long` |
+  | 503 / 500 / 504 | `upstream_error` |
+  | httpx errors | `network_error` |
+
+  - `quotaValue` is saved to `QuotaState` with `source=provider`.
+  - There are tests for each class with the fixtures in `docs/fixtures/gemini/`, which will move to `backend/app/tests/fixtures/`.
+
+## ADR-006 — The proxy preserves `thought_signature`
+- **Context**: OpenCode drops `extra_content.google.thought_signature`, which leads to a 400 on the second tool turn (research §2.2).
+- **Decision**:
+  - The proxy caches `tool_call_id → extra_content` per account, in memory with a TTL plus a bounded LRU. It's metadata, not a prompt.
+  - It re-injects the cached value into the assistant `tool_calls` that lack one.
+  - It passes everything else through without changes, unknown fields included.
+- **Consequences**:
+  - After a backend restart, an old session can fail with a 400 on the next tool turn. That gets classified as `upstream_error` with a hint to "retry the turn".
+  - Optional: persist the cache in SQLite (signatures are opaque, not prompts).
+
+## ADR-007 — Streaming usage
+- **Context**: Gemini sends cumulative `usage` in every chunk, has no `choices:[]` chunk, and ends a tool stream with `finish_reason:"stop"`.
+- **Decision**:
+  - The proxy keeps the **last** `usage` it sees and logs it in a `finally` (also if the client disconnects).
+  - It doesn't rewrite `finish_reason`, because OpenCode works with it as is.
+  - If no `usage` arrives, it logs `estimated=true` with a local estimate (chars/4).
+
+## ADR-008 — Model list ≠ availability
+- **Decision**:
+  - "Test connection" sends a minimal call (`max_tokens:1`) to the chosen `upstream_model`.
+  - The model list (prefixed `models/`) is only used to suggest models.
+  - Per-model 404 and 503 errors don't change the account's status.
+
+## ADR-009 — Use terms
+- **Decision**:
+  - Single-user, local only (`127.0.0.1`). Never offered to third parties (APIs ToS §4(a)(1)).
+  - A free-tier Gemini account requires `legitimacy_ack`, with date and the text that was accepted.
+  - The dashboard gives no advice about moving to a paid account (removed on the user's request): it only states that nothing switches automatically.
+  - No automatic rotation.
+  - If the app were ever shared with users in the EEA, it would have to use paid projects only (Gemini Additional Terms).
+
+## ADR-010 — Cerebras out of scope
+`ProviderAdapter` (an abstract class) is defined with `chat()`, `list_models()`, `test_connection()`, `classify_error()` and `quota_scope()`. Only `GeminiAdapter` is implemented.
+
+## ADR-011 — Structure and dev environment
+- We keep the structure from the brief. The Gemini fixtures live in `backend/app/tests/fixtures/gemini/`.
+- Synthetic fixtures carry the `.synthetic.json` suffix and a `_synthetic` field saying where they come from.
+- The host has no `pip` or `ensurepip`, so the backend is developed and tested in Docker (`backend/Dockerfile`, `dev` stage = pytest, `runtime` stage = app). This is the runtime Phase 4 targets anyway.
+- Since Phase 4 the app runs with Docker Compose (`oc-manager start`).
+- Until the login lands (Phase 3), `/api/*` is protected with a Bearer token, `FAM_ADMIN_TOKEN`.
+
+## ADR-012 — Limit blocks per (account, model), not per account
+- **Context**: the real `quotaId` is `…PerProjectPerModel…`. An RPM on `flash-lite` doesn't affect `pro` in the same project.
+- **Decision**:
+  - `QuotaState` stores `blocked_until`, `blocked_estimated` and `last_error_class` for each (account, model, dimension).
+  - `Account.status` is **derived from those blocks**: `limited` while any block is active, and `recovery_at` is the earliest unblock time.
+  - Recovery is lazy, evaluated on each read or request. Phase 2 adds the periodic task and the notifications.
+- **Consequences**:
+  - While a block is active, the proxy answers from its own state (`served_from_state=true`). That's what keeps OpenCode's retries from reaching Gemini.
+  - Alternatives exclude any alias with an active block or with the same `quota_scope`.
+
+## ADR-013 — Invalid key = 400, not 401
+- **Context**: Gemini answers an invalid key with **400 `INVALID_ARGUMENT` "Please pass a valid API key"**. This is a real capture.
+- **Decision**:
+  - The classifier detects `auth_error` by message as well as by status.
+  - The proxy returns 403 `upstream_auth_failed` to OpenCode and puts the account in `auth_failed`. Later requests are answered from state.
+  - The status is cleared when the key is rotated or when "test connection" succeeds.
+
+## ADR-014 — Local consumption is informative, never blocking
+- **Context**: Gemini does not report remaining quota. Local counters miss usage made outside this app.
+- **Decision**:
+  - `used` is computed from `usage_events` (successful upstream requests, or input tokens for TPM/TPD) and is always labelled `local_estimate`.
+  - Limits come only from the provider (`quotaValue` in a 429) or from manual configuration (`PUT /api/accounts/{id}/limits`). The configured one wins. Without a limit there is no percentage.
+  - 80 % / 95 % warnings fire once per window. Reaching 100 % locally never blocks a request: only a provider error does.
+  - Per-minute windows are rolling 60 s (an estimate); daily and monthly windows follow Pacific time.
+
+## ADR-015 — Recovery and notifications
+- A background task (every `FAM_RECOVERY_INTERVAL_S`) clears expired blocks, optionally probing `GET /models` first. That detects revoked keys without spending generation quota; it cannot prove that quota is really back.
+- Blocks are keyed on the model the alias sends, not on the model name the provider reports (they differ for `-latest` aliases).
+- Notifications are stored (dashboard), logged as structured JSON, and optionally POSTed to a webhook (off by default). Repeats are suppressed with a dedup key; an account can mute kinds via `notification_prefs: {"muted": [...]}`.
+- Model discovery records a baseline on its first run and only notifies about models that appear later.
+
+## ADR-016 — Dashboard authentication
+- Users are created from the command line (`oc-manager password`), never from a web "first run" page that anyone on the machine could claim.
+- argon2id hashes; server-side sessions (only the token's hash is stored) in an HttpOnly, SameSite=Strict cookie limited to `/api`.
+- Writes with a cookie also require the `x-fam-csrf` header: SameSite alone treats other localhost ports as the same site.
+- The admin bearer token keeps working for scripts. The cookie never grants access to `/v1/*`.
+- The dashboard is served by nginx, which proxies `/api` (same origin). CORS only allows `FAM_FRONTEND_ORIGIN`.
+- Login rate limiting and security headers are Phase 4.
+
+## ADR-017 — What the dashboard may change
+- Host, port, public URL and time zone come from `.env` (shown read-only).
+- Editable: config format, config **file name** (not the folder), warning thresholds and muted notification kinds.
+- The backup is a single Fernet blob with the master key and excludes dashboard users and sessions. Restore is Phase 4.
+
+## ADR-018 — Compose deployment
+- Backend and dashboard, both published on 127.0.0.1 only, with healthchecks.
+- The database is a bind mount (`./data`) so it is easy to inspect and copy. The backend runs with the host user's UID/GID and no capabilities.
+- The OpenCode config folder of the app is mounted read-write; the user's `~/.config/opencode` is read-only.
+- The image has no `opencode` binary: set `FAM_OPENCODE_FORMAT=v2` when using OpenCode 2.x.
+
+## ADR-019 — Hardening and backups
+- Login rate limit (5 per user, 20 global, per 5 minutes), security headers, allowed `Host` list, API docs disabled.
+- Two leaks fixed: FastAPI's default validation error echoed the input (API keys, passwords), and tracebacks were logged unredacted.
+- Backups are encrypted with `FAM_MASTER_KEY`, exclude dashboard users and sessions, and restore refuses a non-empty database without `--replace`.
+
+## ADR-020 — One installer, one server, two clients
+- **Context**: Windows and WSL are separate environments (and may run separate Docker daemons); Windows may lack Python and git.
+- **Decision**: a dependency-free Node script (`scripts/install-oc-manager.mjs`, started by `install-oc-manager.sh` / `install-oc-manager.cmd`) configures both sides from one run. Only one server.
+- OpenCode is enabled with user environment variables, because desktop apps cannot be started through a wrapper. The user is asked first; `opencode.json` is never modified.
+- When the server runs in WSL, `FAM_OPENCODE_EXTRA_CONFIG_PATH` produces a Windows copy built with the Windows provider filters.
+- **Unverified**: OpenCode Desktop reading `OPENCODE_CONFIG`, and a server installed on Windows.
+
+
+## ADR-021 — One `oc-manager` command for daily use
+- A Node CLI (`scripts/oc-manager.mjs`, no dependencies) replaces the start, password, backup and restore shell scripts, so the same commands work on Windows and WSL/Linux.
+- The installer puts a wrapper on the user's PATH on each side (`~/.local/bin/oc-manager`, `%USERPROFILE%\.local\bin\oc-manager.cmd`). From Windows with the server in WSL, the wrapper runs the CLI inside WSL with `wsl.exe --cd`.
+
+## ADR-023 — Claude and OpenAI accounts, one OpenCode section per provider
+
+**Context.** The user wants Claude and OpenAI (Codex) API keys next to Gemini, several models per key with their own
+names, the list of models a key can use when adding them, and each provider in its own group of `/models`.
+
+**Decision.**
+- New `ProviderKind` values `anthropic` and `openai` (migration 0004). Both are always tier `paid` (billed per token).
+  Quota scope: the optional organization/project ID, otherwise the key's fingerprint.
+- **No format translation.** OpenCode's own SDK packages talk to the proxy in the provider's format:
+  `@ai-sdk/anthropic` → `/anthropic/v1/messages`, `@ai-sdk/openai` → `/openai/v1/responses` (Codex models need the
+  Responses API) and `/openai/v1/chat/completions`. The proxy changes only the model name and the credential, relays
+  the response or SSE stream byte for byte, and reads usage (`message_start`/`message_delta`, `response.completed`)
+  and tool calls on the way. The local token is accepted as `x-api-key` or Bearer.
+- **Sections** (`services/sections.py`): Gemini stays in `free-accounts` (all tiers, so no existing model ID changes),
+  Claude in `fam-claude`, OpenAI in `fam-openai`. A route rejects a model of another section (`wrong_section`).
+- **Errors** reuse the same classification, blocking state, limit messages and alternatives as Gemini, returned in
+  the provider's own error format. Claude's spend cap (`enforced_spend_limit_reached`) and OpenAI's
+  `insufficient_quota` are long limits (403, no retry). Rule 1 unchanged: nothing retries or switches by itself.
+- **Limits**: both providers send their RPM/TPM in headers on every response; they are stored as provider limits.
+  Model facts (context/output, images, reasoning) come from the provider's model list and the public models.dev
+  catalogue (no credential sent), otherwise from the user.
+- **Model listing**: `POST /api/accounts/provider-models` lists a key's models before the account exists (the key is
+  used once, never stored or logged); `GET /api/accounts/{id}/models` for existing accounts. `AccountCreate.models[]`
+  creates several aliases at once.
+- **Subscriptions are out of scope**: Claude Pro/Max and ChatGPT Plus/Pro logins are not API keys and their terms only
+  allow the vendors' own apps.
+
+**Not verified.** No real Claude or OpenAI key was used: the formats follow the official documentation and are
+covered by tests with mocked responses. The V2 package names in the OpenCode config are unverified (see ADR-002).
+

@@ -1,0 +1,360 @@
+#!/usr/bin/env node
+// Console installer: one run configures the server and every OpenCode it finds (Windows and WSL/Linux).
+//   install-oc-manager.sh | install-oc-manager.cmd              interactive install / update
+//   install-oc-manager.sh --check                    check requirements and detect OpenCode, changes nothing
+//   install-oc-manager.sh --uninstall                remove the environment variables and the oc-manager command
+import { execFileSync, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { checks, printChecks, printFixes } from './doctor.mjs'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ENV_FILE = path.join(ROOT, '.env')
+const args = new Set(process.argv.slice(2))
+const CHECK = args.has('--check'), UNINSTALL = args.has('--uninstall')
+const HOST = process.platform === 'win32' ? 'windows' : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
+const VARS = ['FAM_API_TOKEN', 'OPENCODE_CONFIG']
+const MARK = ['# >>> opencode-accounts-manager >>>', '# <<< opencode-accounts-manager <<<']
+
+// ---------------------------------------------------------------- console
+const tty = process.stdout.isTTY
+const color = (n) => (s) => (tty ? `\x1b[${n}m${s}\x1b[0m` : s)
+const bold = color(1), dim = color(2), red = color(31), green = color(32), yellow = color(33), cyan = color(36)
+const ok = (s) => console.log(`  ${green('✔')} ${s}`)
+const warn = (s) => console.log(`  ${yellow('!')} ${s}`)
+const fail = (s) => console.log(`  ${red('✘')} ${s}`)
+let stepNo = 0
+const step = (title) => console.log(`\n${cyan(bold(`[${++stepNo}]`))} ${bold(title)}`)
+const banner = (title) => console.log(cyan(`╭${'─'.repeat(title.length + 4)}╮\n│  ${bold(title)}  │\n╰${'─'.repeat(title.length + 4)}╯`))
+
+function ask(question, { def = '', secret = false } = {}) {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+    const prompt = `  ${cyan('?')} ${question}${def ? dim(` [${def}]`) : ''}: `
+    if (secret) rl._writeToOutput = (s) => { if (s.includes(question)) process.stdout.write(s) }
+    rl.question(prompt, (a) => { rl.close(); if (secret) process.stdout.write('\n'); resolve(a.trim() || def) })
+  })
+}
+const confirm = async (q, def = true) => /^y/i.test(await ask(`${q} (y/n)`, { def: def ? 'y' : 'n' }))
+
+// ---------------------------------------------------------------- processes
+function run(cmd, argv, opts = {}) {
+  const r = spawnSync(cmd, argv, { encoding: 'utf8', timeout: 90_000, ...opts })
+  return { ok: r.status === 0, out: `${r.stdout || ''}`.replace(/\r|\0/g, '').trim(), err: `${r.stderr || ''}`.replace(/\r|\0/g, '').trim() }
+}
+// PowerShell on the Windows side (works from Windows and from WSL). Values travel in env vars, not in the command line.
+function powershell(script, vars = {}) {
+  const env = { ...process.env, ...vars }
+  if (HOST === 'wsl') env.WSLENV = [process.env.WSLENV, ...Object.keys(vars).map((k) => `${k}/w`)].filter(Boolean).join(':')
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env, cwd: HOST === 'wsl' ? '/mnt/c' : undefined })
+}
+let distro = null
+// Bash on the Unix side: local on Linux/WSL, through wsl.exe from Windows.
+function bash(script) {
+  if (HOST !== 'windows') return run('bash', ['-s'], { input: script })
+  return run('wsl.exe', ['-d', distro, '--', 'bash', '-s'], { input: script })
+}
+const wslPath = (winPath) => winPath.replace(/^([A-Za-z]):/, (_, d) => `/mnt/${d.toLowerCase()}`).replace(/\\/g, '/')
+
+// ---------------------------------------------------------------- detection
+function detectWindows() {
+  const r = powershell(`
+    $o = (Get-Command opencode -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $d = '@opencode-aidesktop','OpenCode','ai.opencode.desktop' | ForEach-Object { Join-Path $env:LOCALAPPDATA "Programs\\$_" } | Where-Object { Test-Path $_ }
+    @{ home = $env:USERPROFILE; cli = if ($o) { $o.Source } else { '' }; version = if ($o) { (& $o.Source --version | Out-String).Trim() } else { '' };
+       desktop = [bool]$d; config = [Environment]::GetEnvironmentVariable('OPENCODE_CONFIG','User') } | ConvertTo-Json -Compress`)
+  if (!r.ok) return null
+  try { return { kind: 'windows', label: 'Windows', ...JSON.parse(r.out.split('\n').pop()) } } catch { return null }
+}
+function detectUnix() {
+  if (HOST === 'windows') {
+    const list = run('wsl.exe', ['-l', '-q'], { env: { ...process.env, WSL_UTF8: '1' } })
+    distro = list.ok ? list.out.split('\n').map((s) => s.trim()).find((s) => s && !s.startsWith('docker-desktop')) : null
+    if (!distro) return null
+  }
+  const r = bash(`
+    export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+    c=$(command -v opencode); case "$c" in /mnt/*) c=;; esac
+    d=; { command -v opencode-desktop || ls /usr/bin/OpenCode /opt/OpenCode; } >/dev/null 2>&1 && d=1
+    printf '%s\\n' "$HOME" "$c" "$([ -n "$c" ] && "$c" --version 2>/dev/null | tail -1)" "$d" "$(bash -ic 'printf %s "$OPENCODE_CONFIG"' 2>/dev/null)"`)
+  if (!r.ok && !r.out) return null
+  const [home, cli = '', version = '', desktop = '', config = ''] = r.out.split('\n')
+  const kind = HOST === 'linux' ? 'linux' : 'wsl'
+  return { kind, label: HOST === 'windows' ? `WSL (${distro})` : kind === 'wsl' ? 'WSL' : 'Linux', home, cli, version, desktop: !!desktop, config }
+}
+const hasOpenCode = (t) => t && (t.cli || t.desktop)
+
+async function api(method, route, token, body) {
+  const res = await fetch(`http://127.0.0.1:${port()}${route}`, {
+    method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000),
+  })
+  return { status: res.status, body: await res.json().catch(() => null) }
+}
+const serverUp = () => fetch(`http://127.0.0.1:${port()}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
+
+// ---------------------------------------------------------------- .env
+function readEnv() {
+  if (!fs.existsSync(ENV_FILE)) return {}
+  return Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+}
+const port = () => readEnv().FAM_PORT || '8787'
+function writeEnv(values) {
+  let text = fs.readFileSync(fs.existsSync(ENV_FILE) ? ENV_FILE : path.join(ROOT, '.env.example'), 'utf8')
+  for (const [k, v] of Object.entries(values)) {
+    const line = new RegExp(`^${k}=.*$`, 'm')
+    text = line.test(text) ? text.replace(line, () => `${k}=${v}`) : `${text.replace(/\n?$/, '\n')}${k}=${v}\n`
+  }
+  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 })
+}
+const urlSafe = () => randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
+
+// ---------------------------------------------------------------- client environment
+function setWindowsVar(name, value) {
+  return powershell(`[Environment]::SetEnvironmentVariable('${name}', $(if ($env:FAM_SET_VALUE) { $env:FAM_SET_VALUE } else { $null }), 'User')`,
+    { FAM_SET_VALUE: value }).ok
+}
+function setUnixVars(values) {
+  const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`
+  const block = values ? [MARK[0], ...Object.entries(values).map(([k, v]) => `export ${k}=${q(v)}`), MARK[1]].join('\n') : ''
+  return bash(`
+    for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+      [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
+      touch "$f"; sed -i '/^${MARK[0]}$/,/^${MARK[1]}$/d' "$f"
+      ${block ? `cat >> "$f" <<'FAM_BLOCK'\n${block}\nFAM_BLOCK` : ':'}
+    done`).ok
+}
+
+// ---------------------------------------------------------------- oc-manager command
+const CMD_MARK = ['# >>> oc-manager command >>>', '# <<< oc-manager command <<<']
+const winBin = (win) => `${win.home}\\.local\\bin`
+
+/** Puts `oc-manager` on the PATH of every side that exists. Each wrapper runs the CLI where the server lives. */
+function installCommand(win, unix) {
+  const done = []
+  if (unix) {
+    const target = HOST === 'windows'
+      ? `cd /mnt/c && exec cmd.exe /c '${winBin(win)}\\oc-manager.cmd' "$@"`        // repository on Windows
+      : `exec '${process.execPath}' '${path.join(ROOT, 'scripts', 'oc-manager.mjs')}' "$@"`
+    const r = bash(`
+      mkdir -p "$HOME/.local/bin"
+      cat > "$HOME/.local/bin/oc-manager" <<'FAM_WRAPPER'
+#!/usr/bin/env bash
+${target}
+FAM_WRAPPER
+      chmod 755 "$HOME/.local/bin/oc-manager"
+      for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+        [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
+        touch "$f"; sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"
+        printf '%s\\n' '${CMD_MARK[0]}' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac' '${CMD_MARK[1]}' >> "$f"
+      done`)
+    if (r.ok) done.push(unix.label)
+  }
+  if (win) {
+    const cli = HOST === 'windows'
+      ? `"${process.execPath}" "${path.join(ROOT, 'scripts', 'oc-manager.mjs')}" %*`
+      : `wsl.exe -d ${process.env.WSL_DISTRO_NAME} --cd "${ROOT}" -- "${process.execPath}" scripts/oc-manager.mjs %*`   // repository in WSL
+    const dir = HOST === 'windows' ? winBin(win) : wslPath(winBin(win))
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'oc-manager.cmd'), `@echo off\r\n${cli}\r\n`)
+    const r = powershell(`
+      $bin = Join-Path $env:USERPROFILE '.local\\bin'
+      $p = [Environment]::GetEnvironmentVariable('Path','User')
+      if (-not (($p -split ';') -contains $bin)) { [Environment]::SetEnvironmentVariable('Path', (@($p, $bin) | Where-Object { $_ }) -join ';', 'User') }`)
+    if (r.ok) done.push('Windows')
+  }
+  return done
+}
+function removeCommand(win, unix) {
+  if (unix) bash(`rm -f "$HOME/.local/bin/oc-manager"; for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do [ -f "$f" ] && sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"; done; true`)
+  if (win) fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), 'oc-manager.cmd'), { force: true })
+}
+
+// ---------------------------------------------------------------- main
+async function main() {
+  banner('OpenCode Accounts Manager installer')
+
+  // A clone inside WSL must be installed from WSL: Windows Docker would start a second, conflicting server.
+  const wslClone = HOST === 'windows' && /^(\\\\wsl(\.localhost|\$)\\|[A-Z]:\\home\\)/i.test(ROOT)
+  if (wslClone && !CHECK) {
+    fail('This copy lives inside WSL. Run the installer from WSL (it configures Windows too):')
+    console.log('    wsl --cd <repository folder in Linux> -- bash -ic ./install-oc-manager.sh')
+    return 1
+  }
+
+  const up = await serverUp()
+  if (!UNINSTALL) {
+    step('Checking requirements')
+    const found = await checks({ ports: [port(), readEnv().FAM_DASHBOARD_PORT || '8788'], running: up })
+    printChecks(found)
+    const ready = printFixes(found)
+    if (!ready && !CHECK) { fail('Nothing was changed. Fix the items above and run the installer again.'); return 1 }
+  }
+
+  step('Looking for OpenCode')
+  const win = HOST === 'linux' ? null : detectWindows()
+  const unix = detectUnix()
+  const targets = [win, unix].filter(Boolean)
+  for (const t of targets) {
+    if (!hasOpenCode(t)) { warn(`${t.label}: OpenCode not found`); continue }
+    ok(`${t.label}: terminal ${t.cli ? t.version : 'no'}, desktop ${t.desktop ? 'yes' : 'no'}`)
+  }
+  up ? ok(`A server is already answering on port ${port()}`) : ok('No server running yet')
+  if (CHECK) { console.log(dim('\n  --check: nothing was changed.')); return 0 }
+  if (!process.stdin.isTTY) { fail('Run the installer in an interactive terminal'); return 1 }
+
+  if (UNINSTALL) {
+    step('Removing environment variables')
+    if (win) VARS.forEach((v) => setWindowsVar(v, '')), ok('Windows user variables removed')
+    if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
+    removeCommand(win, unix), ok('oc-manager command removed')
+    console.log(dim('\n  The server and its data are untouched. Stop it from the repository folder with: docker compose stop'))
+    return 0
+  }
+
+  const clients = []
+  step('Choose where to enable the models')
+  for (const t of targets.filter(hasOpenCode)) if (await confirm(`Enable in ${t.label}?`)) clients.push(t)
+  if (!clients.length) warn('No OpenCode selected: only the server will be set up')
+
+  step('Server configuration')
+  let env = readEnv()
+  if (up && (!env.FAM_API_TOKEN || (await api('GET', '/v1/models', env.FAM_API_TOKEN)).status !== 200)) {
+    fail(`Port ${port()} belongs to a server installed from another folder (maybe on the other side, Windows/WSL).`)
+    console.log('    Run the installer from that folder: it configures both sides.')
+    return 1
+  }
+  if (!env.FAM_MASTER_KEY) {
+    writeEnv({ FAM_MASTER_KEY: urlSafe(), FAM_API_TOKEN: `fam-${urlSafe().replace(/=/g, '')}`, FAM_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
+    ok('.env created with new secrets')
+    warn('Keep a copy of FAM_MASTER_KEY: without it, stored keys and backups cannot be read')
+    writeEnv({ FAM_TIMEZONE: await ask('Time zone', { def: Intl.DateTimeFormat().resolvedOptions().timeZone }) })
+  } else ok('.env found: secrets kept')
+
+  const home = os.homedir()
+  const configDir = path.join(home, '.config')
+  const majors = new Set(clients.filter((c) => c.version).map((c) => (parseInt(c.version, 10) >= 2 ? 'v2' : 'v1')))
+  if (majors.size > 1) warn('OpenCode 1.x and 2.x found: generating the 1.x format (change it in dashboard Settings)')
+  const values = { FAM_OPENCODE_FORMAT: majors.size === 1 ? [...majors][0] : 'v1', FAM_HOST_CONFIG_DIR: configDir.replace(/\\/g, '/'), FAM_EXTRA_OUT_DIR: '', FAM_EXTRA_GLOBAL_DIR: '' }
+  // Server in WSL + OpenCode on Windows: write a native Windows copy of the config too.
+  if (HOST === 'wsl' && clients.includes(win)) {
+    values.FAM_EXTRA_OUT_DIR = `${wslPath(win.home)}/.config/opencode-accounts-manager`
+    values.FAM_EXTRA_GLOBAL_DIR = `${wslPath(win.home)}/.config/opencode`
+  }
+
+  console.log(dim('\n  Inside the open project OpenCode already reads files. For folders it considers external (e.g. WSL paths in'))
+  console.log(dim('  Windows Desktop) you can pre-authorize ONE development folder: every model can then read and edit it without'))
+  console.log(dim('  asking, and free tiers may send that content to the provider. Empty or "none" = keep asking.'))
+  const previous = readEnv().FAM_OPENCODE_ALLOWED_DIRS || ''
+  const answer = await ask('Folder to authorize', { def: previous })
+  const folder = answer && answer !== 'none' ? path.resolve(answer.replace(/^~(?=$|\/|\\)/, home)) : ''
+  if (folder && [path.parse(folder).root, home].includes(folder)) { fail('Choose a project folder, not the disk root or your home'); return 1 }
+  values.FAM_OPENCODE_ALLOWED_DIRS = folder
+  // Search tools skip git-excluded folders; a parent .ignore re-includes .ai for every repo below, without touching git.
+  if (folder && await confirm(`Let searches see git-excluded .ai folders under ${folder}?`)) {
+    const file = path.join(folder, '.ignore')
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    if (!/^!\.ai\/?\r?$/m.test(text)) fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}!.ai\n`)
+    ok(`${file} includes .ai`)
+  }
+  values.FAM_OPENCODE_EXTRA_ALLOWED_DIRS = ''
+  if (folder && HOST === 'wsl' && clients.includes(win)) {
+    // Windows sees WSL folders in two spellings (CLI: \\wsl.localhost\..., Desktop: C:\wsl.localhost\...).
+    const unc = run('wslpath', ['-w', folder]).out
+    values.FAM_OPENCODE_EXTRA_ALLOWED_DIRS = unc.startsWith('\\\\') ? `${unc};C:${unc.slice(1)}` : unc
+  }
+  if (process.getuid) Object.assign(values, { FAM_UID: process.getuid(), FAM_GID: process.getgid() })
+  writeEnv(values)
+  for (const dir of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(configDir, 'opencode'),
+    path.join(configDir, 'opencode-accounts-manager'), values.FAM_EXTRA_OUT_DIR, values.FAM_EXTRA_GLOBAL_DIR]) if (dir) fs.mkdirSync(dir, { recursive: true })
+
+  step('Building and starting containers (first time takes a few minutes)')
+  const compose = spawnSync('docker', ['compose', 'up', '-d', '--build', '--wait'], { cwd: ROOT, stdio: 'inherit' })
+  if (compose.status !== 0) { fail('docker compose failed (see the output above)'); return 1 }
+  ok('Backend and dashboard healthy')
+  env = readEnv()
+
+  step('Dashboard administrator')
+  // Without a user nobody can log in, so on a first install the password is not optional.
+  const me = await fetch(`http://127.0.0.1:${port()}/api/auth/me`).then((r) => r.json()).catch(() => null)
+  const firstUser = Boolean(me?.detail?.setup_required)
+  let user = ''
+  if (firstUser || await confirm('Change the dashboard password?', false)) {
+    console.log(dim('  You will log in to the dashboard with this user and password.'))
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const name = await ask('Administrator user name', { def: 'admin' })
+      const set = spawnSync('docker', ['exec', '-it', 'fam-backend', 'python', '-m', 'app.cli', 'set-password', name], { stdio: 'inherit' })
+      if (set.status === 0) { user = name; break }
+      warn('The password was not saved, try again')
+    }
+    user ? ok(`Administrator '${user}' ready`) : warn('No password set. Run later: oc-manager password')
+  } else ok('Dashboard user already configured')
+
+  const admin = env.FAM_ADMIN_TOKEN
+  const accounts = (await api('GET', '/api/accounts', admin)).body || []
+
+  step('Connecting OpenCode')
+  const sync = (await api('POST', '/api/opencode/sync', admin)).body
+  if (!sync.ok) { fail(`Could not write the OpenCode config: ${sync.error}`); return 1 }
+  if (sync.extra_error) warn(`Windows copy failed: ${sync.extra_error}`)
+  const own = path.join(configDir, 'opencode-accounts-manager', 'opencode.json')
+  const results = []
+  for (const t of clients) {
+    // Same side as the server: its own file. Other side: the Windows copy, or the Windows file seen from WSL.
+    const file = t === win ? (HOST === 'windows' ? own : `${t.home}\\.config\\opencode-accounts-manager\\opencode.json`)
+      : HOST === 'windows' ? wslPath(own) : own
+    if (t.config && t.config !== file && !(await confirm(`${t.label} already uses OPENCODE_CONFIG=${t.config}. Replace it?`, false))) {
+      results.push([t.label, 'skipped: kept your OPENCODE_CONFIG']); continue
+    }
+    console.log(dim(`  This sets FAM_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
+    console.log(dim('  Your opencode.json is not modified. Undo with --uninstall.'))
+    if (!(await confirm('Continue?'))) { results.push([t.label, 'skipped']); continue }
+    const vars = { FAM_API_TOKEN: env.FAM_API_TOKEN, OPENCODE_CONFIG: file }
+    const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) : setUnixVars(vars)
+    if (!set) { results.push([t.label, red('could not set the variables')]); continue }
+    results.push([t.label, verify(t, vars)])
+  }
+
+  step('The oc-manager command')
+  console.log(dim('  Simple commands from any folder: oc-manager start | stop | status | open | password | setup | backup | help'))
+  let command = []
+  if (await confirm(`Install it${win && unix ? ' in Windows and ' + unix.label : ''}?`)) {
+    command = installCommand(win, unix)
+    command.length ? ok(`Installed in ${command.join(' and ')}`) : warn('Could not install it')
+  }
+
+  step('Summary')
+  const url = `http://${env.FAM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.FAM_DASHBOARD_PORT || 8788}`
+  console.log(`  Dashboard      ${cyan(url)}`)
+  console.log(`  Login          ${user ? `user '${user}' and the password you chose` : 'your dashboard user (reset it with: oc-manager password)'}`)
+  console.log(`  Proxy          http://127.0.0.1:${port()}/v1`)
+  console.log(`  Accounts       ${accounts.length}, models: ${sync.models.join(', ') || 'none'}`)
+  results.forEach(([label, text]) => console.log(`  ${label.padEnd(14)} ${text}`))
+  if (command.length) console.log(`  Commands       oc-manager describe, oc-manager help`)
+  console.log(`\n  ${bold('Next:')}`)
+  console.log(`  1. Open ${cyan(url)} and add your accounts in ${bold('Accounts > Add account')}.`)
+  console.log('  2. Close and reopen your terminals and quit OpenCode Desktop completely.')
+  console.log(`  3. In OpenCode, pick your models with ${bold('/models')}.`)
+  return 0
+}
+
+// Asks the OpenCode of that side which models it sees with the new variables.
+function verify(t, vars) {
+  const reach = `http://127.0.0.1:${port()}/health`
+  const unixSide = t.kind !== 'windows'
+  const reachable = unixSide ? bash(`curl -fsm5 ${reach} >/dev/null`).ok : powershell(`(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 ${reach}).StatusCode`).ok
+  if (!reachable) return red('cannot reach the server (WSL: enable Docker Desktop WSL integration or mirrored networking)')
+  if (!t.cli) return yellow('configured (desktop only, check /models in the app)')
+  const r = unixSide
+    ? bash(`cd /tmp; OPENCODE_CONFIG='${vars.OPENCODE_CONFIG}' FAM_API_TOKEN='${vars.FAM_API_TOKEN}' timeout 60 '${t.cli}' models </dev/null`)
+    : powershell('Set-Location $env:TEMP; opencode models', vars)
+  const n = r.out.split('\n').filter((l) => /^(free-accounts|fam-claude|fam-openai)\//.test(l)).length
+  return n ? green(`ready, ${n} models visible`) + (t.desktop ? dim(' (desktop: check /models in the app)') : '') : green('configured') + dim(', models appear after you add accounts')
+}
+
+main().then((code) => process.exit(code), (e) => { fail(e.message); process.exit(1) })

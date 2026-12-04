@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react'
+import { HELP } from '../components/help'
+import { Icon } from '../components/icons'
+import { Banner, Card, ErrorBox, Field, Page } from '../components/ui'
+import { useLoad } from '../hooks/useLoad'
+import { api, request } from '../services/api'
+
+type S = {
+  host: string; port: number; public_base_url: string; timezone: string; opencode_config_path: string
+  opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
+  quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
+  limit_error_status_long: number
+}
+
+export default function Settings() {
+  const { data, error, reload } = useLoad<S>('/settings')
+  const [format, setFormat] = useState('')
+  const [filename, setFilename] = useState('')
+  const [thresholds, setThresholds] = useState('')
+  const [muted, setMuted] = useState<string[]>([])
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!data) return
+    setFormat(data.opencode_format)
+    setFilename(data.opencode_config_filename)
+    setThresholds(data.quota_thresholds.join(', '))
+    setMuted(data.muted_kinds)
+  }, [data])
+
+  async function run(fn: () => Promise<string>) {
+    try {
+      setMessage(await fn())
+    } catch (e) {
+      setMessage(`✕ ${(e as Error).message}`)
+    }
+  }
+  const save = () => run(async () => {
+    await api('/settings', 'PUT', {
+      opencode_format: format, opencode_config_filename: filename, muted_kinds: muted,
+      quota_thresholds: thresholds.split(',').map((t) => Number(t.trim())).filter(Boolean),
+    })
+    await reload()
+    return 'Settings saved.'
+  })
+  const sync = () => run(async () => {
+    const r = await api('/opencode/sync', 'POST')
+    return r.ok ? `Synced ${r.models.length} model(s) as ${r.format}. ${r.message}` : `✕ Sync failed: ${r.error}`
+  })
+  const backup = () => run(async () => {
+    const res = await request('/backup/export', 'POST')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(await res.blob())
+    a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'fam-backup.enc'
+    a.click()
+    URL.revokeObjectURL(a.href)
+    return 'Backup downloaded. It can only be read with your FAM_MASTER_KEY: keep that key somewhere safe.'
+  })
+
+  return (
+    <Page title="Settings" help={HELP.settings} subtitle="Server values come from .env. OpenCode and notification preferences are saved here."
+      actions={<button className="btn btn-primary" onClick={() => void save()}><Icon name="check" size={14} />Save settings</button>}>
+      <ErrorBox error={error} />
+      <Banner message={message} onClose={() => setMessage(null)} />
+      {data && (
+        <>
+          <Card title="Server" subtitle="Set in .env. Changes need a restart." help={HELP.server}>
+            <table className="tbl"><tbody>
+              <tr><th className="w-72">Listen host / port</th><td>{data.host}:{data.port} (published on 127.0.0.1 only)</td></tr>
+              <tr><th className="w-72">URL OpenCode uses</th><td>{data.public_base_url}/v1</td></tr>
+              <tr><th className="w-72">Time zone</th><td>{data.timezone}</td></tr>
+              <tr><th className="w-72">HTTP status for daily/monthly limits</th><td>{data.limit_error_status_long}</td></tr>
+              <tr><th className="w-72">Webhook</th><td>{data.webhook_enabled ? 'enabled' : 'disabled'}</td></tr>
+            </tbody></table>
+          </Card>
+          <Card title="OpenCode" help={HELP.opencode}>
+            <p className="muted mb-2 break-all text-xs">Config file (inside the backend): {data.opencode_config_path}. Format in use: {data.effective_format} ({data.format_source}).</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Config file name"><input className="input" value={filename} onChange={(e) => setFilename(e.target.value)} /></Field>
+              <Field label="Config format">
+                <select className="input" value={format} onChange={(e) => setFormat(e.target.value)}>
+                  <option value="">Default (from .env)</option><option value="auto">auto</option><option value="v1">V1 (OpenCode 1.x)</option><option value="v2">V2 (OpenCode 2.x)</option>
+                </select>
+              </Field>
+            </div>
+            <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>
+          </Card>
+          <Card title="Notifications" help={HELP.notificationSettings}>
+            <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>
+            <fieldset className="mt-3">
+              <legend className="mb-1 text-xs font-semibold">Notify me about</legend>
+              <div className="grid gap-1 md:grid-cols-3 capitalize">
+                {data.notification_kinds.map((k) => (
+                  <label key={k} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--surface-2)]"><input type="checkbox" checked={!muted.includes(k)} onChange={(e) => setMuted(e.target.checked ? muted.filter((m) => m !== k) : [...muted, k])} /> {k.replaceAll('_', ' ')}</label>
+                ))}
+              </div>
+            </fieldset>
+          </Card>
+          <Card title="Backup" help={HELP.backup}>
+            <p className="muted mb-2 text-xs">Accounts, models, limits, usage and notifications, encrypted with the master key. Dashboard passwords are not included.</p>
+            <button className="btn" onClick={() => void backup()}><Icon name="download" size={14} />Export encrypted backup</button>
+          </Card>
+        </>
+      )}
+    </Page>
+  )
+}

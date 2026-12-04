@@ -1,0 +1,13 @@
+{
+ "status": 400,
+ "body": [
+  {
+   "error": {
+    "code": 400,
+    "message": "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).",
+    "status": "INVALID_ARGUMENT"
+   }
+  }
+ ],
+ "_synthetic": "Message per troubleshooting docs; not reproduced live (would need >1M tokens)."
+}

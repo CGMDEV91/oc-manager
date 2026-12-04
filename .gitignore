@@ -1,0 +1,13 @@
+.env
+*.db
+*.sqlite
+node_modules/
+__pycache__/
+.venv/
+scratch/
+dist/
+.pytest_cache/
+accounts.local.json
+data/
+.idea/
+backups/

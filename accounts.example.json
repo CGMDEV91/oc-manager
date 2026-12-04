@@ -1,0 +1,35 @@
+{
+  "_comment": "Copy to accounts.local.json (gitignored), fill in, then run: python3 scripts/import_accounts.py. One entry per Google account. Keys are sent to the local backend and stored encrypted; delete this file after importing if you don't need it.",
+  "accounts": [
+    {
+      "name": "Personal",
+      "api_key": "",
+      "project_id": "",
+      "tier": "free",
+      "legitimacy_ack": false,
+      "legitimacy_reason": "personal account",
+      "models": [
+        {
+          "alias_id": "gemini-flash-personal",
+          "display_name": "Gemini Flash (Personal)",
+          "upstream_model": "gemini-3.5-flash-lite"
+        }
+      ]
+    },
+    {
+      "name": "Work",
+      "api_key": "",
+      "project_id": "",
+      "tier": "free",
+      "legitimacy_ack": false,
+      "legitimacy_reason": "work account",
+      "models": [
+        {
+          "alias_id": "gemini-flash-work",
+          "display_name": "Gemini Flash (Work)",
+          "upstream_model": "gemini-3.5-flash-lite"
+        }
+      ]
+    }
+  ]
+}

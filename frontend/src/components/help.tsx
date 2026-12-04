@@ -1,0 +1,109 @@
+/** Texts of the "How does this work?" panels, kept in one place so pages stay readable. */
+export const HELP = {
+  overview: (
+    <>
+      <p>Your accounts at a glance for the current <b>quota day</b> (it starts and resets at midnight Pacific time, shown in your time zone).</p>
+      <ul>
+        <li><b>Accounts</b>: one card per account (Gemini, Claude or OpenAI). For Gemini the bar shows the <b>daily quota</b> (requests today) and when it resets. Per-minute limits refill by themselves and OpenCode waits for them. Claude and OpenAI have no daily quota, so they show their per-minute limits. <b>limited</b> means the provider blocked it until the time shown.</li>
+        <li><b>Unread notifications</b>: the latest limits, recoveries and errors. See them all in Notifications.</li>
+        <li>Click <b>View usage</b> on a card for that account's details.</li>
+      </ul>
+      <p>All figures are local estimates of the traffic that went through this app.</p>
+    </>
+  ),
+  usage: (
+    <>
+      <p>How much each account used, and how close it is to its limits.</p>
+      <ul>
+        <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
+        <li><b>Accounts</b>: one row each. Gemini shows the daily quota and when it resets. Claude and OpenAI show their per-minute limits. Google does not let an API key ask for the daily limit, so the percentage appears only after Google has reported it (when it is reached).</li>
+        <li><b>By model</b>: every account together, grouped by provider model.</li>
+      </ul>
+      <p>When a model runs out of quota, OpenCode tells you which other models still have quota. You switch with <code>/models</code>. Nothing switches automatically.</p>
+    </>
+  ),
+  limits: (
+    <>
+      <p>Gemini limits are per Google Cloud project and per model:</p>
+      <ul>
+        <li><b>Requests / input tokens per minute</b> (RPM, TPM): refill every minute. OpenCode waits and retries by itself.</li>
+        <li><b>Requests per quota day</b> (RPD): refills once a day at midnight Pacific time. When it runs out, the account is blocked until then.</li>
+      </ul>
+      <p>Claude and OpenAI report their per-minute limits on every response, so their bars fill from the first request. A <b>spend cap</b> (Claude) or <b>no credit left</b> (OpenAI) blocks the account until you raise it in the provider's console.</p>
+      <p>A bar appears only when the provider has reported the limit. Google does not let an API key ask for it: it arrives in the error once the limit is reached. You can always check it in <a className="link" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noreferrer">AI Studio</a>.</p>
+    </>
+  ),
+  byModel: <p>Requests, tokens and errors of every account added together, per provider model, in the selected period. The bar compares token use between models.</p>,
+  messages: <p>Notifications about this account only: limits reached, recoveries, credential problems and changes. Mark them as read in Notifications.</p>,
+  limitHistory: <p>Every time the provider rejected a request of this account for a limit, in the period shown.</p>,
+  accounts: (
+    <>
+      <p><b>The one place to add things.</b> One account = one API key. Each provider has its own section in OpenCode's <code>/models</code>:</p>
+      <ul>
+        <li><b>Gemini</b> appears under <b>Free Accounts</b>. One key per Google Cloud project (quota belongs to the project).</li>
+        <li><b>Claude</b> (Anthropic API key) appears under <b>Claude</b>.</li>
+        <li><b>OpenAI / Codex</b> (OpenAI API key) appears under <b>OpenAI (Codex)</b>.</li>
+      </ul>
+      <p>Only API keys work. Claude Pro/Max and ChatGPT Plus/Pro subscriptions cannot be used here: their terms only allow their own apps.</p>
+      <ul>
+        <li><b>Add account</b>: enter the key, press <b>Load models</b> and tick every model you want. Each one becomes its own entry in OpenCode (e.g. “Carlos Claude Code Haiku” and “Carlos Claude Code Sonnet”), sharing the key and its quota.</li>
+        <li><b>Operations</b>: the dropdown on each row with everything you can do with that account.</li>
+        <li><b>Add models</b>: adds more models to an existing account, picked from the list its key can use now.</li>
+        <li><b>Test</b>: checks the key works. <b>Quota</b>: limits and known values. <b>Edit</b>, <b>Disable</b> (hide it from OpenCode, keep its data), <b>Delete</b> (history is kept).</li>
+      </ul>
+      <p>After any change, restart OpenCode to see it in <code>/models</code>.</p>
+    </>
+  ),
+  accountForm: (
+    <>
+      <ul>
+        <li><b>Provider</b>: Gemini (<a className="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">AI Studio</a>), Claude (<a className="link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Anthropic Console</a>) or OpenAI (<a className="link" href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">OpenAI Platform</a>). The key is stored encrypted.</li>
+        <li><b>Project</b> (Gemini): the Google Cloud project of the key. <b>Tier</b>: <code>free</code> without billing, <code>paid</code> with billing. Claude and OpenAI are always billed per token.</li>
+        <li><b>Load models</b>: asks the provider which models this key can use. Tick several to add each as its own model. The name you give is what you pick in <code>/models</code>.</li>
+      </ul>
+      <p>Free Gemini tier: Google may use prompts to improve its products. Use accounts you legitimately own.</p>
+    </>
+  ),
+  quota: <p>Limits of this account per model. "provider" means the provider reported it, "configured" means you entered it. Enter a value from AI Studio to see percentages, or leave it empty to remove yours.</p>,
+  addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota).</p>,
+  models: (
+    <>
+      <p>Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude or OpenAI (Codex).</p>
+      <ul>
+        <li><b>Display name</b>: the name you see in OpenCode. Edit it and press Save.</li>
+        <li><b>Capabilities</b>: tools, images (vision) and reasoning that OpenCode may use with it.</li>
+        <li><b>Disable</b>: hides it from OpenCode without deleting it.</li>
+      </ul>
+      <p>To add a model, go to <a className="link" href="#accounts">Accounts</a>. Restart OpenCode after changes.</p>
+    </>
+  ),
+  errors: (
+    <>
+      <p>Every request that reached the provider and failed. <b>Warnings</b> are limits: they clear when the provider refills them. <b>Errors</b> need attention, like a rejected key or a provider failure.</p>
+      <p>Filter by account, model, level and period. <b>Clear all</b> in Notifications also empties this page.</p>
+    </>
+  ),
+  notifications: (
+    <>
+      <p>Everything the app noticed: limits reached, quota warnings (80 % and 95 % of a known limit), recoveries, rejected keys and new accounts or models.</p>
+      <p><b>Clear all</b> deletes the notifications and also resets the error counters per account and model, the limit history and each account's last error. Successful requests, tokens and active limit blocks are kept.</p>
+      <p>Choose which kinds you get in <a className="link" href="#settings">Settings &gt; Notifications</a>.</p>
+    </>
+  ),
+  settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
+  server: (
+    <ul>
+      <li><b>Listen host / port</b>: where the proxy runs, reachable only from this computer.</li>
+      <li><b>URL OpenCode uses</b>: the address written in OpenCode's config.</li>
+      <li><b>HTTP status for daily/monthly limits</b>: 403 shows the message at once, while 429 would make OpenCode retry.</li>
+    </ul>
+  ),
+  opencode: (
+    <ul>
+      <li><b>Sync now</b>: rewrites the OpenCode config with your current models (WSL and Windows copies). Restart OpenCode afterwards.</li>
+      <li><b>Config file name</b> and <b>format</b>: leave the defaults unless you know you need another.</li>
+    </ul>
+  ),
+  notificationSettings: <p><b>Thresholds</b>: warn when an account reaches these percentages of a known limit. <b>Notify me about</b>: untick a kind to stop receiving it.</p>,
+  backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>FAM_MASTER_KEY</code> (<code>oc-manager restore &lt;file&gt;</code>).</p>,
+}

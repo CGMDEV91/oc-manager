@@ -1,0 +1,100 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_app_settings
+from app.api.schemas import AliasCreate, AliasOut, AliasUpdate
+from app.config import Settings
+from app.database import get_db
+from app.models import Account, ModelAlias, NotificationKind, Severity
+from app.security.auth import require_admin
+from app.services import model_catalog, model_registry, notification_service, opencode_sync, sections
+from app.services.account_manager import slugify
+from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
+
+router = APIRouter(prefix="/api/aliases", tags=["models"], dependencies=[Depends(require_admin)])
+
+
+def to_out(a: ModelAlias, settings: Settings) -> AliasOut:
+    return AliasOut(id=a.id, alias_id=a.alias_id, qualified_id=sections.qualified(settings, a), section=sections.of_alias(settings, a).name,
+                    account_id=a.account_id, account_name=a.account.display_name, quota_scope=a.account.quota_scope,
+                    upstream_model=a.upstream_model, display_name=a.display_name, context_limit=a.context_limit,
+                    output_limit=a.output_limit, cap_tools=a.cap_tools, cap_vision=a.cap_vision,
+                    cap_reasoning=a.cap_reasoning, enabled=a.enabled)
+
+
+@router.get("", response_model=list[AliasOut])
+def list_aliases(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    return [to_out(a, settings) for a in db.scalars(select(ModelAlias).order_by(ModelAlias.alias_id))]
+
+
+def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> ModelAlias:
+    """Creates a model alias for an account (shared by POST /api/aliases and account creation). Does not sync."""
+    upstream = p.upstream_model.removeprefix("models/")
+    alias_id = p.alias_id or slugify(f"{upstream}-{acc.slug}")
+    if not ALIAS_RE.match(alias_id):
+        raise HTTPException(422, "alias_id: lowercase letters, digits, '.', '_' or '-' (2-80 chars)")
+    if db.scalar(select(ModelAlias).where(ModelAlias.alias_id == alias_id)):
+        raise HTTPException(409, f"Alias '{alias_id}' already exists")
+    cat = model_catalog.lookup(acc.provider, upstream) or {}
+    ctx, out = KNOWN_MODEL_LIMITS.get(upstream, (cat.get("context"), cat.get("output")))
+    ctx, out = p.context_limit or ctx, p.output_limit or out
+    if not ctx or not out:
+        raise HTTPException(422, "Unknown model limits: provide context_limit and output_limit (model limits, not account quota).")
+    a = ModelAlias(alias_id=alias_id, account_id=acc.id, upstream_model=upstream,
+                   display_name=p.display_name or f"{upstream} ({acc.display_name})", context_limit=ctx, output_limit=out,
+                   cap_tools=p.cap_tools, cap_vision=p.cap_vision, cap_reasoning=p.cap_reasoning, enabled=p.enabled)
+    db.add(a)
+    db.flush()
+    db.refresh(a)
+    notification_service.emit(
+        db, NotificationKind.model_created, Severity.info, f"New model: {a.display_name}",
+        f"{sections.qualified(settings, a)} -> {a.upstream_model} on {acc.display_name}. Restart OpenCode to see it.",
+        account_id=acc.id, alias_id=a.alias_id, data={"upstream_model": a.upstream_model})
+    return a
+
+
+@router.post("", status_code=201)
+def create_alias(p: AliasCreate, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    acc = db.get(Account, p.account_id)
+    if not acc or acc.deleted_at:
+        raise HTTPException(404, "Account not found")
+    a = add_alias(db, settings, acc, p)
+    return {"alias": to_out(a, settings), "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
+
+
+@router.get("/{alias_pk}/alternatives")
+def alternatives(alias_pk: int, needs_tools: bool = False, db: Session = Depends(get_db),
+                 settings: Settings = Depends(get_app_settings)):
+    """Equivalent models on a different quota scope that are usable now. You choose; nothing switches automatically."""
+    a = db.get(ModelAlias, alias_pk)
+    if not a:
+        raise HTTPException(404, "Alias not found")
+    return [to_out(x, settings) for x in model_registry.find_alternatives(db, a, needs_tools, limit=10)]
+
+
+@router.patch("/{alias_pk}")
+def update_alias(alias_pk: int, p: AliasUpdate, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    a = db.get(ModelAlias, alias_pk)
+    if not a:
+        raise HTTPException(404, "Alias not found")
+    changes = p.model_dump(exclude_unset=True)
+    if changes.get("enabled") and (a.account.deleted_at or not a.account.enabled):
+        raise HTTPException(409, "The alias's account is disabled or deleted")
+    if "upstream_model" in changes and changes["upstream_model"]:
+        changes["upstream_model"] = changes["upstream_model"].removeprefix("models/")
+    for k, v in changes.items():
+        if v is not None:
+            setattr(a, k, v)
+    db.flush()
+    return {"alias": to_out(a, settings), "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
+
+
+@router.delete("/{alias_pk}")
+def delete_alias(alias_pk: int, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    a = db.get(ModelAlias, alias_pk)
+    if not a:
+        raise HTTPException(404, "Alias not found")
+    a.enabled = False  # usage history references alias_id: disable instead of deleting
+    db.flush()
+    return {"disabled": True, "opencode_sync": opencode_sync.sync(db, settings).as_dict()}

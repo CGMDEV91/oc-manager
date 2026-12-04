@@ -1,0 +1,54 @@
+# Everything listens on 127.0.0.1 only. Single-user local app: never expose it to other people.
+services:
+  backend:
+    build: { context: ./backend, target: runtime }
+    image: fam-backend
+    container_name: fam-backend
+    user: "${FAM_UID:-1000}:${FAM_GID:-1000}"
+    env_file: .env
+    environment:
+      HOME: /home/fam
+      FAM_HOST: 0.0.0.0          # inside the container; publishing below is loopback only
+      FAM_PORT: "8787"
+      FAM_DB_URL: sqlite:////data/fam.db
+      FAM_OPENCODE_CONFIG_PATH: /home/fam/.config/opencode-accounts-manager/opencode.json
+      FAM_OPENCODE_GLOBAL_CONFIG_DIR: /home/fam/.config/opencode
+      # Second OpenCode install (set by the installer through FAM_EXTRA_OUT_DIR).
+      FAM_OPENCODE_EXTRA_CONFIG_PATH: "${FAM_EXTRA_OUT_DIR:+/config/extra/opencode.json}"
+      FAM_OPENCODE_EXTRA_GLOBAL_CONFIG_DIR: "${FAM_EXTRA_OUT_DIR:+/config/extra-global}"
+    volumes:
+      - ./data:/data             # SQLite database (persistent)
+      - ${FAM_HOST_CONFIG_DIR:-${HOME}/.config}/opencode-accounts-manager:/home/fam/.config/opencode-accounts-manager
+      - ${FAM_HOST_CONFIG_DIR:-${HOME}/.config}/opencode:/home/fam/.config/opencode:ro
+      - ${FAM_EXTRA_OUT_DIR:-./data/extra-out}:/config/extra
+      - ${FAM_EXTRA_GLOBAL_DIR:-./data/extra-global}:/config/extra-global:ro
+    ports: ["127.0.0.1:${FAM_PORT:-8787}:8787"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    logging: { options: { max-size: "10m", max-file: "3" } }
+
+  frontend:
+    build: ./frontend
+    image: fam-frontend
+    container_name: fam-frontend
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      # Local name of the dashboard. *.localhost resolves to this computer in Chrome, Edge and Firefox.
+      FAM_DASHBOARD_HOST: "${FAM_DASHBOARD_HOST:-oc-manager.localhost}"
+    ports: ["127.0.0.1:${FAM_DASHBOARD_PORT:-8788}:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: { options: { max-size: "10m", max-file: "3" } }

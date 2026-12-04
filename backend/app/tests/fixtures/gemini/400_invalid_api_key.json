@@ -1,0 +1,12 @@
+{
+ "status": 400,
+ "body": [
+  {
+   "error": {
+    "code": 400,
+    "message": "Please pass a valid API key",
+    "status": "INVALID_ARGUMENT"
+   }
+  }
+ ]
+}

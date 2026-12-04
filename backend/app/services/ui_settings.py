@@ -1,0 +1,37 @@
+"""Settings editable from the dashboard, persisted in app_settings and applied over the env settings."""
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models import AppSetting
+
+KEY = "ui_settings"
+
+
+def load(session: Session) -> dict:
+    row = session.get(AppSetting, KEY)
+    return dict(row.value) if row and isinstance(row.value, dict) else {}
+
+
+def apply(settings: Settings, stored: dict, defaults: dict) -> None:
+    settings.opencode_format = stored.get("opencode_format") or defaults["opencode_format"]
+    base: Path = defaults["opencode_config_path"]
+    # Only the file name is editable: the dashboard must not be able to write anywhere on disk.
+    settings.opencode_config_path = base.with_name(stored.get("opencode_config_filename") or base.name)
+    settings.quota_thresholds = stored.get("quota_thresholds") or defaults["quota_thresholds"]
+
+
+def defaults_from(settings: Settings) -> dict:
+    return {"opencode_format": settings.opencode_format, "opencode_config_path": settings.opencode_config_path,
+            "quota_thresholds": list(settings.quota_thresholds)}
+
+
+def save(session: Session, values: dict) -> dict:
+    row = session.get(AppSetting, KEY)
+    if row is None:
+        row = AppSetting(key=KEY, value={})
+        session.add(row)
+    row.value = {**(row.value or {}), **values}
+    session.flush()
+    return row.value

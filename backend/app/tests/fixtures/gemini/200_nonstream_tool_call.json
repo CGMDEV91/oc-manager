@@ -1,0 +1,38 @@
+{
+ "status": 200,
+ "body": {
+  "choices": [
+   {
+    "finish_reason": "tool_calls",
+    "index": 0,
+    "message": {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "extra_content": {
+        "google": {
+         "thought_signature": "EqQBCqEBAVjVB3sLVWJnckRjSblFTjWrRsuVe2zVW3Oo879a3do/hCQcJGya1rTpW23Tew0GUbinImy6sO4oJK3NyaO8CnCXt24hi05tU+l9y9qYYQ3ZmCeGVnrtQk9oGr66BkRHO822mCwai1c5uvv/esc4JZbxkxjPKqSEVWtObvhbMLUx1XHYqSF0BKF+gtVDK1uNkTxqNVNYvLeDpqfEKT9AWu4="
+        }
+       },
+       "function": {
+        "arguments": "{\"city\":\"Madrid\"}",
+        "name": "get_weather"
+       },
+       "id": "call_2569344502494398519",
+       "type": "function"
+      }
+     ]
+    }
+   }
+  ],
+  "created": 1796301895,
+  "id": "RmQRa5fgMZ3PnsEPkP2Y-Qg",
+  "model": "gemini-3.5-flash-lite",
+  "object": "chat.completion",
+  "usage": {
+   "completion_tokens": 16,
+   "prompt_tokens": 53,
+   "total_tokens": 69
+  }
+ }
+}

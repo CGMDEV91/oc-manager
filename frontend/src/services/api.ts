@@ -1,0 +1,98 @@
+// All requests go to the same origin (/api is proxied to the backend). The session lives in an
+// HttpOnly cookie; the x-fam-csrf header is required for every write.
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public detail?: unknown) {
+    super(message)
+  }
+}
+
+let onUnauthorized: () => void = () => {}
+export const setUnauthorizedHandler = (fn: () => void) => {
+  onUnauthorized = fn
+}
+
+function describe(detail: any): string {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((d) => `${d.loc?.slice(1).join('.')}: ${d.msg}`).join('; ')
+  return detail?.message ?? 'Request failed'
+}
+
+export async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: 'include',
+    headers: { 'x-fam-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
+    throw new ApiError(res.status, describe(data?.detail ?? res.statusText), data?.detail)
+  }
+  return res
+}
+
+export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  return (await request(path, method, body)).json() as Promise<T>
+}
+
+export type Account = {
+  id: number; provider: string; display_name: string; slug: string; key_hint: string; project_id: string | null
+  quota_scope: string; tier: 'free' | 'paid'; legitimacy_ack: boolean; legitimacy_ack_at: string | null
+  legitimacy_ack_reason: string | null; enabled: boolean; status: string; last_used_at: string | null
+  last_error: string | null; last_error_class: string | null; recovery_at: string | null; recovery_estimated: boolean
+}
+export type Alias = {
+  id: number; alias_id: string; qualified_id: string; section: string; account_id: number; account_name: string; quota_scope: string
+  upstream_model: string; display_name: string; context_limit: number; output_limit: number
+  cap_tools: boolean; cap_vision: boolean; cap_reasoning: boolean; enabled: boolean
+}
+/** A model a key can use, as listed by the provider and completed from the models.dev catalogue. */
+export type ProviderModel = {
+  id: string; name: string; context: number | null; output: number | null
+  vision: boolean; reasoning: boolean; tools: boolean; known: boolean
+}
+export const PROVIDERS = [
+  { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'Free Accounts', keyUrl: 'https://aistudio.google.com/apikey' },
+  { id: 'anthropic', label: 'Claude (Anthropic API key)', section: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { id: 'openai', label: 'OpenAI / Codex (API key)', section: 'OpenAI (Codex)', keyUrl: 'https://platform.openai.com/api-keys' },
+] as const
+export type ProviderId = (typeof PROVIDERS)[number]['id']
+export const providerLabel = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id
+
+export type Limit = {
+  model: string; dimension: string; used: number; limit: number | null; limit_source: string | null
+  percent: number | null; blocked_until: string | null; blocked_estimated: boolean; resets_at: string | null
+  limits_url: string | null; configured_limit: number | null
+}
+export type Notice = { id: number; ts: string; kind: string; severity: string; account_id: number | null; title: string; message: string; read: boolean }
+export type ErrorEvent = {
+  id: number; ts: string; account_id: number; account_name: string; model: string; alias_id: string
+  error_class: string; http_status: number; severity: 'warning' | 'error'; dimension: string | null; limit: number | null
+}
+export type StatRow = {
+  day: string; account_id: number; alias_id: string; model: string; requests: number; input_tokens: number
+  output_tokens: number; errors: number; rejected_locally: number; estimated: number
+}
+export type Stats = {
+  timezone: string; days: string[]; rows: StatRow[]; errors_by_class: Record<string, number>
+  limit_history: { ts: string; account_id: number; alias_id: string; model: string; error_class: string }[]
+}
+export type Totals = { requests: number; input_tokens: number; output_tokens: number; errors: number }
+export type Period = 'quota_day' | '7d' | '30d' | 'all'
+export type LiveWindow = {
+  dimension: 'rpm' | 'tpm' | 'rpd' | 'tpd'; window: 'minute' | 'quota_day'; used: number; limit: number | null
+  limit_source: string | null; percent: number | null; resets_at: string | null; blocked_until: string | null
+}
+export type LiveAccount = {
+  id: number; display_name: string; provider: string; tier: 'free' | 'paid'; status: string; enabled: boolean; quota_scope: string
+  recovery_at: string | null; recovery_estimated: boolean; last_used_at: string | null
+  models: { model: string; aliases: string[]; windows: LiveWindow[]; totals: Record<Period, Totals> }[]; totals: Record<Period, Totals>
+  last_limit?: { ts: string; model: string; error_class: string; dimension: LiveWindow['dimension'] | null; limit: number | null } | null
+}
+export type LiveModel = { model: string; accounts: number[]; totals: Record<Period, Totals> }
+export type Live = {
+  now: string; timezone: string; quota_day: { start: string; resets_at: string }
+  accounts: LiveAccount[]; models: LiveModel[]; totals: Record<Period, Totals>
+}

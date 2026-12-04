@@ -1,0 +1,207 @@
+"""Generates OpenCode's provider config in the app's OWN file (ADR-001/002/003).
+
+The personal opencode.json is only READ (to keep its enabled_providers working, since
+arrays are replaced, not merged, when OPENCODE_CONFIG is layered on top).
+"""
+import json
+import logging
+import os
+import re
+import subprocess
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.logging_setup import log
+from app.services import model_registry, sections
+
+logger = logging.getLogger("fam.opencode_sync")
+SCHEMA_URL = "https://opencode.ai/config.json"
+TOKEN_ENV = "FAM_API_TOKEN"
+
+
+@dataclass
+class SyncResult:
+    ok: bool
+    path: str
+    format: str
+    format_source: str
+    models: list[str] = field(default_factory=list)
+    enabled_providers: list[str] | None = None
+    restart_required: bool = True
+    message: str = "Restart OpenCode to see the changes in /models (it does not hot-reload this file)."
+    error: str | None = None
+    extra_path: str | None = None
+    extra_error: str | None = None
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def strip_jsonc(text: str) -> str:
+    """Removes // and /* */ comments outside strings, and trailing commas."""
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1]); i += 2; continue
+            if c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True; out.append(c)
+        elif text.startswith("//", i):
+            j = text.find("\n", i); i = n if j < 0 else j; continue
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2); i = n if j < 0 else j + 2; continue
+        else:
+            out.append(c)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def detect_format(settings: Settings) -> tuple[str, str]:
+    if settings.opencode_format != "auto":
+        return settings.opencode_format, "setting"
+    try:
+        out = subprocess.run([settings.opencode_bin, "--version"], capture_output=True, text=True, timeout=10).stdout
+        m = re.search(r"(\d+)\.\d+\.\d+", out)
+        if m:
+            return ("v2" if int(m.group(1)) >= 2 else "v1"), f"opencode --version = {m.group(0)}"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "v1", "fallback (opencode not found)"
+
+
+def read_user_provider_filters(global_dir: Path) -> tuple[list[str] | None, list[str] | None]:
+    """Effective enabled/disabled_providers from the user's global config (read-only)."""
+    enabled = disabled = None
+    for name in ("config.json", "opencode.json", "opencode.jsonc"):  # load order observed in research §1.2
+        p = global_dir.expanduser() / name
+        if not p.is_file():
+            continue
+        try:
+            cfg = json.loads(strip_jsonc(p.read_text(encoding="utf-8")))
+        except (ValueError, OSError) as exc:
+            log(logger, logging.WARNING, "cannot_parse_user_config", path=str(p), error=type(exc).__name__)
+            continue
+        if isinstance(cfg.get("enabled_providers"), list):
+            enabled = cfg["enabled_providers"]
+        if isinstance(cfg.get("disabled_providers"), list):
+            disabled = cfg["disabled_providers"]
+    return enabled, disabled
+
+
+def _v1_model(a) -> dict:
+    m = {"name": a.display_name, "tool_call": a.cap_tools, "attachment": a.cap_vision, "reasoning": a.cap_reasoning,
+         "limit": {"context": a.context_limit, "output": a.output_limit},
+         "modalities": {"input": ["text", "image"] if a.cap_vision else ["text"], "output": ["text"]}}
+    return m
+
+
+def _v2_model(a) -> dict:
+    return {"modelID": a.alias_id, "name": a.display_name,
+            "limit": {"context": a.context_limit, "output": a.output_limit},
+            "capabilities": {"tools": a.cap_tools, "input": ["text", "image"] if a.cap_vision else ["text"],
+                             "output": ["text"]}}
+
+
+def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list[str] | None,
+                 user_disabled: list[str] | None, allowed_dirs: str = "") -> dict:
+    """One OpenCode provider per section (ADR-023). The free section is always written so its IDs stay stable."""
+    groups: dict[str, tuple[sections.Section, list]] = {}
+    free = sections.section_for(settings, "gemini")
+    groups[free.provider_id] = (free, [])
+    for a in aliases:
+        sec = sections.of_alias(settings, a)
+        groups.setdefault(sec.provider_id, (sec, []))[1].append(a)
+    ids = list(groups)
+    cfg: dict = {"$schema": SCHEMA_URL}
+    if user_enabled is not None:  # arrays replace on merge: keep the user's list + ours
+        cfg["enabled_providers"] = list(dict.fromkeys([*user_enabled, *ids]))
+    if user_disabled is not None and any(i in user_disabled for i in ids):
+        cfg["disabled_providers"] = [p for p in user_disabled if p not in ids]
+    patterns = _folder_patterns(allowed_dirs)
+    if patterns and fmt == "v1":  # merged on top of the user's permissions; nothing else is changed
+        cfg["permission"] = {"external_directory": {p: "allow" for p in patterns}}
+    root = settings.public_base_url.rstrip("/")
+    if fmt == "v2":
+        cfg["providers"] = {sec.provider_id: {"name": sec.name, "package": sec.package, "env": [TOKEN_ENV],
+                                              "settings": {"baseURL": root + sec.path},
+                                              "models": {a.alias_id: _v2_model(a) for a in items}}
+                            for sec, items in groups.values()}
+    else:
+        cfg["provider"] = {sec.provider_id: {"npm": sec.npm, "name": sec.name,
+                                             "options": {"baseURL": root + sec.path, "apiKey": "{env:%s}" % TOKEN_ENV},
+                                             "models": {a.alias_id: _v1_model(a) for a in items}}
+                           for sec, items in groups.values()}
+    return cfg
+
+
+def _folder_patterns(dirs: str) -> list[str]:
+    """'/a/b;C:\\x' -> wildcard patterns covering everything under each folder. Filesystem roots are ignored."""
+    patterns = []
+    for d in (x.strip().rstrip("/\\") for x in dirs.split(";")):
+        if not d or re.fullmatch(r"[A-Za-z]:", d) or "*" in d:
+            continue
+        sep = "\\" if "\\" in d else "/"
+        patterns.append(f"{d}{sep}*")
+    return patterns
+
+
+def atomic_write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".opencode-", suffix=".json", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def preview(session: Session, settings: Settings) -> tuple[dict, str, str]:
+    fmt, src = detect_format(settings)
+    enabled, disabled = read_user_provider_filters(settings.opencode_global_config_dir)
+    return build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
+                        settings.opencode_allowed_dirs), fmt, src
+
+
+def sync(session: Session, settings: Settings) -> SyncResult:
+    path = settings.opencode_config_path.expanduser()
+    try:
+        cfg, fmt, src = preview(session, settings)
+        atomic_write_json(path, cfg)
+        models = sorted(f"{pid}/{m}" for pid, prov in (cfg.get("provider") or cfg.get("providers")).items()
+                        for m in prov["models"])
+        res = SyncResult(True, str(path), fmt, src, models, cfg.get("enabled_providers"))
+        log(logger, logging.INFO, "opencode_synced", path=str(path), format=fmt, models=len(models))
+        _sync_extra(session, settings, fmt, res)
+        return res
+    except Exception as exc:  # sync is best-effort: never break the API call that triggered it
+        log(logger, logging.ERROR, "opencode_sync_failed", error=f"{type(exc).__name__}: {exc}")
+        return SyncResult(False, str(path), "?", "?", error=f"{type(exc).__name__}: {exc}")
+
+
+def _sync_extra(session: Session, settings: Settings, fmt: str, res: SyncResult) -> None:
+    if not settings.opencode_extra_config_path:
+        return
+    res.extra_path = settings.opencode_extra_config_path
+    try:
+        enabled, disabled = (None, None)
+        if settings.opencode_extra_global_config_dir:
+            enabled, disabled = read_user_provider_filters(Path(settings.opencode_extra_global_config_dir))
+        cfg = build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
+                           settings.opencode_extra_allowed_dirs)
+        atomic_write_json(Path(settings.opencode_extra_config_path).expanduser(), cfg)
+    except Exception as exc:  # the main file is already written
+        res.extra_error = f"{type(exc).__name__}: {exc}"
+        log(logger, logging.ERROR, "opencode_extra_sync_failed", error=res.extra_error)
