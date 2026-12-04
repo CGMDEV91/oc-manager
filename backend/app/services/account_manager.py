@@ -1,4 +1,5 @@
 """Account lifecycle and the quota-scope rules (rule 2)."""
+from app.services import model_names
 import re
 import unicodedata
 
@@ -96,7 +97,10 @@ def create_account(session: Session, cipher: CredentialCipher, *, provider: Prov
 def update_account(session: Session, cipher: CredentialCipher, acc: Account, **changes) -> Account:
     adapter = get_adapter(acc.provider)
     if "display_name" in changes and changes["display_name"]:
-        acc.display_name = changes["display_name"].strip()
+        old, acc.display_name = acc.display_name, changes["display_name"].strip()
+        for alias in acc.aliases:  # model names follow the account: "<account> - <model>"
+            part = model_names.model_part(old, alias.display_name) or model_names.pretty(alias.upstream_model)
+            alias.display_name = model_names.compose(acc.display_name, part)[:120]
     new_key = changes.get("api_key")
     new_project = changes.get("project_id", acc.project_id)
     if "project_id" in changes:

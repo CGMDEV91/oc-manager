@@ -8,7 +8,7 @@ from app.config import Settings
 from app.database import get_db
 from app.models import Account, ModelAlias, NotificationKind, Severity
 from app.security.auth import require_admin
-from app.services import model_catalog, model_registry, notification_service, opencode_sync, sections
+from app.services import model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
 from app.services.account_manager import slugify
 from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
 
@@ -42,7 +42,8 @@ def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> 
     if not ctx or not out:
         raise HTTPException(422, "Unknown model limits: provide context_limit and output_limit (model limits, not account quota).")
     a = ModelAlias(alias_id=alias_id, account_id=acc.id, upstream_model=upstream,
-                   display_name=p.display_name or f"{upstream} ({acc.display_name})", context_limit=ctx, output_limit=out,
+                   display_name=(p.display_name or model_names.compose(acc.display_name, cat.get("name") or model_names.pretty(upstream)))[:120],
+                   context_limit=ctx, output_limit=out,
                    cap_tools=p.cap_tools, cap_vision=p.cap_vision, cap_reasoning=p.cap_reasoning, enabled=p.enabled)
     db.add(a)
     db.flush()

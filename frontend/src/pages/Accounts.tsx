@@ -156,14 +156,6 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
     }
     try {
       const res = await api(account ? `/accounts/${account.id}` : '/accounts', account ? 'PATCH' : 'POST', body)
-      // Model names are always "<account> - <model>": they follow the account name. Older names are brought in line.
-      if (account) {
-        const name = f.display_name.trim()
-        for (const a of aliases) {
-          const old = a.display_name.startsWith(`${account.display_name} - `) ? a.display_name.slice(account.display_name.length + 3) : a.upstream_model
-          if (a.display_name !== modelName(name, old)) await api(`/aliases/${a.id}`, 'PATCH', { display_name: modelName(name, old) })
-        }
-      }
       onDone(res.opencode_sync.ok ? 'Saved. Restart OpenCode to see model changes.' : `Saved, but sync failed: ${res.opencode_sync.error}`)
     } catch (err) {
       setError((err as Error).message)

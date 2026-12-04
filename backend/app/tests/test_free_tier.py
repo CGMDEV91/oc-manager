@@ -85,3 +85,19 @@ def test_account_models_flag_models_the_provider_refused(client):
                              error_class="model_unavailable"))
         models = {m["id"]: m for m in client.get(f"/api/accounts/{acc_id}/models", headers=ADMIN).json()["models"]}
     assert models["gemini-old"]["refused"] is True and models["gemini-x-flash"]["refused"] is False
+
+
+def test_model_names_follow_the_account(client):
+    from app.services.model_names import pretty
+    assert pretty("gemini-3.1-flash-lite") == "Gemini 3.1 Flash Lite" and pretty("gemini-3.8-flash-tts") == "Gemini 3.8 Flash TTS"
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(CATALOG).mock(return_value=httpx.Response(200, json={}))
+        r = client.post("/api/accounts", headers=ADMIN, json={"provider": "gemini", "display_name": "Old", "api_key": "AIzaSyFAKE000000000000000000000000077",
+                        "project_id": "proj-names", "tier": "free", "legitimacy_ack": True, "legitimacy_reason": "mine",
+                        "models": [{"model": "gemini-x-flash", "context_limit": 1000, "output_limit": 100}]})
+    assert r.status_code == 201, r.text
+    acc = r.json()["account"]["id"]
+    names = lambda: [a["display_name"] for a in client.get("/api/aliases", headers=ADMIN).json() if a["account_id"] == acc]
+    assert names() == ["Old - Gemini X Flash"]
+    client.patch(f"/api/accounts/{acc}", headers=ADMIN, json={"display_name": "New"})
+    assert names() == ["New - Gemini X Flash"]
