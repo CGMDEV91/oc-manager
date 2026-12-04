@@ -12,7 +12,7 @@ from app.logging_setup import log
 
 logger = logging.getLogger("fam.catalog")
 _TTL_S = 24 * 3600
-_CATALOG_PROVIDER = {"gemini": "google", "anthropic": "anthropic", "openai": "openai"}
+_CATALOG_PROVIDER = {"gemini": "google", "anthropic": "anthropic", "openai": "openai", "openrouter": "openrouter"}
 _cache: dict = {"at": 0.0, "data": {}}
 
 
@@ -45,5 +45,8 @@ def enrich(provider: str, info: dict) -> dict:
     cat = lookup(provider, info["id"]) or {}
     return {"id": info["id"], "name": info.get("name") if info.get("name") not in (None, info["id"]) else cat.get("name") or info["id"],
             "context": info.get("context") or cat.get("context"), "output": info.get("output") or cat.get("output"),
-            "vision": cat.get("vision", False), "reasoning": cat.get("reasoning", False), "tools": cat.get("tools", True),
-            "known": bool(cat)}
+            "vision": info["vision"] if "vision" in info else cat.get("vision", False),
+            "reasoning": info["reasoning"] if "reasoning" in info else cat.get("reasoning", False),
+            "tools": info["tools"] if "tools" in info else cat.get("tools", True),
+            "known": bool(cat) or bool(info.get("context") and info.get("output")),
+            **{k: info[k] for k in ("free_tier", "price_in", "price_out") if k in info}}

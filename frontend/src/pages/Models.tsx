@@ -21,6 +21,10 @@ export default function Models() {
     }
   }
   const patch = (a: Alias, body: object) => run(() => api(`/aliases/${a.id}`, 'PATCH', body))
+  const remove = (a: Alias) => {
+    if (!confirm(`Delete ${a.display_name}? It is removed from OpenCode and its usage history, errors and limits are deleted. This cannot be undone. To keep them, use Disable instead.`)) return
+    void run(() => api(`/aliases/${a.id}`, 'DELETE'))
+  }
   return (
     <Page title="Models" help={HELP.models} subtitle="Each row is one entry in OpenCode's /models, bound to exactly one account. Restart OpenCode after changes."
       actions={<a className="btn" href="#accounts"><Icon name="plus" size={15} />Add account or model</a>}>
@@ -34,19 +38,22 @@ export default function Models() {
               return (
                 <tr key={a.id}>
                   <td className="whitespace-nowrap"><span className="chip">{a.section}</span></td>
-                  <td className="mono whitespace-nowrap">{a.qualified_id}</td>
+                  <td className="mono [overflow-wrap:anywhere]">{a.qualified_id}</td>
                   <td>
-                    <span className="font-medium">{a.display_name}</span>
+                    <span className="break-words font-medium">{a.display_name}</span>
                   </td>
-                  <td><span className="font-medium">{a.account_name}</span><div className="mono muted">{a.quota_scope}</div></td>
-                  <td className="mono whitespace-nowrap">{a.upstream_model}</td>
+                  <td><span className="font-medium">{a.account_name}</span><div className="mono muted [overflow-wrap:anywhere]">{a.quota_scope}</div></td>
+                  <td className="mono [overflow-wrap:anywhere]">{a.upstream_model}</td>
                   <td className="num whitespace-nowrap">{fmtNum(a.context_limit)} / {fmtNum(a.output_limit)}</td>
                   <td>{CAPS.map(([key, label]) => (
                     <label key={key} className="mr-2 whitespace-nowrap"><input type="checkbox" checked={a[key]} onChange={() => void patch(a, { [key]: !a[key] })} /> {label}</label>
                   ))}</td>
-                  <td className="whitespace-nowrap">
-                    <Status value={a.enabled ? 'available' : 'disabled'} />{' '}
-                    <button className="btn btn-sm ml-1" onClick={() => void patch(a, { enabled: !a.enabled })}><Icon name="power" size={13} />{a.enabled ? 'Disable' : 'Enable'}</button>
+                  <td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Status value={a.enabled ? 'available' : 'disabled'} />
+                      <button className="btn btn-sm" onClick={() => void patch(a, { enabled: !a.enabled })}><Icon name="power" size={13} />{a.enabled ? 'Disable' : 'Enable'}</button>
+                      <button className="btn btn-sm" style={{ color: 'var(--bad)' }} onClick={() => remove(a)}><Icon name="trash" size={13} />Delete</button>
+                    </div>
                   </td>
                 </tr>
               )

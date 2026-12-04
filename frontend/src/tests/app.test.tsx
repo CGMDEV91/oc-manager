@@ -17,7 +17,7 @@ const alias = {
 const routes: Record<string, unknown> = {
   '/api/auth/me': { username: 'admin' },
   '/api/accounts': [account],
-  '/api/accounts/legal-notice': { text: 'Legal notice text' },
+  '/api/accounts/legal-notice': { text: 'Legal notice text', texts: { gemini: 'Legal notice text', openrouter: 'OpenRouter notice text' } },
   '/api/accounts/1/limits': { official_limits_url: 'https://example.test', limits: [
     { model: 'm', dimension: 'rpd', used: 3, limit: null, limit_source: null, percent: null, blocked_until: null, blocked_estimated: false }] },
   '/api/aliases': [alias],
@@ -62,7 +62,10 @@ beforeEach(() => {
     const path = url.split('?')[0]
     if (path === '/api/auth/me' && !loggedIn) return Response.json({ detail: { message: 'Not logged in', setup_required: true } }, { status: 401 })
     if (path === '/api/auth/login') { loggedIn = true; return Response.json({ username: 'admin' }) }
-    if (init.method !== 'GET') return Response.json({ opencode_sync: { ok: true } })
+    if (path === '/api/accounts/provider-models') return Response.json({ owner: 'user_a', pricing_checked: true, models: [
+      { id: 'vendor/coder:free', name: 'Coder (free)', context: 262144, output: 32000, vision: false, reasoning: true, tools: true, known: true, free_tier: true, price_in: 0, price_out: 0 },
+      { id: 'vendor/coder', name: 'Coder', context: 262144, output: 32000, vision: true, reasoning: false, tools: true, known: true, free_tier: false, price_in: 0.3, price_out: 1.2 }] })
+    if (init.method && init.method !== 'GET') return Response.json({ opencode_sync: { ok: true } })
     return path in routes ? Response.json(routes[path]) : Response.json({ detail: 'nf' }, { status: 404 })
   })
 })
@@ -121,25 +124,57 @@ describe('dashboard', () => {
     expect(screen.queryByRole('button', { name: 'Add model' })).toBeNull()
     go('accounts')
     fireEvent.click(await screen.findByRole('button', { name: 'Operations for Personal' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add more models', 'Test connection', 'Quota', 'Edit', 'Disable', 'Delete'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Add more models' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add or remove models', 'Test connection', 'Quota', 'Edit', 'Disable', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add or remove models' }))
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(await screen.findByText('Add more models to Personal')).toBeTruthy()
-    // The model the account already has stays ticked and locked.
+    expect(await screen.findByText('Models of Personal')).toBeTruthy()
+    // The model the account already has starts ticked; unticking it marks it for removal.
     const existing = await screen.findByRole('checkbox', { name: /Gemini 3.5 Flash Lite/ }) as HTMLInputElement
-    expect(existing.checked && existing.disabled).toBe(true)
-    expect(screen.getByText('In OpenCode now (1)')).toBeTruthy()
+    expect(existing.checked && !existing.disabled).toBe(true)
+    expect(screen.getByText('Kept in OpenCode (1)')).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: /Gemini Pro Latest/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /Gemini 3.5 Flash gemini-3.5-flash / }))
+    fireEvent.click(existing)
     expect(screen.getByText('+ Personal - Gemini Pro Latest')).toBeTruthy()
+    expect(screen.getByText('To remove (1)')).toBeTruthy()
+    expect(screen.getByText('− Gemini Flash')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: /Name shown/ })).toBeNull()  // the account name is the only name typed
-    fireEvent.click(screen.getByRole('button', { name: 'Add 2 models' }))
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases'))).toHaveLength(2))
+    expect(confirm.mock.calls[0]).toEqual([expect.stringMatching(/^Gemini Flash .*cannot be undone/)])
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/api/aliases/1'))).toBe(true)
     const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
     expect(names.sort()).toEqual(['Personal - Gemini 3.5 Flash', 'Personal - Gemini Pro Latest'])
-    expect(await screen.findByText(/^Added Personal - /)).toBeTruthy()
+    expect(await screen.findByText(/^Done: added Personal - .*removed Gemini Flash/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Sync OpenCode' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/opencode/sync'))).toBe(true))
+  })
+
+  it('adds OpenRouter accounts with free and paid models listed apart', async () => {
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Provider' }))
+    fireEvent.click(screen.getByRole('option', { name: 'OpenRouter (API key)' }))
+    expect(await screen.findByText(/OpenRouter notice text/)).toBeTruthy()  // free tier: its own notice
+    fireEvent.change(screen.getByLabelText(/^Display name/), { target: { value: 'Team Router' } })
+    fireEvent.change(screen.getByLabelText(/^API key/), { target: { value: 'sk-or-test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load models' }))
+    expect(await screen.findByRole('checkbox', { name: /Coder \(free\)/ })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: /^Coder vendor\/coder / })).toBeNull()  // free tier: no paid models
+    expect((screen.getByLabelText(/^OpenRouter user \(detected\)/) as HTMLInputElement).value).toBe('user_a')
+    fireEvent.click(screen.getByRole('combobox', { name: 'Tier' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Paid (credits)' }))
+    expect(screen.getByText('Free (1)')).toBeTruthy()
+    expect(screen.getByText('Paid (1)')).toBeTruthy()
+    expect(screen.getByText('$0.3 / $1.2 per 1M')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Coder vendor\/coder / }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/accounts'))).toBe(true))
+    const body = JSON.parse(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/accounts'))!.body as string)
+    expect(body).toMatchObject({ provider: 'openrouter', tier: 'paid', project_id: 'user_a',
+      models: [{ model: 'vendor/coder', display_name: 'Team Router - Coder', context_limit: 262144, cap_vision: true, cap_tools: true }] })
   })
 
   it('shows Claude-Code-style meters only against known limits and switches period', async () => {

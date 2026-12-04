@@ -199,3 +199,27 @@ names, the list of models a key can use when adding them, and each provider in i
 **Not verified.** No real Claude or OpenAI key was used: the formats follow the official documentation and are
 covered by tests with mocked responses. The V2 package names in the OpenCode config are unverified (see ADR-002).
 
+
+## ADR-024 — OpenRouter accounts, and deleting means purging
+
+**Context.** The user wants OpenRouter keys next to the other providers, free and paid models told apart and grouped,
+several OpenRouter accounts, and anything deleted (an account, or a model unticked or deleted) gone with its logs.
+
+**Decision.**
+- New `ProviderKind.openrouter` (migration 0006), OpenAI-compatible chat at `/openrouter/v1/chat/completions`.
+  Free models (prompt and completion priced "0", as OpenRouter's model list says) go to section `fam-openrouter-free`
+  ("OpenRouter Free"), the rest to `fam-openrouter`. No model list is hardcoded: prices are read on every load.
+- **Tier** works as for Gemini: `free` shows only free models and needs an acknowledgement of OpenRouter's terms
+  (section 7: no extra accounts to get around limits); `paid` lists free and paid models under their own headings.
+- **Quota scope = the key's owner.** OpenRouter limits are per user ("additional accounts or API keys will not affect
+  your rate limits"), so the server reads `creator_user_id` from `GET /key` when an account is created or its key
+  changes, and never trusts the form for it. A second key of the same user is refused as the same quota.
+- **Errors**: 429 with the daily free-model limit blocks until the next UTC midnight (or the reset header); other
+  429s are per-minute; 402 (no credits) is a long limit. Rule 1 unchanged.
+- **Deleting purges.** `DELETE /api/accounts/{id}` deletes the account with its models, usage events, notifications
+  and quota states. `DELETE /api/aliases/{id}` (the Models page, or unticking a model in *Add or remove models*)
+  deletes the model with its usage, notifications and its quota state unless another model of the account uses the
+  same upstream model. Keeping history is what **Disable** is for. Migration 0007 purges accounts soft-deleted before.
+
+**Not verified.** No real OpenRouter key was used: formats follow the official documentation and are covered by tests
+with mocked responses.

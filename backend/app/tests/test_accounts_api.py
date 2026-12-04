@@ -48,15 +48,19 @@ def test_duplicate_key_rejected(client):
     assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_key"
 
 
-def test_delete_disables_aliases_and_keeps_history(client, settings):
+def test_delete_removes_the_account_its_models_and_their_data(client, settings):
+    from app.database import session_scope
+    from app.models import Notification, QuotaState, UsageEvent
     acc = make_account(client, "Personal", KEY_PERSONAL, "proj-one-1")
     make_alias(client, acc["id"], "gemini-flash-personal")
+    with session_scope() as s:
+        s.add(UsageEvent(account_id=acc["id"], alias_id="gemini-flash-personal", upstream_model="gemini-3.5-flash-lite", http_status=200))
     r = client.delete(f"/api/accounts/{acc['id']}", headers=ADMIN)
-    assert r.json()["history_kept"] and r.json()["opencode_sync"]["ok"]
-    aliases = client.get("/api/aliases", headers=ADMIN).json()
-    assert aliases[0]["enabled"] is False
-    assert client.get("/api/accounts", headers=ADMIN).json() == []
-    assert client.get("/api/accounts?include_deleted=true", headers=ADMIN).json()[0]["deleted"]
+    assert r.json()["deleted"] and r.json()["opencode_sync"]["ok"]
+    assert client.get("/api/aliases", headers=ADMIN).json() == []
+    assert client.get("/api/accounts?include_deleted=true", headers=ADMIN).json() == []
+    with session_scope() as s:
+        assert all(s.query(m).filter(m.account_id == acc["id"]).count() == 0 for m in (UsageEvent, QuotaState, Notification))
     # same project can be registered again after deletion
     make_account(client, "Personal 2", KEY_PERSONAL, "proj-one-1")
 
@@ -96,3 +100,19 @@ def test_create_account_with_unknown_model_rolls_back(client):
         "project_id": "pro-proj-1", "tier": "paid", "model": "not-a-known-model"})
     assert r.status_code == 422
     assert client.get("/api/accounts", headers=ADMIN).json() == []
+
+
+def test_deleting_a_model_removes_its_data(client):
+    from app.database import session_scope
+    from app.models import UsageEvent
+    acc = make_account(client, "Personal", KEY_PERSONAL, "proj-one-1")
+    a = make_alias(client, acc["id"], "gemini-flash-personal")
+    pk = a["alias"]["id"] if "alias" in a else a["id"]
+    with session_scope() as s:
+        s.add(UsageEvent(account_id=acc["id"], alias_id="gemini-flash-personal", upstream_model="gemini-3.5-flash-lite", http_status=429))
+    r = client.delete(f"/api/aliases/{pk}", headers=ADMIN)
+    assert r.status_code == 200 and r.json()["deleted"]
+    assert client.get("/api/aliases", headers=ADMIN).json() == []
+    with session_scope() as s:
+        assert s.query(UsageEvent).filter(UsageEvent.alias_id == "gemini-flash-personal").count() == 0
+    make_alias(client, acc["id"], "gemini-flash-personal")  # the same model can be added again

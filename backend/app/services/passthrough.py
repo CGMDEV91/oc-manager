@@ -103,7 +103,8 @@ class _Reader:
             for ch in obj.get("choices") or []:
                 self.tools += sum(1 for tc in (ch.get("delta") or {}).get("tool_calls") or [] if tc.get("id"))
             if obj.get("error"):
-                self.error = (500, obj)
+                code = (obj["error"] or {}).get("code") if isinstance(obj["error"], dict) else None
+                self.error = (code if isinstance(code, int) and 400 <= code < 600 else 500, obj)
 
 
 def _needs_tools(body: dict) -> bool:
@@ -129,7 +130,7 @@ class PassThrough:
         self.proxy = proxy
 
     async def handle(self, provider: str, api: str, body: dict, client_headers: dict) -> Response:
-        """provider: 'anthropic' | 'openai'; api: 'messages' | 'responses' | 'chat'."""
+        """provider: 'anthropic' | 'openai' | 'openrouter'; api: 'messages' | 'responses' | 'chat'."""
         native = to_anthropic if provider == "anthropic" else (lambda r: r)
         needs_tools = _needs_tools(body)
         t0 = time.monotonic()

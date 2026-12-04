@@ -13,6 +13,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "gemini"
 GEMINI = "https://gemini.test/v1beta/openai"
 ANTHROPIC = "https://anthropic.test/v1"
 OPENAI = "https://openai.test/v1"
+OPENROUTER = "https://openrouter.test/api/v1"
 CATALOG = "https://catalog.test/api.json"
 PRICING = "https://pricing.test/pricing.md.txt"
 # Fictitious keys shaped like real ones (the no-leak test greps for these exact values).
@@ -35,7 +36,7 @@ def settings(tmp_path) -> Settings:
         {"$schema": "https://opencode.ai/config.json", "enabled_providers": ["Example AI - Cloud"]}))
     return Settings(master_key=MASTER_KEY, api_token=API_TOKEN, admin_token=ADMIN_TOKEN,
                     db_url=f"sqlite:///{tmp_path}/fam.db", gemini_base_url=GEMINI,
-                    anthropic_base_url=ANTHROPIC, openai_base_url=OPENAI, models_catalog_url=CATALOG, gemini_pricing_url=PRICING,
+                    anthropic_base_url=ANTHROPIC, openai_base_url=OPENAI, openrouter_base_url=OPENROUTER, models_catalog_url=CATALOG, gemini_pricing_url=PRICING,
                     opencode_config_path=tmp_path / "out" / "opencode.json",
                     opencode_global_config_dir=tmp_path / "global", opencode_format="v1",
                     public_base_url="http://127.0.0.1:8787", allowed_hosts=["testserver"],

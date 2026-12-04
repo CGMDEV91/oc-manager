@@ -1,7 +1,7 @@
 import { Sparkline } from '../components/charts'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
-import { Card, Empty, ErrorBox, fmtAgo, fmtTime, Page, StatTile, Status } from '../components/ui'
+import { Card, Empty, ErrorBox, fmtAgo, fmtCompact, fmtTime, Page, StatTile, Status } from '../components/ui'
 import { Avatar, HeadlineMeter, headline } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
 import { errorsHref } from './Errors'
@@ -11,16 +11,17 @@ function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string
   const w = headline(a)
   const today = a.totals.quota_day
   return (
-    <div className="card card-hover space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <Avatar name={a.display_name} />
-          <div>
-            <div className="flex items-center gap-2 font-semibold">{a.display_name}<span className="chip uppercase">{a.tier}</span></div>
-            <div className="mono muted">{a.quota_scope}{w ? `, ${w.model}` : ''}</div>
+    <div className="card card-hover min-w-0 space-y-4">
+      <div className="flex items-start gap-3">
+        <Avatar name={a.display_name} />
+        <div className="min-w-0 flex-1">
+          <div className="break-words font-semibold leading-snug">{a.display_name}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="chip uppercase">{a.tier}</span>
+            <Status value={a.enabled ? a.status : 'disabled'} />
           </div>
+          <div className="mono muted mt-1 [overflow-wrap:anywhere] text-xs">{a.quota_scope}{w ? `, ${w.model}` : ''}</div>
         </div>
-        <Status value={a.enabled ? a.status : 'disabled'} />
       </div>
       {models.length > 0 && (
         <div>
@@ -40,18 +41,19 @@ function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string
         </div>
       )}
       {w && <HeadlineMeter a={a} w={w} resetsAt={resetsAt} />}
+      <div className="eyebrow -mb-2">Today</div>
       <div className="grid grid-cols-3 gap-2 text-xs">
         {([['Requests', today.requests], ['Tokens', today.input_tokens + today.output_tokens], ['Errors', today.errors]] as const).map(([k, v]) => k === 'Errors' ? (
-          <a key={k} href={errorsHref(a.id)} aria-label={`See the errors of ${a.display_name}`} className="block rounded-lg bg-[var(--surface-2)] px-3 py-2 hover:outline hover:outline-1 hover:outline-[var(--accent)]">
-            <div className="muted">{k} today</div><div className="num mt-0.5 text-[15px] font-semibold underline decoration-dotted">{v.toLocaleString('en-US')}</div>
+          <a key={k} href={errorsHref(a.id)} aria-label={`See the errors of ${a.display_name}`} title="Errors today" className="block min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 hover:outline hover:outline-1 hover:outline-[var(--accent)] sm:px-2.5">
+            <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold underline decoration-dotted sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
           </a>
         ) : (
-          <div key={k} className="rounded-lg bg-[var(--surface-2)] px-2.5 py-2">
-            <div className="muted">{k} today</div><div className="num mt-0.5 text-[15px] font-semibold">{v.toLocaleString('en-US')}</div>
+          <div key={k} className="min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 sm:px-2.5">
+            <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
           </div>
         ))}
       </div>
-      <div className="muted flex items-center justify-between text-xs">
+      <div className="muted flex flex-wrap items-center justify-between gap-2 text-xs">
         <span>Last used {fmtAgo(a.last_used_at)}. <a className="link" href={`#usage/${a.id}`}>View usage</a></span>
       </div>
     </div>
@@ -82,24 +84,24 @@ export default function Summary() {
         <StatTile label="Accounts available" value={available} icon="accounts" hint={`of ${accs.length} configured`} />
       </div>
       <div className="grid gap-5 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="eyebrow">Accounts</h2>
             <a className="link text-xs" href="#accounts">Manage</a>
           </div>
           {live.data && accs.length === 0 && <Card><Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty></Card>}
-          <div className="grid gap-4 md:grid-cols-2">{accs.map((a) => <AccountTile key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} models={aliases.data?.filter((m) => m.account_id === a.id && m.enabled) ?? []} />)}</div>
+          <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))]">{accs.map((a) => <AccountTile key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} models={aliases.data?.filter((m) => m.account_id === a.id && m.enabled) ?? []} />)}</div>
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <h2 className="eyebrow">Unread notifications</h2>
           <Card>
             {notices.data?.length ? (
               <ul className="space-y-3">
                 {notices.data.map((n) => (
-                  <li key={n.id} className="flex gap-3">
-                    <span className="mt-0.5"><Status value={n.severity} /></span>
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{n.title}</div>
+                  <li key={n.id} className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 shrink-0"><Status value={n.severity} /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className="line-clamp-2 break-words font-medium" title={n.title}>{n.title}</div>
                       <div className="muted text-xs">{fmtTime(n.ts)}</div>
                     </div>
                   </li>

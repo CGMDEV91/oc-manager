@@ -1,15 +1,15 @@
 """Account lifecycle and the quota-scope rules (rule 2)."""
-from app.services import model_names
 import re
 import unicodedata
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import Account, ModelAlias
+from app.models import Account, ModelAlias, Notification, QuotaState, UsageEvent
 from app.models.provider import AccountStatus, ProviderKind, Tier
 from app.providers.registry import get_adapter
 from app.security.crypto import CredentialCipher, last4
+from app.services import model_names
 from app.utils import utcnow
 
 LEGAL_NOTICE_VERSION = "gemini-free-2026-12-03-en"
@@ -19,6 +19,16 @@ LEGAL_NOTICE_TEXT = (
     "to circumvent API limits (Google APIs ToS §2(d)). Confirm that this free account has a different "
     "legitimate owner or purpose from your other accounts (e.g. personal vs work)."
 )
+OPENROUTER_NOTICE_VERSION = "openrouter-free-2026-12-04-en"
+OPENROUTER_NOTICE_TEXT = (
+    "OpenRouter counts free-model limits per user: \u201cMaking additional accounts or API keys will not affect your "
+    "rate limits\u201d. Its terms forbid creating multiple accounts as a single user to bypass use limits (Terms, "
+    "section 7). Confirm that this account has a different legitimate owner or purpose from your other OpenRouter "
+    "accounts (e.g. personal vs work)."
+)
+# Providers whose accounts have a free tier, with the notice a free account must accept.
+FREE_TIER_NOTICES = {ProviderKind.gemini: (LEGAL_NOTICE_VERSION, LEGAL_NOTICE_TEXT),
+                     ProviderKind.openrouter: (OPENROUTER_NOTICE_VERSION, OPENROUTER_NOTICE_TEXT)}
 
 
 class AccountError(Exception):
@@ -60,14 +70,16 @@ def create_account(session: Session, cipher: CredentialCipher, *, provider: Prov
     project_id = adapter.normalize_project_id(project_id)
     if err := adapter.validate_project_id(project_id):
         raise AccountError(422, err, "invalid_project_id")
-    if provider == ProviderKind.gemini and tier is None:
-        raise AccountError(422, "Choose the tier of the Gemini project: free or paid.", "tier_required")
-    if provider != ProviderKind.gemini:
+    has_free_tier = provider in FREE_TIER_NOTICES
+    if has_free_tier and tier is None:
+        raise AccountError(422, "Choose the tier of the account: free or paid.", "tier_required")
+    if not has_free_tier:
         tier = Tier.paid  # Claude and OpenAI API keys are always billed per token: there is no free tier to protect
-    if tier == Tier.free and provider == ProviderKind.gemini:
+    if tier == Tier.free and has_free_tier:
         if not legitimacy_ack or not (legitimacy_reason or "").strip():
-            raise AccountError(422, "Free Gemini accounts require accepting the legal notice and stating the "
-                                    "account's legitimate owner or purpose.", "legitimacy_ack_required")
+            raise AccountError(422, "Free accounts require accepting the notice and stating the account's "
+                                    "legitimate owner or purpose.", "legitimacy_ack_required")
+    notice_version = FREE_TIER_NOTICES.get(provider, (None, None))[0]
     api_key = api_key.strip()
     if len(api_key) < 8:
         raise AccountError(422, "API key is too short.", "invalid_key")
@@ -84,7 +96,7 @@ def create_account(session: Session, cipher: CredentialCipher, *, provider: Prov
         encrypted_key=cipher.encrypt(api_key), key_last4=last4(api_key), key_fingerprint=fingerprint,
         project_id=project_id, quota_scope=scope, tier=tier,
         legitimacy_ack=bool(legitimacy_ack), legitimacy_ack_at=utcnow() if legitimacy_ack else None,
-        legitimacy_ack_version=LEGAL_NOTICE_VERSION if legitimacy_ack else None,
+        legitimacy_ack_version=notice_version if legitimacy_ack else None,
         legitimacy_ack_reason=(legitimacy_reason or "").strip()[:300] or None,
         enabled=enabled, status=AccountStatus.available if enabled else AccountStatus.disabled,
         notification_prefs={},
@@ -116,15 +128,15 @@ def update_account(session: Session, cipher: CredentialCipher, acc: Account, **c
         if acc.status == AccountStatus.auth_failed:
             acc.status, acc.last_error, acc.last_error_class = AccountStatus.available, None, None
     acc.project_id, acc.quota_scope = new_project, scope
-    if "tier" in changes and changes["tier"] and acc.provider == ProviderKind.gemini:
+    if "tier" in changes and changes["tier"] and acc.provider in FREE_TIER_NOTICES:
         acc.tier = Tier(changes["tier"])
-    if acc.tier == Tier.free and acc.provider == ProviderKind.gemini:
+    if acc.tier == Tier.free and acc.provider in FREE_TIER_NOTICES:
         if changes.get("legitimacy_ack"):
             acc.legitimacy_ack, acc.legitimacy_ack_at = True, utcnow()
-            acc.legitimacy_ack_version = LEGAL_NOTICE_VERSION
+            acc.legitimacy_ack_version = FREE_TIER_NOTICES[acc.provider][0]
             acc.legitimacy_ack_reason = (changes.get("legitimacy_reason") or acc.legitimacy_ack_reason or "")[:300] or None
         if not acc.legitimacy_ack or not acc.legitimacy_ack_reason:
-            raise AccountError(422, "Free Gemini accounts require accepting the legal notice.", "legitimacy_ack_required")
+            raise AccountError(422, "Free accounts require accepting the notice.", "legitimacy_ack_required")
     if "enabled" in changes and changes["enabled"] is not None:
         acc.enabled = bool(changes["enabled"])
         if not acc.enabled:
@@ -137,11 +149,23 @@ def update_account(session: Session, cipher: CredentialCipher, acc: Account, **c
     return acc
 
 
+def purge_alias(session: Session, alias: ModelAlias) -> None:
+    """Removes a model and everything recorded about it: usage, errors, limits and notifications."""
+    session.execute(delete(UsageEvent).where(UsageEvent.alias_id == alias.alias_id))
+    session.execute(delete(Notification).where(Notification.alias_id == alias.alias_id))
+    others = session.scalar(select(ModelAlias.id).where(ModelAlias.account_id == alias.account_id,
+                                                        ModelAlias.upstream_model == alias.upstream_model,
+                                                        ModelAlias.id != alias.id))
+    if not others:  # limits are per account and upstream model
+        session.execute(delete(QuotaState).where(QuotaState.account_id == alias.account_id,
+                                                 QuotaState.model == alias.upstream_model))
+    session.delete(alias)
+    session.flush()
+
+
 def delete_account(session: Session, acc: Account) -> None:
-    """Soft delete: disables the account and its aliases, keeps usage history."""
-    acc.deleted_at = utcnow()
-    acc.enabled = False
-    acc.status = AccountStatus.disabled
-    for alias in session.scalars(select(ModelAlias).where(ModelAlias.account_id == acc.id)):
-        alias.enabled = False
+    """Removes the account, its models and everything recorded about them. It cannot be undone."""
+    for model in (UsageEvent, Notification, QuotaState, ModelAlias):
+        session.execute(delete(model).where(model.account_id == acc.id))
+    session.delete(acc)
     session.flush()

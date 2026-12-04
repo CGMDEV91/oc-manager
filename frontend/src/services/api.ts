@@ -52,8 +52,11 @@ export type Alias = {
 export type ProviderModel = {
   id: string; name: string; context: number | null; output: number | null
   vision: boolean; reasoning: boolean; tools: boolean; known: boolean
-  /** Gemini only. null = Google's pricing page does not say. */
+  /** Gemini and OpenRouter. null = the provider does not say. */
   free_tier?: boolean | null
+  /** OpenRouter: USD per 1M input/output tokens, as the provider lists them. */
+  price_in?: number | null
+  price_out?: number | null
   /** Refused by the provider for this account in the last 30 days (only for existing accounts). */
   refused?: boolean
 }
@@ -61,6 +64,7 @@ export const PROVIDERS = [
   { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'Free Accounts', keyUrl: 'https://aistudio.google.com/apikey' },
   { id: 'anthropic', label: 'Claude (Anthropic API key)', section: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys' },
   { id: 'openai', label: 'OpenAI / Codex (API key)', section: 'OpenAI (Codex)', keyUrl: 'https://platform.openai.com/api-keys' },
+  { id: 'openrouter', label: 'OpenRouter (API key)', section: 'OpenRouter / OpenRouter Free', keyUrl: 'https://openrouter.ai/settings/keys' },
 ] as const
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 export const providerLabel = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id

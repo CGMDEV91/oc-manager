@@ -8,7 +8,7 @@ from app.config import Settings
 from app.database import get_db
 from app.models import Account, ModelAlias, NotificationKind, Severity
 from app.security.auth import require_admin
-from app.services import model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
+from app.services import account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
 from app.services.account_manager import slugify
 from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
 
@@ -96,6 +96,6 @@ def delete_alias(alias_pk: int, db: Session = Depends(get_db), settings: Setting
     a = db.get(ModelAlias, alias_pk)
     if not a:
         raise HTTPException(404, "Alias not found")
-    a.enabled = False  # usage history references alias_id: disable instead of deleting
-    db.flush()
-    return {"disabled": True, "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
+    # Deleting removes its usage, errors, limits and notifications too. To keep them, disable it (PATCH enabled).
+    account_manager.purge_alias(db, a)
+    return {"deleted": True, "opencode_sync": opencode_sync.sync(db, settings).as_dict()}

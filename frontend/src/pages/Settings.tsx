@@ -75,7 +75,7 @@ export default function Settings() {
             </tbody></table>
           </Card>
           <Card title="OpenCode" help={HELP.opencode}>
-            <p className="muted mb-2 break-all text-xs">Config file (inside the backend): {data.opencode_config_path}. Format in use: {data.effective_format} ({data.format_source}).</p>
+            <p className="muted mb-2 [overflow-wrap:anywhere] text-xs">Config file (inside the backend): {data.opencode_config_path}. Format in use: {data.effective_format} ({data.format_source}).</p>
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="Config file name"><input className="input" value={filename} onChange={(e) => setFilename(e.target.value)} /></Field>
               <Field label="Config format">

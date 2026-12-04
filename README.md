@@ -2,7 +2,7 @@
 
 # 🧭 OpenCode Accounts Manager
 
-**Use every Gemini, Claude and OpenAI (Codex) API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
+**Use every Gemini, Claude, OpenAI (Codex) and OpenRouter API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
 <p>
   <img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-1.x-7c3aed?style=for-the-badge">
@@ -33,7 +33,7 @@ You have a few Gemini API keys: a personal one, one for a side project, maybe a 
 | | |
 |---|---|
 | 🧩 **Each account becomes a model** | `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`… Pick one and go. |
-| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**. One key can become several models, named `account - model` (e.g. `Team Claude - Claude Haiku 4.5` and `Team Claude - Claude Sonnet 5`), picked from the list of models the key can use. |
+| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**, OpenRouter under **OpenRouter Free** and **OpenRouter** (paid). One key can become several models, named `account - model` (e.g. `Team Claude - Claude Haiku 4.5` and `Team Claude - Claude Sonnet 5`), picked from the list of models the key can use. |
 | 📊 **You see your usage live** | A dashboard shows requests and tokens per minute and per day for every account, like Claude Code's `/usage`. |
 | 🚦 **Limits are explained, not hidden** | When an account hits a quota, OpenCode shows *which* limit, *when* it refills and *which other models* you could pick. |
 | ✋ **You stay in control** | It **never** switches accounts, retries or rotates keys by itself to dodge a quota. You choose the next model. |
@@ -101,7 +101,7 @@ Tick these off first. Each one has a link to its official installer.
 | **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** (Windows) or **Docker Engine** (Linux/WSL) | Runs the proxy and dashboard | `docker compose version` |
 | **[Node.js](https://nodejs.org) 18 or newer** | Runs the installer and the `oc-manager` command | `node --version` |
 | **[Git](https://git-scm.com/downloads)** (optional) | To clone and later update | `git --version` |
-| **An API key** | Gemini (Google AI Studio), Claude (Anthropic) or OpenAI. You add it later in the dashboard | |
+| **An API key** | Gemini (Google AI Studio), Claude (Anthropic), OpenAI or OpenRouter. You add it later in the dashboard | |
 
 You do **not** need Python or any library on your computer: the app runs inside Docker. The installer checks all of this first and, if something is missing, tells you what to install and changes nothing. You can check at any time with `./install-oc-manager.sh --check`, or `oc-manager describe` once installed.
 
@@ -266,8 +266,8 @@ Not sure what a section does? Every page and card has a **How does this work?** 
 | **Overview** | Today at a glance: requests, tokens, errors, which accounts are available and unread alerts. Gemini cards show today's successful requests and the time left until the daily reset; a bar appears when the limit is known. |
 | **Usage** | One row per account, plus a **by model** summary. **View usage** opens its details: limits right now, daily charts, latest messages and limit history. |
 | **Errors** | Every failed request by model and account, filtered by level (warnings are limits, errors need attention) and period. Every error figure in the dashboard links here. |
-| **Accounts** | **The one place to add things.** **Add account** takes a Gemini, Claude or OpenAI key, lists the models it can use and creates the ones you tick. Each row has an **Operations** menu: add models, test, quota, edit, disable, delete. |
-| **Models** | The list of models OpenCode sees and the section each one is in: rename, enable or disable them. |
+| **Accounts** | **The one place to add things.** **Add account** takes a Gemini, Claude, OpenAI or OpenRouter key, lists the models it can use and creates the ones you tick. Each row has an **Operations** menu: add or remove models, test, quota, edit, disable, delete. |
+| **Models** | The list of models OpenCode sees and the section each one is in: enable, disable or delete them. |
 | **Notifications** | Alerts when an account hits a limit or recovers, with a level filter and **Clear all** (also resets the error figures). |
 | **Settings** | Sync the OpenCode config and notification options. |
 
@@ -468,7 +468,7 @@ Backups include accounts, models, usage, limits and settings (not the dashboard 
 - 🔐 **Keys encrypted at rest** with `FAM_MASTER_KEY`. They never appear in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
 - 🎫 **OpenCode never sees your provider keys**: it only gets a local token (`FAM_API_TOKEN`) that works with this proxy.
 - 🙈 **Prompts are not stored**: only metadata (time, model, token counts, errors).
-- 🧾 **Official APIs only**: Gemini, Anthropic and OpenAI through their official APIs and API keys. No subscription logins, no scraping, no cookies, no tricks.
+- 🧾 **Official APIs only**: Gemini, Anthropic, OpenAI and OpenRouter through their official APIs and API keys. No subscription logins, no scraping, no cookies, no tricks.
 - 👤 **Single user**: it's a personal tool. Don't offer it to other people as a service.
 
 ### Optional: let models read your repositories
@@ -544,8 +544,29 @@ Yes, the dashboard is protected by a user and password. Set or reset it at any t
 - **Google Gemini** (AI Studio API keys, free or paid tier) → section *Free Accounts*.
 - **Claude** (Anthropic API keys from console.anthropic.com) → section *Claude*. Requests go through the Messages API unchanged.
 - **OpenAI, including Codex models** (API keys from platform.openai.com) → section *OpenAI (Codex)*. Requests go through the Responses API unchanged.
+- **OpenRouter** (API keys from openrouter.ai/settings/keys) → free models in section *OpenRouter Free*, paid ones in *OpenRouter*. See below.
 
 Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** cannot be used: their terms only allow the vendors' own apps, and this project only uses official APIs.
+
+</details>
+
+<details>
+<summary><b>How does OpenRouter work here?</b></summary>
+
+- **Free or paid tier.** With **Free**, the model list shows only the models OpenRouter prices at $0 (most end in `:free`). With **Paid**, free and paid models are listed under their own headings, with the price per million tokens. Nothing is hardcoded: the list and the prices are read from OpenRouter every time you load it.
+- **Limits.** Free models allow 20 requests per minute and 50 requests a day, or 1000 a day once you have bought at least 10 credits ([OpenRouter limits](https://openrouter.ai/docs/api-reference/limits)). The day resets at midnight UTC. When a limit is hit, OpenCode shows which one and when it refills; nothing retries or switches account for you.
+- **Several accounts.** You can add several OpenRouter accounts, each one with its own key. OpenRouter counts limits **per user**, not per key, so the dashboard reads the owner of each key from OpenRouter and refuses a second key of the same user. OpenRouter's terms also forbid creating extra accounts to get around limits: each account needs a different legitimate owner or purpose, and the dashboard asks you to confirm it for free accounts.
+
+</details>
+
+<details>
+<summary><b>What happens when I delete an account or a model?</b></summary>
+
+- **Delete account**: the account, its models, usage history, errors, notifications and limits are deleted. It cannot be undone.
+- **Untick a model** in *Add or remove models*, or **Delete** on the Models page: that model is removed from OpenCode and its usage, errors and limits are deleted.
+- To hide something and keep its history, use **Disable** instead.
+
+Take a backup first if you may need the history: `oc-manager backup`.
 
 </details>
 

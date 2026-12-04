@@ -57,7 +57,8 @@ async def provider_models(payload: ProviderModelsRequest, request: Request):
 @router.get("/legal-notice")
 def legal_notice():
     return {"version": LEGAL_NOTICE_VERSION, "text": LEGAL_NOTICE_TEXT,
-            "applies_to": {"provider": "gemini", "tier": "free"}}
+            "applies_to": {"provider": "gemini", "tier": "free"},
+            "texts": {k.value: text for k, (_, text) in account_manager.FREE_TIER_NOTICES.items()}}
 
 
 @router.get("", response_model=list[AccountOut])
@@ -68,13 +69,25 @@ def list_accounts(include_deleted: bool = False, db: Session = Depends(get_db)):
     return [to_out(db, a) for a in q.order_by(Account.id)]
 
 
+async def _openrouter_owner(request: Request, api_key: str) -> str | None:
+    """The user who owns an OpenRouter key. Limits are per user, so this is the quota scope, read from OpenRouter
+    rather than trusted from the form."""
+    try:
+        return (await get_adapter("openrouter").key_info(request.app.state.http, api_key)).get("creator_user_id")
+    except httpx.HTTPError:
+        return None
+
+
 @router.post("", status_code=201)
-def create_account(payload: AccountCreate, db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher),
-                   settings: Settings = Depends(get_app_settings)):
+async def create_account(payload: AccountCreate, request: Request, db: Session = Depends(get_db),
+                         cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
+    project_id = payload.project_id
+    if payload.provider.value == "openrouter":
+        project_id = await _openrouter_owner(request, payload.api_key.get_secret_value()) or project_id
     try:
         acc = account_manager.create_account(
             db, cipher, provider=payload.provider, display_name=payload.display_name,
-            api_key=payload.api_key.get_secret_value(), project_id=payload.project_id, tier=payload.tier,
+            api_key=payload.api_key.get_secret_value(), project_id=project_id, tier=payload.tier,
             legitimacy_ack=payload.legitimacy_ack, legitimacy_reason=payload.legitimacy_reason, slug=payload.slug,
             enabled=payload.enabled)
     except AccountError as exc:
@@ -99,7 +112,7 @@ def alias_request(acc: Account, c: ModelChoice) -> AliasCreate:
                        context_limit=c.context_limit, output_limit=c.output_limit,
                        cap_vision=c.cap_vision if c.cap_vision is not None else cat.get("vision", False),
                        cap_reasoning=c.cap_reasoning if c.cap_reasoning is not None else cat.get("reasoning", False),
-                       cap_tools=cat.get("tools", True))
+                       cap_tools=c.cap_tools if c.cap_tools is not None else cat.get("tools", True))
 
 
 @router.get("/{account_id}", response_model=AccountOut)
@@ -108,14 +121,20 @@ def get_account(account_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/{account_id}")
-def update_account(account_id: int, payload: AccountUpdate, db: Session = Depends(get_db),
-                   cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
+async def update_account(account_id: int, payload: AccountUpdate, request: Request, db: Session = Depends(get_db),
+                         cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
     acc = _get(db, account_id)
     if acc.deleted_at:
         raise HTTPException(409, "Account has been deleted")
     changes = payload.model_dump(exclude_unset=True)
+    if acc.provider.value == "openrouter":
+        changes.pop("project_id", None)  # the owner always comes from OpenRouter
     if payload.api_key is not None:
         changes["api_key"] = payload.api_key.get_secret_value()
+        if acc.provider.value == "openrouter":
+            owner = await _openrouter_owner(request, changes["api_key"])
+            if owner:
+                changes["project_id"] = owner
     try:
         account_manager.update_account(db, cipher, acc, **changes)
     except AccountError as exc:
@@ -127,7 +146,7 @@ def update_account(account_id: int, payload: AccountUpdate, db: Session = Depend
 def delete_account(account_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
     acc = _get(db, account_id)
     account_manager.delete_account(db, acc)
-    return {"deleted": True, "history_kept": True, "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
+    return {"deleted": True, "history_kept": False, "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
 
 
 @router.post("/{account_id}/test")
@@ -181,7 +200,12 @@ async def _model_infos(request: Request, provider, api_key: str) -> dict:
         pricing_checked = await free_tier.refresh(request.app.state.http, settings.gemini_pricing_url)
         for m in models:
             m["free_tier"] = free_tier.lookup(m["id"]) if pricing_checked else None
-    return {"models": models, "pricing_checked": pricing_checked,
+    owner = None
+    if getattr(provider, "value", provider) == "openrouter":
+        # Prices come with the list; the key's owner is the quota scope (limits are per user, not per key).
+        pricing_checked = True
+        owner = await _openrouter_owner(request, api_key)
+    return {"models": models, "pricing_checked": pricing_checked, "owner": owner,
             "note": "A listed model is not necessarily usable: use 'test'."}
 
 

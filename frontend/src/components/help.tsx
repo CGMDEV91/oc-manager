@@ -43,13 +43,14 @@ export const HELP = {
         <li><b>Gemini</b> appears under <b>Free Accounts</b>. One key per Google Cloud project (quota belongs to the project).</li>
         <li><b>Claude</b> (Anthropic API key) appears under <b>Claude</b>.</li>
         <li><b>OpenAI / Codex</b> (OpenAI API key) appears under <b>OpenAI (Codex)</b>.</li>
+        <li><b>OpenRouter</b> (OpenRouter API key): free models appear under <b>OpenRouter Free</b> and paid ones under <b>OpenRouter</b>. Limits belong to your OpenRouter user, so two keys of one user count as one account.</li>
       </ul>
       <p>Only API keys work. Claude Pro/Max and ChatGPT Plus/Pro subscriptions cannot be used here: their terms only allow their own apps.</p>
       <ul>
         <li><b>Add account</b>: enter the key, press <b>Load models</b> and tick every model you want. Each one becomes its own entry in OpenCode, named “account - model” (e.g. “Team Claude - Claude Haiku 4.5” and “Team Claude - Claude Sonnet 5”), sharing the key and its quota.</li>
         <li><b>Operations</b>: the dropdown on each row with everything you can do with that account.</li>
-        <li><b>Add more models</b>: the models the key can use now, with the ones already in OpenCode ticked. A summary shows what will be added. Also in <b>Edit</b>.</li>
-        <li><b>Test</b>: checks the key works. <b>Quota</b>: limits and known values. <b>Edit</b>, <b>Disable</b> (hide it from OpenCode, keep its data), <b>Delete</b> (history is kept).</li>
+        <li><b>Add or remove models</b>: the models the key can use now, with the ones already in OpenCode ticked. Tick to add, untick to remove. A summary shows what changes. Also in <b>Edit</b>.</li>
+        <li><b>Test</b>: checks the key works. <b>Quota</b>: limits and known values. <b>Edit</b>, <b>Disable</b> (hide it from OpenCode, keep its data), <b>Delete</b> (removes the account with its models, usage history, errors and limits; it cannot be undone).</li>
       </ul>
       <p>After any change, restart OpenCode to see it in <code>/models</code>.</p>
     </>
@@ -65,14 +66,15 @@ export const HELP = {
     </>
   ),
   quota: <p>Limits of this account per model. "provider" means the provider reported it, "configured" means you entered it. Enter a value from AI Studio to see percentages, or leave it empty to remove yours.</p>,
-  addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota).</p>,
+  addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota). Unticking a model removes it from OpenCode and deletes its usage, errors and limits; to keep them, disable it on the Models page instead.</p>,
   models: (
     <>
-      <p>Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude or OpenAI (Codex).</p>
+      <p>Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
       <ul>
         <li><b>Display name</b>: the name you see in OpenCode and in the dashboard, always “account - model”. To change it, edit the account's display name.</li>
         <li><b>Capabilities</b>: tools, images (vision) and reasoning that OpenCode may use with it.</li>
         <li><b>Disable</b>: hides it from OpenCode without deleting it.</li>
+        <li><b>Delete</b>: removes it from OpenCode and deletes its usage, errors and limits. It cannot be undone.</li>
       </ul>
       <p>To add a model, go to <a className="link" href="#accounts">Accounts</a>. Restart OpenCode after changes.</p>
     </>

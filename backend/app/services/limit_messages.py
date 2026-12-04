@@ -5,17 +5,21 @@ from zoneinfo import ZoneInfo
 
 from app.models.provider import ErrorClass
 from app.services.error_classifier import next_pacific_midnight
+from app.utils import next_utc_midnight
 from app.utils import as_utc, utcnow
 
 _DIM_LABEL = {"rpm": "RPM", "tpm": "TPM", "rpd": "RPD", "tpd": "TPD", "monthly": "monthly"}
 
 
-def _reset_cycle(dimension: str | None, error_class: ErrorClass, tz: str) -> str:
+def _reset_cycle(dimension: str | None, error_class: ErrorClass, tz: str, provider: str = "gemini") -> str:
     """How often this kind of quota refills, in the user's time zone."""
     if dimension in ("rpm", "tpm") or error_class == ErrorClass.rate_limit_minute:
         return "Per-minute quotas refill every minute"
     if dimension == "monthly" or error_class == ErrorClass.monthly_limit:
         return "Monthly quotas refill on the 1st of each month (midnight Pacific time)"
+    if provider == "openrouter":
+        local = as_utc(next_utc_midnight()).astimezone(ZoneInfo(tz))
+        return f"Daily quotas refill every 24 h at {local:%H:%M} {tz} (midnight UTC)"
     local = as_utc(next_pacific_midnight()).astimezone(ZoneInfo(tz))
     return f"Daily quotas refill every 24 h at {local:%H:%M} {tz} (midnight Pacific time)"
 
@@ -41,7 +45,7 @@ def request_too_big(dimension: str | None, limit: int | None, request_tokens: in
 
 def limit_message(name: str, error_class: ErrorClass, dimension: str | None, recovery_at: datetime | None,
                   estimated: bool, tz: str, alternatives: list[str], free: bool = True,
-                  limit: int | None = None, request_tokens: int | None = None) -> str:
+                  limit: int | None = None, request_tokens: int | None = None, provider: str = "gemini") -> str:
     dim = _DIM_LABEL.get(dimension or "", (dimension or "").upper() or "?")
     est = " (estimate)" if estimated else ""
     if error_class == ErrorClass.rate_limit_minute and request_too_big(dimension, limit, request_tokens):
@@ -68,8 +72,8 @@ def limit_message(name: str, error_class: ErrorClass, dimension: str | None, rec
     if alternatives:
         # Recommendation only: nothing switches automatically (rule 1).
         return (f"{head} Other models in your dashboard still have quota: {', '.join(alternatives)}. "
-                f"To keep working, select one with /models. {_reset_cycle(dimension, error_class, tz)}.")
+                f"To keep working, select one with /models. {_reset_cycle(dimension, error_class, tz, provider)}.")
     # Nothing switches automatically (rule 1): say so plainly and tell the user what they can do.
     kind = "free models" if free else "models"
     return (f"{head} No {kind} with quota left: every other account with an equivalent model has also used up its quota. "
-            f"Select another model manually with /models, or wait for the next refill. {_reset_cycle(dimension, error_class, tz)}.")
+            f"Select another model manually with /models, or wait for the next refill. {_reset_cycle(dimension, error_class, tz, provider)}.")

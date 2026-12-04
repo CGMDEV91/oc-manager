@@ -71,7 +71,7 @@ body {
 @layer components {
   /* glass surfaces */
   .card {
-    position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.1rem 1.2rem;
+    position: relative; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .9rem .95rem;
     backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: var(--shadow);
   }
   .card-hover { transition: border-color .2s, transform .2s; }
@@ -138,8 +138,11 @@ body {
   .link:hover { border-bottom-style: solid; }
   .num { font-variant-numeric: tabular-nums; }
   .mono { font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace; font-size: 12px; }
-  .pill { display: inline-flex; align-items: center; gap: .35rem; padding: .16rem .55rem; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid var(--border); background: var(--surface-2); white-space: nowrap; }
-  .chip { display: inline-flex; align-items: center; padding: .1rem .45rem; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); }
+  /* Pills and chips never wrap inside or spill out of their box: they shrink to the space left and cut with "..." */
+  .pill { display: inline-flex; align-items: center; gap: .35rem; flex-shrink: 0; max-width: 100%; padding: .16rem .55rem; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1.35; border: 1px solid var(--border); background: var(--surface-2); white-space: nowrap; }
+  .pill > svg { flex: none; }
+  .chip { display: inline-block; vertical-align: middle; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .1rem .45rem; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.45; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); }
+  @media (min-width: 640px) { .card { padding: 1.1rem 1.2rem; } }
   .dot-live { width: 7px; height: 7px; border-radius: 99px; background: var(--good); animation: pulse-ring 1.8s ease-out infinite; }
   .skeleton { border-radius: 8px; background: linear-gradient(90deg, var(--surface-2), color-mix(in srgb, var(--ink) 8%, transparent), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
   .kbd { font-size: 11px; padding: .05rem .35rem; border-radius: 5px; border: 1px solid var(--border-strong); color: var(--muted); }

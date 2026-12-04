@@ -6,8 +6,11 @@ _UPPER = {"tts": "TTS", "gpt": "GPT", "it": "IT", "er": "ER"}
 
 def pretty(upstream: str) -> str:
     """'gemini-3.1-flash-lite' -> 'Gemini 3.1 Flash Lite'. Used when the catalogue does not know the model."""
-    words = [w for w in re.split(r"[-_]", upstream.removeprefix("models/")) if w]
-    return " ".join(_UPPER.get(w.lower(), w[:1].upper() + w[1:]) for w in words)
+    model = upstream.removeprefix("models/").rsplit("/", 1)[-1]  # OpenRouter ids carry the vendor: "vendor/model"
+    free = model.endswith(":free")
+    words = [w for w in re.split(r"[-_]", model.removesuffix(":free")) if w]
+    name = " ".join(_UPPER.get(w.lower(), w[:1].upper() + w[1:]) for w in words)
+    return f"{name} (free)" if free else name
 
 
 def compose(account: str, model: str) -> str:

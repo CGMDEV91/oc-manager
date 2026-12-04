@@ -38,12 +38,12 @@ export function LimitsCard({ account, resetsAt }: { account: LiveAccount; resets
             <div key={m.model} className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Icon name="models" size={14} className="muted" />
-                <span className="mono">{m.model}</span>
+                <span className="mono min-w-0 [overflow-wrap:anywhere]">{m.model}</span>
                 {m.aliases.map((a) => <span key={a} className="chip mono">{a}</span>)}
               </div>
               {([['minute', 'Current minute', 'rolling 60 s'], ['quota_day', 'Quota day', `resets in ${until(resetsAt)}`]] as const).map(([w, title, hint]) => (
                 <div key={w} className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-                  <div className="mb-3 flex items-center justify-between text-xs">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="eyebrow">{title}</span>
                     <span className="muted flex items-center gap-1"><Icon name="clock" size={12} /> {hint}</span>
                   </div>
@@ -75,10 +75,10 @@ function AccountRow({ a, period, daily, resetsAt }: { a: LiveAccount; period: Pe
         <Avatar name={a.display_name} />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 font-semibold">
-            <span className="truncate">{a.display_name}</span><span className="chip uppercase">{a.tier}</span>
+            <span className="min-w-0 break-words">{a.display_name}</span><span className="chip uppercase">{a.tier}</span>
             <Status value={a.enabled ? a.status : 'disabled'} />
           </div>
-          <div className="mono muted truncate">{a.quota_scope}</div>
+          <div className="mono muted [overflow-wrap:anywhere] text-xs">{a.quota_scope}</div>
         </div>
       </div>
       <div className="min-w-0">
@@ -118,9 +118,9 @@ function Overview({ live, stats, period }: { live: Live; stats: Stats | null; pe
         <StatTile href={errorsHref()} label="Errors" value={t.errors} icon="alert" hint={label} />
       </div>
       <div>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="eyebrow">Accounts</h2>
-          <span className="muted text-xs">Gemini: the daily quota and when it resets. Claude/OpenAI: their per-minute limits.</span>
+          <span className="muted text-xs">Gemini: the daily quota and when it resets. OpenRouter: its daily free requests. Claude/OpenAI: their per-minute limits.</span>
         </div>
         {live.accounts.length === 0 ? <Card><Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty></Card> : (
           <div className="space-y-3">{live.accounts.map((a) => <AccountRow key={a.id} a={a} period={period} daily={daily(a.id)} resetsAt={live.quota_day.resets_at} />)}</div>
@@ -186,11 +186,11 @@ function AccountDetail({ a, live, stats, period }: { a: LiveAccount; live: Live;
           {notices.data?.length ? (
             <ul className="space-y-3.5">
               {notices.data.map((n) => (
-                <li key={n.id} className="flex gap-3">
-                  <span className="mt-0.5"><Status value={n.severity} /></span>
-                  <div className="min-w-0">
-                    <div className="font-medium">{n.title}</div>
-                    {n.message && <div className="muted text-xs">{n.message}</div>}
+                <li key={n.id} className="flex min-w-0 items-start gap-3">
+                  <span className="mt-0.5 shrink-0"><Status value={n.severity} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="break-words font-medium">{n.title}</div>
+                    {n.message && <div className="muted break-words text-xs">{n.message}</div>}
                     <div className="muted mt-0.5 text-[11px]">{fmtTime(n.ts)}</div>
                   </div>
                 </li>

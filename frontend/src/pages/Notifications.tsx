@@ -30,12 +30,12 @@ export default function Notifications() {
         {data?.length === 0 && <Empty icon="bell">No notifications.</Empty>}
         <ul className="divide-y divide-[var(--border)]">
           {data?.map((n) => (
-            <li key={n.id} className="flex items-start justify-between gap-4 py-3.5 transition-opacity" style={{ opacity: n.read ? 0.55 : 1 }}>
-              <div className="flex min-w-0 gap-3">
+            <li key={n.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3.5 transition-opacity" style={{ opacity: n.read ? 0.55 : 1 }}>
+              <div className="flex min-w-0 flex-1 gap-3">
                 <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: n.read ? 'transparent' : 'var(--accent)' }} aria-hidden="true" />
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><Status value={n.severity} /><span className="font-medium">{n.title}</span></div>
-                  <div className="muted mt-1">{n.message}</div>
+                  <div className="flex flex-wrap items-center gap-2"><Status value={n.severity} /><span className="min-w-0 break-words font-medium">{n.title}</span></div>
+                  <div className="muted mt-1 break-words">{n.message}</div>
                   <div className="muted mt-1 text-xs" title={fmtTime(n.ts)}>{fmtAgo(n.ts)}, <span className="mono">{n.kind}</span></div>
                 </div>
               </div>

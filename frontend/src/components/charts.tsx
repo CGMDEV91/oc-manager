@@ -107,7 +107,7 @@ export function HBars({ title, rows, color = 'var(--series-1)' }: { title: strin
       <div className="space-y-3">
         {rows.map((r) => (
           <div key={r.label} title={`${r.label}: ${fmtNum(r.value)}`}>
-            <div className="mb-1 flex justify-between text-xs"><span className="mono">{r.label}</span><span className="num">{fmtNum(r.value)}</span></div>
+            <div className="mb-1 flex justify-between gap-2 text-xs"><span className="mono min-w-0 truncate">{r.label}</span><span className="num shrink-0">{fmtNum(r.value)}</span></div>
             <div className="h-2 rounded-full bg-[var(--surface-2)]">
               <div className="h-2 rounded-full transition-[width] duration-700" style={{ width: `${(r.value / max) * 100}%`, minWidth: 3, background: color }} />
             </div>

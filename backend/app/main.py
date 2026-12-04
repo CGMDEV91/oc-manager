@@ -101,7 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    "authentication_error")
         return proxy_auth_response()
 
-    for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, accounts.router, models.router, usage.router, notifications.router,
+    for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, accounts.router, models.router, usage.router, notifications.router,
               settings_api.router, auth.router, stats.router):
         app.include_router(r)
     return app

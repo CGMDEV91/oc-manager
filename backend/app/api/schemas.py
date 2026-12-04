@@ -12,6 +12,7 @@ class ModelChoice(BaseModel):
     output_limit: int | None = Field(default=None, gt=0)
     cap_vision: bool | None = None
     cap_reasoning: bool | None = None
+    cap_tools: bool | None = None
 
 
 class AccountCreate(BaseModel):

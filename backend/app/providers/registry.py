@@ -4,6 +4,7 @@ from app.providers.base import ProviderAdapter
 from app.providers.anthropic import AnthropicAdapter
 from app.providers.gemini import GeminiAdapter
 from app.providers.openai import OpenAIAdapter
+from app.providers.openrouter import OpenRouterAdapter
 
 _ADAPTERS: dict[ProviderKind, ProviderAdapter] = {}
 
@@ -13,6 +14,7 @@ def configure_adapters(settings: Settings) -> None:
     _ADAPTERS[ProviderKind.gemini] = GeminiAdapter(settings.gemini_base_url)
     _ADAPTERS[ProviderKind.anthropic] = AnthropicAdapter(settings.anthropic_base_url)
     _ADAPTERS[ProviderKind.openai] = OpenAIAdapter(settings.openai_base_url)
+    _ADAPTERS[ProviderKind.openrouter] = OpenRouterAdapter(settings.openrouter_base_url)
 
 
 def get_adapter(kind: ProviderKind | str) -> ProviderAdapter:

@@ -10,68 +10,98 @@ import { api, PROVIDERS, providerLabel, type Account, type Alias, type Limit, ty
 
 const PROJECT_RE = /^(projects\/)?([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/
 
-type Pick = { label: string; context: string; output: string }
+type Pick = { label: string; context: string; output: string; vision: boolean; reasoning: boolean; tools: boolean }
 
 /** The only name the user types is the account's. Each model is shown in OpenCode as "<account> - <model>". */
 export const modelName = (account: string, model: string) => (account.trim() ? `${account.trim()} - ${model}` : model)
 
-/** Checklist of the models a key can use. Models already in OpenCode stay ticked and locked; each new tick becomes
- *  its own entry in OpenCode. A model removed earlier can be ticked again. */
-function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnly = false }: {
+const money = (v: number) => (v >= 1 ? v.toFixed(2) : v.toPrecision(2)).replace(/\.?0+$/, '')
+
+/** Checklist of the models a key can use. Models already in OpenCode start ticked: unticking one (when the caller
+ *  allows it) marks it for removal. Each new tick becomes its own entry in OpenCode. */
+function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnly = false, removing, setRemoving, provider }: {
   models: ProviderModel[]; picked: Record<string, Pick>; setPicked: (p: Record<string, Pick>) => void; prefix: string
-  existing?: Alias[]; freeOnly?: boolean
+  existing?: Alias[]; freeOnly?: boolean; removing?: number[]; setRemoving?: (ids: number[]) => void; provider: string
 }) {
   const [filter, setFilter] = useState('')
   const active = (id: string) => existing.find((a) => a.upstream_model === id && a.enabled)
   const removed = (id: string) => !active(id) && existing.some((a) => a.upstream_model === id)
-  // Free tier: only models Google's pricing page lists as free, and never one Google already refused for this account.
-  // free_tier is undefined for providers without one; null means the page does not say.
+  // Free tier: only models the provider reports as free (Google's pricing page, OpenRouter's prices), and never one
+  // the provider already refused for this account. free_tier is undefined for providers without a free tier.
   const checked = models.some((m) => typeof m.free_tier === 'boolean')
   const usable = (m: ProviderModel) => !m.refused && (!freeOnly || m.free_tier === true)
   const hidden = models.filter((m) => !usable(m) && !active(m.id)).length
   const shown = models.filter((m) => (usable(m) || active(m.id)) && `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
+  // With both kinds on offer, free and paid models are listed under their own heading.
+  const grouped = !freeOnly && checked
+  const groups: [string, ProviderModel[]][] = grouped
+    ? [['Free', shown.filter((m) => m.free_tier === true)], ['Paid', shown.filter((m) => m.free_tier === false)],
+       ['Price not confirmed', shown.filter((m) => typeof m.free_tier !== 'boolean')]]
+    : [['', shown]]
+  const source = provider === 'openrouter' ? 'OpenRouter’s price list' : 'Google’s pricing page (read within the last hour)'
   const toggle = (m: ProviderModel) => {
+    const inUse = active(m.id)
+    if (inUse) {
+      if (!setRemoving || !removing) return
+      setRemoving(removing.includes(inUse.id) ? removing.filter((x) => x !== inUse.id) : [...removing, inUse.id])
+      return
+    }
     const next = { ...picked }
     if (next[m.id]) delete next[m.id]
-    else next[m.id] = { label: m.name, context: '', output: '' }
+    else next[m.id] = { label: m.name, context: m.context ? String(m.context) : '', output: m.output ? String(m.output) : '',
+      vision: m.vision, reasoning: m.reasoning, tools: m.tools }
     setPicked(next)
   }
-  const edit = (id: string, k: keyof Pick, v: string) => setPicked({ ...picked, [id]: { ...picked[id], [k]: v } })
+  const edit = (id: string, k: 'context' | 'output', v: string) => setPicked({ ...picked, [id]: { ...picked[id], [k]: v } })
+  const row = (m: ProviderModel) => {
+    const p = picked[m.id]
+    const inUse = active(m.id)
+    const dropping = !!inUse && !!removing?.includes(inUse.id)
+    const on = !!p || (!!inUse && !dropping)
+    const tint = dropping ? 'var(--bad)' : 'var(--accent)'
+    return (
+      <div key={m.id} className="min-w-0 rounded-lg p-2" style={on || dropping ? { background: `color-mix(in srgb, ${tint} 8%, transparent)` } : undefined}>
+        <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <input type="checkbox" checked={on} disabled={!!inUse && !setRemoving} onChange={() => toggle(m)} />
+          <span className="min-w-0 break-words font-medium">{m.name}</span><span className="mono muted min-w-0 [overflow-wrap:anywhere] text-xs">{m.id}</span>
+          {m.free_tier === true && provider === 'openrouter' && <span className="chip" style={{ color: 'var(--good)' }}>free</span>}
+          {m.free_tier === false && m.price_in != null && <span className="chip" title="USD per 1M tokens, input / output">${money(m.price_in)} / ${money(m.price_out ?? 0)} per 1M</span>}
+          {m.context && <span className="chip">{fmtNum(m.context)} ctx</span>}
+          {m.vision && <span className="chip">images</span>}
+          {m.reasoning && <span className="chip">reasoning</span>}
+          {m.known && !m.tools && <span className="chip" style={{ color: 'var(--warn)' }} title="OpenCode's agents need tool calls">no tools</span>}
+          {inUse && m.refused && <span className="chip" style={{ color: 'var(--bad)' }}>refused by the provider</span>}
+          {inUse && freeOnly && checked && m.free_tier !== true && <span className="chip" style={{ color: 'var(--warn)' }}>not free</span>}
+          {inUse && !dropping && <span className="chip" style={{ color: 'var(--good)' }}>in OpenCode</span>}
+          {dropping && <span className="chip" style={{ color: 'var(--bad)' }}>to remove</span>}
+          {removed(m.id) && !p && <span className="chip">disabled</span>}
+        </label>
+        {on && (
+          <div className="muted mt-1 break-words pl-6 text-xs">Shown in OpenCode as <b className="text-[var(--ink)]">{inUse ? inUse.display_name : modelName(prefix, m.name)}</b></div>
+        )}
+        {p && (!m.context || !m.output) && (
+          <div className="mt-2 grid gap-2 pl-6 sm:grid-cols-2 md:grid-cols-3">
+            <Field label="Context limit" hint="Unknown model: enter it"><input className="input" type="number" min={1} required value={p.context} onChange={(e) => edit(m.id, 'context', e.target.value)} /></Field>
+            <Field label="Output limit"><input className="input" type="number" min={1} required value={p.output} onChange={(e) => edit(m.id, 'output', e.target.value)} /></Field>
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
-    <div className="space-y-2">
-      {freeOnly && !checked && <p className="text-xs" style={{ color: 'var(--warn)' }}>Google’s pricing page could not be read just now, so no model can be confirmed as free. Press Reload, or choose the Paid tier if this project has billing.</p>}
-      {freeOnly && checked && <p className="muted text-xs">Only free models, according to Google’s pricing page (read within the last hour).{hidden > 0 && ` ${hidden} paid, unconfirmed or refused models are not listed.`}</p>}
+    <div className="min-w-0 space-y-2">
+      {freeOnly && !checked && <p className="text-xs" style={{ color: 'var(--warn)' }}>The provider’s prices could not be read just now, so no model can be confirmed as free. Press Reload, or choose the Paid tier if this account has billing.</p>}
+      {freeOnly && checked && <p className="muted text-xs">Only free models, according to {source}.{hidden > 0 && ` ${hidden} paid, unconfirmed or refused models are not listed.`}</p>}
+      {grouped && <p className="muted text-xs">Free and paid models, according to {source}. Paid models are billed per token to this account.</p>}
       {!freeOnly && hidden > 0 && <p className="muted text-xs">{hidden} model{hidden === 1 ? '' : 's'} refused by the provider for this account in the last 30 days {hidden === 1 ? 'is' : 'are'} not listed.</p>}
       {models.length > 8 && <input className="input" placeholder="Filter models" value={filter} onChange={(e) => setFilter(e.target.value)} />}
-      <div className="max-h-80 space-y-1 overflow-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
-        {shown.map((m) => {
-          const p = picked[m.id]
-          const inUse = active(m.id)
-          return (
-            <div key={m.id} className="rounded-lg p-2" style={p || inUse ? { background: 'color-mix(in srgb, var(--accent) 8%, transparent)' } : undefined}>
-              <label className="flex flex-wrap items-center gap-2">
-                <input type="checkbox" checked={!!p || !!inUse} disabled={!!inUse} onChange={() => toggle(m)} />
-                <span className="font-medium">{m.name}</span><span className="mono muted text-xs">{m.id}</span>
-                {m.context && <span className="chip">{fmtNum(m.context)} ctx</span>}
-                {m.vision && <span className="chip">images</span>}
-                {m.reasoning && <span className="chip">reasoning</span>}
-                {inUse && m.refused && <span className="chip" style={{ color: 'var(--bad)' }}>refused by the provider</span>}
-                {inUse && freeOnly && checked && m.free_tier !== true && <span className="chip" style={{ color: 'var(--warn)' }}>not free</span>}
-                {inUse && <span className="chip" style={{ color: 'var(--good)' }}>in OpenCode</span>}
-                {removed(m.id) && !p && <span className="chip">removed earlier</span>}
-              </label>
-              {(p || inUse) && (
-                <div className="muted mt-1 pl-6 text-xs">Shown in OpenCode as <b className="text-[var(--ink)]">{inUse ? inUse.display_name : modelName(prefix, m.name)}</b></div>
-              )}
-              {p && (!m.context || !m.output) && (
-                <div className="mt-2 grid gap-2 pl-6 md:grid-cols-3">
-                  <Field label="Context limit" hint="Unknown model: enter it"><input className="input" type="number" min={1} required value={p.context} onChange={(e) => edit(m.id, 'context', e.target.value)} /></Field>
-                  <Field label="Output limit"><input className="input" type="number" min={1} required value={p.output} onChange={(e) => edit(m.id, 'output', e.target.value)} /></Field>
-                </div>
-              )}
-            </div>
-          )
-        })}
+      <div className="max-h-96 space-y-1 overflow-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
+        {groups.filter(([, list]) => list.length || !grouped).map(([title, list]) => (
+          <div key={title || 'all'} className="space-y-1">
+            {title && <div className="eyebrow sticky top-0 z-[1] px-2 py-1" style={{ background: 'var(--surface-solid)' }}>{title} ({list.length})</div>}
+            {list.map(row)}
+          </div>
+        ))}
         {shown.length === 0 && <p className="muted p-2">No models match.</p>}
       </div>
     </div>
@@ -79,17 +109,25 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
 }
 
 /** What OpenCode will list for this account: the models it has now and the ones about to be added. */
-function ModelSummary({ existing, adding }: { existing: string[]; adding: string[] }) {
+function ModelSummary({ existing, adding, removing = [] }: { existing: string[]; adding: string[]; removing?: string[] }) {
+  const keep = existing.filter((n) => !removing.includes(n))
   return (
-    <div className="grid gap-3 rounded-xl border p-3 text-sm md:grid-cols-2" style={{ borderColor: 'var(--border)' }}>
-      <div>
-        <div className="eyebrow mb-1">In OpenCode now ({existing.length})</div>
-        {existing.length ? existing.map((n) => <div key={n}>{n}</div>) : <div className="muted">None yet</div>}
+    <div className={`grid gap-3 rounded-xl border p-3 text-sm ${removing.length ? 'md:grid-cols-3' : 'md:grid-cols-2'}`} style={{ borderColor: 'var(--border)' }}>
+      <div className="min-w-0 break-words">
+        <div className="eyebrow mb-1">Kept in OpenCode ({keep.length})</div>
+        {keep.length ? keep.map((n) => <div key={n}>{n}</div>) : <div className="muted">None</div>}
       </div>
-      <div>
+      <div className="min-w-0 break-words">
         <div className="eyebrow mb-1">To add ({adding.length})</div>
         {adding.length ? adding.map((n) => <div key={n} style={{ color: 'var(--accent)' }}>+ {n}</div>) : <div className="muted">Tick the models you want</div>}
       </div>
+      {removing.length > 0 && (
+        <div className="min-w-0 break-words">
+          <div className="eyebrow mb-1">To remove ({removing.length})</div>
+          {removing.map((n) => <div key={n} style={{ color: 'var(--bad)' }}>− {n}</div>)}
+          <div className="muted mt-1 text-xs">Their usage, errors and limits are deleted too.</div>
+        </div>
+      )}
     </div>
   )
 }
@@ -97,10 +135,14 @@ function ModelSummary({ existing, adding }: { existing: string[]; adding: string
 const choices = (picked: Record<string, Pick>, prefix: string) => Object.entries(picked).map(([model, p]) => ({
   model, display_name: modelName(prefix, p.label),
   context_limit: p.context ? Number(p.context) : undefined, output_limit: p.output ? Number(p.output) : undefined,
+  cap_vision: p.vision, cap_reasoning: p.reasoning, cap_tools: p.tools,
 }))
 
-function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
-  account: Account | null; aliases: Alias[]; notice: string; onDone: (msg?: string) => void; onAddModels: () => void
+const REMOVE_WARNING = 'are removed from OpenCode and their usage history, errors and limits are deleted. This cannot be undone.'
+const TIER_PROVIDERS: string[] = ['gemini', 'openrouter']
+
+function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
+  account: Account | null; aliases: Alias[]; notices: Record<string, string>; onDone: (msg?: string) => void; onAddModels: () => void
 }) {
   const [f, setF] = useState({
     provider: (account?.provider ?? 'gemini') as ProviderId,
@@ -114,12 +156,15 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v })
   const gemini = f.provider === 'gemini'
+  const openrouter = f.provider === 'openrouter'
+  const hasTier = TIER_PROVIDERS.includes(f.provider)
   const provider = PROVIDERS.find((p) => p.id === f.provider)!
   const badProject = gemini && f.project_id !== '' && !PROJECT_RE.test(f.project_id.trim())
-  const needsAck = gemini && f.tier === 'free'
+  const needsAck = hasTier && f.tier === 'free'
+  const notice = notices[f.provider] ?? ''
 
   function changeProvider(v: ProviderId) {
-    setF({ ...f, provider: v, tier: v === 'gemini' ? f.tier : 'paid' })
+    setF({ ...f, provider: v, tier: TIER_PROVIDERS.includes(v) ? f.tier : 'paid', project_id: v === 'openrouter' ? '' : f.project_id })
     setModels(null)
     setPicked({})
   }
@@ -130,6 +175,7 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
     try {
       const res = await api('/accounts/provider-models', 'POST', { provider: f.provider, api_key: f.api_key })
       setModels(res.models)
+      if (f.provider === 'openrouter') setF((cur) => ({ ...cur, project_id: res.owner ?? '' }))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -141,7 +187,7 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
     e.preventDefault()
     const body: Record<string, unknown> = { ...f }
     if (!f.api_key) delete body.api_key
-    if (!gemini) { delete body.tier; delete body.legitimacy_ack; delete body.legitimacy_reason }
+    if (!hasTier) { delete body.tier; delete body.legitimacy_ack; delete body.legitimacy_reason }
     if (!f.project_id.trim()) body.project_id = null
     if (account) {
       delete body.provider
@@ -178,7 +224,17 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
           <input className="input" type="password" autoComplete="off" required={!account} value={f.api_key}
             onChange={(e) => { set('api_key', e.target.value); setModels(null); setPicked({}) }} />
         </Field>
-        {gemini ? (
+        {openrouter ? (
+          <>
+            <Field label="OpenRouter user (detected)" hint="Read from OpenRouter when the models load. Limits belong to the user, not to the key: two keys of one user are the same quota and cannot be added twice.">
+              <input className="input mono" readOnly value={f.project_id || (account ? '' : 'Load the models to detect it')} />
+            </Field>
+            <Field label="Tier" hint="Free lists only the free models (20 requests/min, 50 a day, or 1000 with 10 credits bought). Paid lists free and paid ones, billed per token.">
+              <Select label="Tier" value={f.tier} onChange={(v) => set('tier', v)}
+                options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid (credits)' }]} />
+            </Field>
+          </>
+        ) : gemini ? (
           <>
             <Field label="Google Cloud project_id" hint={badProject ? '✕ Not a valid project ID or number' : '“Project” column in aistudio.google.com/apikey. Quota is enforced per project.'}>
               <input className="input" required value={f.project_id} onChange={(e) => set('project_id', e.target.value)} />
@@ -203,20 +259,20 @@ function AccountForm({ account, aliases, notice, onDone, onAddModels }: {
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
             </div>
-            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={gemini && f.tier === 'free'} />}
+            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && f.tier === 'free'} provider={f.provider} />}
             {models && <ModelSummary existing={[]} adding={choices(picked, f.display_name).map((c) => c.display_name)} />}
           </div>
         )}
         {account && (
-          <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 md:col-span-2">
             <span className="font-medium">Models in OpenCode</span>
-            <span className="muted">{aliases.filter((a) => a.enabled).map((a) => a.display_name).join(', ') || 'None'}</span>
-            <button type="button" className="btn btn-sm" onClick={onAddModels}><Icon name="plus" size={13} />Add more models</button>
+            <span className="muted min-w-0 break-words">{aliases.filter((a) => a.enabled).map((a) => a.display_name).join(', ') || 'None'}</span>
+            <button type="button" className="btn btn-sm" onClick={onAddModels}><Icon name="plus" size={13} />Add or remove models</button>
           </div>
         )}
         {needsAck && (
           <div className="space-y-3 rounded-xl border p-4 md:col-span-2" style={{ borderColor: 'color-mix(in srgb, var(--warn) 45%, transparent)', background: 'color-mix(in srgb, var(--warn) 7%, transparent)' }}>
-            <p className="flex gap-2"><Icon name="alert" size={16} style={{ color: 'var(--warn)', flex: 'none', marginTop: 2 }} /> {notice}</p>
+            <p className="flex min-w-0 gap-2 break-words"><Icon name="alert" size={16} style={{ color: 'var(--warn)', flex: 'none', marginTop: 2 }} /> {notice}</p>
             <Field label="Legitimate owner or purpose (e.g. personal, work)">
               <input className="input" required value={f.legitimacy_reason} onChange={(e) => set('legitimacy_reason', e.target.value)} />
             </Field>
@@ -291,18 +347,23 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
 }) {
   const { data, error: loadError, reload } = useLoad<{ models: ProviderModel[] }>(`/accounts/${account.id}/models`)
   const [picked, setPicked] = useState<Record<string, Pick>>({})
+  const [removing, setRemoving] = useState<number[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const list = choices(picked, account.display_name)
+  const dropping = aliases.filter((a) => removing.includes(a.id))
+  const changes = list.length + dropping.length
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!list.length) { setError('Tick at least one model.'); return }
+    if (!changes) { setError('Tick a model to add it or untick one to remove it.'); return }
+    if (dropping.length && !confirm(`${dropping.map((a) => a.display_name).join(', ')} ${REMOVE_WARNING}`)) return
     setBusy(true)
     setError(null)
     try {
       let res
+      for (const a of dropping) res = await api(`/aliases/${a.id}`, 'DELETE')
       for (const c of list) {
         const old = aliases.find((a) => a.upstream_model === c.model)  // removed earlier: bring it back
         res = old
@@ -310,10 +371,13 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
           : await api('/aliases', 'POST', { account_id: account.id, upstream_model: c.model, display_name: c.display_name, context_limit: c.context_limit, output_limit: c.output_limit })
       }
       setPicked({})
+      setRemoving([])
       await onChanged()
+      const done = [list.length && `added ${list.map((c) => c.display_name).join(', ')}`,
+        dropping.length && `removed ${dropping.map((a) => a.display_name).join(', ')}`].filter(Boolean).join('; ')
       setResult(res.opencode_sync.ok
-        ? `Added ${list.map((c) => c.display_name).join(', ')}. The OpenCode config is updated: restart OpenCode (quit the desktop app completely) to see them in /models.`
-        : `✕ Added, but the OpenCode config could not be written: ${res.opencode_sync.error}`)
+        ? `Done: ${done}. The OpenCode config is updated: restart OpenCode (quit the desktop app completely) to see the change in /models.`
+        : `✕ Saved (${done}), but the OpenCode config could not be written: ${res.opencode_sync.error}`)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -332,16 +396,17 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
   }
 
   return (
-    <Card title={`Add more models to ${account.display_name}`} subtitle="Models this key can use now. Same key and quota as the account. Each ticked model is a separate entry in OpenCode." help={HELP.addModel}>
+    <Card title={`Models of ${account.display_name}`} subtitle="Tick to add, untick to remove. Same key and quota as the account. Each ticked model is a separate entry in OpenCode." help={HELP.addModel}>
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={loadError} />
         {!data && !loadError && <p className="muted">Loading the models of this key...</p>}
-        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free'} />}
-        <ModelSummary existing={aliases.filter((a) => a.enabled).map((a) => a.display_name)} adding={list.map((c) => c.display_name)} />
+        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && TIER_PROVIDERS.includes(account.provider)}
+          removing={removing} setRemoving={(ids) => { setRemoving(ids); setResult(null) }} provider={account.provider} />}
+        <ModelSummary existing={aliases.filter((a) => a.enabled).map((a) => a.display_name)} adding={list.map((c) => c.display_name)} removing={dropping.map((a) => a.display_name)} />
         <ErrorBox error={error} />
         <Banner message={result} onClose={() => setResult(null)} />
         <div className="flex flex-wrap gap-2">
-          <button className="btn btn-primary" disabled={!list.length || busy}><Icon name="plus" size={14} />Add {list.length || ''} model{list.length === 1 ? '' : 's'}</button>
+          <button className="btn btn-primary" disabled={!changes || busy}><Icon name="check" size={14} />{busy ? 'Saving...' : 'Save changes'}</button>
           <button type="button" className="btn" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync OpenCode</button>
           <button type="button" className="btn" onClick={() => void reload()}>Reload list</button>
           <button type="button" className="btn" onClick={onClose}>{result ? 'Done' : 'Cancel'}</button>
@@ -353,7 +418,7 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
 
 export default function Accounts() {
   const { data, error, reload } = useLoad<Account[]>('/accounts', 15000)
-  const notice = useLoad<{ text: string }>('/accounts/legal-notice')
+  const notice = useLoad<{ text: string; texts?: Record<string, string> }>('/accounts/legal-notice')
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [quotaFor, setQuotaFor] = useState<number | null>(null)
   const [modelFor, setModelFor] = useState<Account | null>(null)
@@ -378,13 +443,13 @@ export default function Accounts() {
     return 'Saved. Restart OpenCode to see model changes.'
   })
   const remove = (a: Account) => {
-    if (!confirm(`Delete ${a.display_name}? Its models are disabled; usage history is kept.`)) return
+    if (!confirm(`Delete ${a.display_name}? Its models are removed from OpenCode and its usage history, errors and limits are deleted too. This cannot be undone.`)) return
     void run(async () => { await api(`/accounts/${a.id}`, 'DELETE'); return 'Account deleted.' })
   }
   const selected = data?.find((a) => a.id === quotaFor)
 
   return (
-    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude and OpenAI API keys. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
+    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI and OpenRouter API keys. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
       actions={<button className="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} />Add account</button>}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
@@ -392,7 +457,7 @@ export default function Accounts() {
         <AccountForm key={editing === 'new' ? 'new' : editing.id} account={editing === 'new' ? null : editing}
           aliases={editing === 'new' ? [] : aliases.data?.filter((m) => m.account_id === editing.id) ?? []}
           onAddModels={() => { if (editing !== 'new') { setModelFor(editing); setEditing(null) } }}
-          notice={notice.data?.text ?? ''} onDone={(m) => { setEditing(null); if (m) setMessage(m); void reload(); void aliases.reload() }} />
+          notices={notice.data?.texts ?? { gemini: notice.data?.text ?? '' }} onDone={(m) => { setEditing(null); if (m) setMessage(m); void reload(); void aliases.reload() }} />
       )}
       {modelFor && (
         <ModelForm key={modelFor.id} account={modelFor} aliases={aliases.data?.filter((m) => m.account_id === modelFor.id) ?? []}
@@ -414,7 +479,7 @@ export default function Accounts() {
                 <td>
                   {(() => {
                     const own = aliases.data?.filter((m) => m.account_id === a.id) ?? []
-                    return own.length ? own.map((m) => <div key={m.id} className="whitespace-nowrap" title={`${m.section}: ${m.qualified_id}`}>{m.display_name}{!m.enabled && <span className="muted"> (off)</span>}</div>)
+                    return own.length ? own.map((m) => <div key={m.id} className="break-words" title={`${m.section}: ${m.qualified_id}`}>{m.display_name}{!m.enabled && <span className="muted"> (off)</span>}</div>)
                       : aliases.data && <span style={{ color: 'var(--warn)' }}>None: not in OpenCode</span>
                   })()}
                 </td>
@@ -423,7 +488,7 @@ export default function Accounts() {
                 <td className="muted max-w-56 truncate" title={a.last_error ?? ''}>{a.last_error_class ?? '-'}</td>
                 <td className="whitespace-nowrap text-right">
                   <Operations label={`Operations for ${a.display_name}`} items={[
-                    { label: 'Add more models', icon: 'plus', onSelect: () => { setEditing(null); setModelFor(a) } },
+                    { label: 'Add or remove models', icon: 'plus', onSelect: () => { setEditing(null); setModelFor(a) } },
                     { label: 'Test connection', icon: 'flask', onSelect: () => void test(a) },
                     { label: quotaFor === a.id ? 'Hide quota' : 'Quota', icon: 'gauge', onSelect: () => setQuotaFor(quotaFor === a.id ? null : a.id) },
                     { label: 'Edit', icon: 'edit', onSelect: () => setEditing(a) },

@@ -91,7 +91,8 @@ def _limit_response(settings: Settings, session, alias: ModelAlias, error_class:
         limit = (extra.get("quota") or {}).get("limit") or (qs.effective_limit if qs else None)
         request_tokens = _conversation_tokens(session, alias, body)
     msg = limit_message(alias.display_name, error_class, dimension, recovery_at, estimated, settings.timezone, labels,
-                        free=alias.account.tier.value == "free", limit=limit, request_tokens=request_tokens)
+                        free=alias.account.tier.value == "free", limit=limit, request_tokens=request_tokens,
+                        provider=alias.account.provider.value)
     alternatives = [_qualified(settings, a) for a in alts]
     if error_class in LONG_LIMITS or request_too_big(dimension, limit, request_tokens):  # non-retryable: no loop
         status, headers = settings.limit_error_status_long, {}

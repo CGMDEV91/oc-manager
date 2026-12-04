@@ -5,6 +5,7 @@ class ProviderKind(str, enum.Enum):
     gemini = "gemini"
     anthropic = "anthropic"   # Claude, Messages API with an API key (ADR-023)
     openai = "openai"         # OpenAI / Codex, Responses API with an API key (ADR-023)
+    openrouter = "openrouter" # OpenRouter, Chat Completions with an API key (ADR-024)
     # cerebras = "cerebras"  # ADR-010: interface only, not implemented
 
 

@@ -73,8 +73,8 @@ export function Page({ title, subtitle, actions, help, children }: {
   return (
     <div className="space-y-5">
       <div className="anim-in flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="gradient-text text-[26px] font-semibold tracking-tight">{title}</h1>
+        <div className="min-w-0">
+          <h1 className="gradient-text text-[22px] font-semibold tracking-tight sm:text-[26px]">{title}</h1>
           {subtitle && <p className="muted mt-1 text-[13px]">{subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
@@ -92,8 +92,8 @@ export function Card({ title, subtitle, action, help, children, className = '' }
     <section className={`card ${className}`}>
       {(title || action) && (
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            {title && <h2 className="card-title">{title}</h2>}
+          <div className="min-w-0">
+            {title && <h2 className="card-title break-words">{title}</h2>}
             {subtitle && <p className="muted mt-0.5 text-xs">{subtitle}</p>}
           </div>
           {action}
@@ -107,7 +107,7 @@ export function Card({ title, subtitle, action, help, children, className = '' }
 
 export function ErrorBox({ error }: { error: string | null }) {
   return error ? (
-    <div role="alert" className="card flex items-center gap-2" style={{ borderColor: 'color-mix(in srgb, var(--bad) 50%, transparent)', color: 'var(--bad)' }}>
+    <div role="alert" className="card flex items-center gap-2 break-words" style={{ borderColor: 'color-mix(in srgb, var(--bad) 50%, transparent)', color: 'var(--bad)' }}>
       <Icon name="alert" size={16} /> {error}
     </div>
   ) : null
@@ -120,11 +120,11 @@ export function Banner({ message, onClose }: { message: string | null; onClose?:
   return (
     <div role="status" className="card anim-in flex items-center justify-between gap-3 py-3"
       style={{ borderColor: `color-mix(in srgb, var(${bad ? '--bad' : '--accent'}) 40%, transparent)` }}>
-      <span className="flex items-center gap-2">
-        <Icon name={bad ? 'alert' : 'info'} size={16} style={{ color: `var(${bad ? '--bad' : '--accent'})` }} />
+      <span className="flex min-w-0 items-center gap-2 break-words">
+        <Icon name={bad ? 'alert' : 'info'} size={16} style={{ flex: 'none', color: `var(${bad ? '--bad' : '--accent'})` }} />
         {message.replace(/^✕ /, '')}
       </span>
-      {onClose && <button className="icon-btn h-7 w-7" aria-label="Dismiss" onClick={onClose}><Icon name="x" size={14} /></button>}
+      {onClose && <button className="icon-btn h-7 w-7 shrink-0" aria-label="Dismiss" onClick={onClose}><Icon name="x" size={14} /></button>}
     </div>
   )
 }
@@ -153,7 +153,7 @@ export function Status({ value }: { value: string }) {
   const [icon, color, label] = STATUS[value] ?? ['info', 'var(--muted)', value.replace('_', ' ')]
   return (
     <span className="pill" style={{ color, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, background: `color-mix(in srgb, ${color} 10%, transparent)` }}>
-      <Icon name={icon} size={12} strokeWidth={2.4} /> {label}
+      <Icon name={icon} size={12} strokeWidth={2.4} /><span className="truncate">{label}</span>
     </span>
   )
 }
@@ -188,13 +188,13 @@ export function StatTile({ label, value, icon, hint, spark, href }: {
   const shown = useCountUp(value)
   const tile = (
     <div className="card card-hover h-full overflow-hidden">
-      <div className="flex items-center justify-between">
-        <span className="eyebrow">{label}</span>
-        <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ color: 'var(--accent)', background: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="eyebrow min-w-0 break-words">{label}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ color: 'var(--accent)', background: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}>
           <Icon name={icon} size={16} />
         </span>
       </div>
-      <div className="num mt-2 text-[28px] font-semibold tracking-tight" title={fmtNum(value)}>
+      <div className="num mt-2 truncate text-[22px] font-semibold tracking-tight sm:text-[28px]" title={fmtNum(value)}>
         {value >= 100_000 ? fmtCompact(shown) : fmtNum(shown)}
       </div>
       {hint && <div className="muted mt-0.5 text-xs">{hint}</div>}
@@ -212,9 +212,9 @@ export function Meter({ label, used, limit, percent, blocked, note, unit = '' }:
   const color = blocked || (p ?? 0) >= 95 ? 'var(--bad)' : (p ?? 0) >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px]">
         <span className="font-medium">{label}</span>
-        <span className="num muted text-right text-xs">
+        <span className="num muted ml-auto text-right text-xs">
           {blocked ? <b style={{ color: 'var(--bad)' }}>blocked, </b> : null}
           {p !== null ? <><b className="text-[var(--ink)]">{p.toFixed(p < 10 && p > 0 ? 1 : 0)}%</b> used ({fmtNum(used)} / {fmtNum(limit!)}{unit})</>
             : <>{fmtNum(used)}{unit}, <span title="The provider has not reported a limit">limit unknown</span></>}

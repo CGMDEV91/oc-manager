@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     anthropic_base_url: str = "https://api.anthropic.com/v1"
     openai_base_url: str = "https://api.openai.com/v1"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Public model catalogue OpenCode itself uses; only read for context/output limits the provider does not report.
     models_catalog_url: str = "https://models.dev/api.json"
     gemini_pricing_url: str = "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
