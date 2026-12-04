@@ -196,13 +196,13 @@ It's a friendly step-by-step wizard. Press **Enter** to accept the suggested ans
 |:-:|---|---|
 | 1 | **Checking requirements** | Nothing. If something is missing, install what it shows and run it again. |
 | 2 | **Looking for OpenCode** | Nothing, it just looks. |
-| 3 | **Where to enable the models** | `y` for each OpenCode it found (Windows, WSL or both). |
-| 4 | **Server configuration** | Your time zone (the suggestion is usually right). Secrets are generated for you. |
-| 5 | **Folder to authorize** *(optional)* | Your development folder (e.g. `~/devel`) if you want models to read your repos without asking, or `none`. |
-| 6 | **Building and starting containers** | Wait. The first time takes a few minutes. |
-| 7 | **Dashboard administrator** | A user name (`admin`) and a password for the web dashboard. |
-| 8 | **Connecting OpenCode** | `y` to set two environment variables so OpenCode finds the new models. |
-| 9 | **The `oc-manager` command** | `y` to get simple commands like `oc-manager start` from any folder. |
+| 3 | **The `oc-manager` command** | Nothing. It is installed so you can manage and remove the app from any folder. |
+| 4 | **Where to enable the models** | `y` for each OpenCode it found (Windows, WSL or both). |
+| 5 | **Server configuration** | Your time zone (the suggestion is usually right). Secrets are generated for you. |
+| 6 | **Folder to authorize** *(optional)* | Your development folder (e.g. `~/devel`) if you want models to read your repos without asking, or `none`. |
+| 7 | **Building and starting containers** | Wait. The first time takes a few minutes. |
+| 8 | **Dashboard administrator** | A user name (`admin`) and a password for the web dashboard. |
+| 9 | **Connecting OpenCode** | `y` to set two environment variables so OpenCode finds the new models. |
 | 10 | **Summary** | The dashboard address, your login and what to do next. |
 
 **Accounts are not added in the terminal.** When the installer finishes, open the dashboard address it shows, log in and go to **Accounts > Add account**.
@@ -222,8 +222,8 @@ That's it. 🎉
 
 | Where | Change |
 |---|---|
-| Windows | User variables `FAM_API_TOKEN` and `OPENCODE_CONFIG`; `%USERPROFILE%\.local\bin` added to your user `Path` with `oc-manager.cmd`; folder `%USERPROFILE%\.config\opencode-accounts-manager` |
-| WSL / Linux | Marked blocks in `~/.profile`, `~/.bashrc`, `~/.zshrc` (if present); `~/.local/bin/oc-manager`; folder `~/.config/opencode-accounts-manager` |
+| Windows | User variables `FAM_API_TOKEN` and `OPENCODE_CONFIG`; `%USERPROFILE%\.local\bin` added to your user `Path` with `oc-manager.cmd`; user variable `OC_MANAGER_HOME`; folder `%USERPROFILE%\.config\opencode-accounts-manager` |
+| WSL / Linux | Marked blocks in `~/.profile`, `~/.bashrc`, `~/.zshrc` (if present); `~/.local/bin/oc-manager`; `OC_MANAGER_HOME` (the project folder); folder `~/.config/opencode-accounts-manager` |
 | Your `opencode.json` | **Nothing.** Your own models and settings stay exactly as they were. |
 
 `OPENCODE_CONFIG` points OpenCode to an extra config file that is **merged on top of** yours. `FAM_API_TOKEN` is a token for the local proxy only; it is not a Google key.
@@ -458,13 +458,15 @@ In `data/fam.db` inside the project folder. It survives restarts and updates. Ba
 oc-manager uninstall
 ```
 
+It works from any folder: the installer saves where the project lives (also in `OC_MANAGER_HOME`). If you moved the folder, run the installer again from its new place.
+
 No `oc-manager` on your PATH? From the project folder:
 
 ```bash
 node scripts/oc-manager.mjs uninstall
 ```
 
-It shows what it will remove (containers, images, the two environment variables, the command and the generated OpenCode config) and asks whether to **keep your local data** (`.env`, `data/`, `backups/`). Keeping it is the default; deleting it needs you to type `DELETE`. Your `opencode.json` is never touched.
+It shows what it will remove (containers, images, the environment variables, the command and the generated OpenCode config) and asks whether to **keep your local data** (`.env`, `data/`, `backups/`). Keeping it is the default; deleting it needs you to type `DELETE`. Your `opencode.json` is never touched.
 
 The project folder is not deleted: the last message shows the command to do it.
 

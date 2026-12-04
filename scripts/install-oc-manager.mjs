@@ -132,15 +132,18 @@ function setUnixVars(values) {
 
 // ---------------------------------------------------------------- oc-manager command
 const CMD_MARK = ['# >>> oc-manager command >>>', '# <<< oc-manager command <<<']
+const HOME_VAR = 'OC_MANAGER_HOME' // where this copy lives, so nobody has to remember the folder
+const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`
 const winBin = (win) => `${win.home}\\.local\\bin`
 
 /** Puts `oc-manager` on the PATH of every side that exists. Each wrapper runs the CLI where the server lives. */
 function installCommand(win, unix) {
   const done = []
   if (unix) {
+    const folder = HOST === 'windows' ? wslPath(ROOT) : ROOT
     const target = HOST === 'windows'
       ? `cd /mnt/c && exec cmd.exe /c '${winBin(win)}\\oc-manager.cmd' "$@"`        // repository on Windows
-      : `exec '${process.execPath}' '${path.join(ROOT, 'scripts', 'oc-manager.mjs')}' "$@"`
+      : `exec ${shq(process.execPath)} ${shq(path.join(ROOT, 'scripts', 'oc-manager.mjs'))} "$@"`
     const r = bash(`
       mkdir -p "$HOME/.local/bin"
       cat > "$HOME/.local/bin/oc-manager" <<'FAM_WRAPPER'
@@ -151,7 +154,7 @@ FAM_WRAPPER
       for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
         [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
         touch "$f"; sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"
-        printf '%s\\n' '${CMD_MARK[0]}' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac' '${CMD_MARK[1]}' >> "$f"
+        printf '%s\\n' '${CMD_MARK[0]}' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac' ${shq(`export ${HOME_VAR}=${shq(folder)}`)} '${CMD_MARK[1]}' >> "$f"
       done`)
     if (r.ok) done.push(unix.label)
   }
@@ -166,13 +169,17 @@ FAM_WRAPPER
       $bin = Join-Path $env:USERPROFILE '.local\\bin'
       $p = [Environment]::GetEnvironmentVariable('Path','User')
       if (-not (($p -split ';') -contains $bin)) { [Environment]::SetEnvironmentVariable('Path', (@($p, $bin) | Where-Object { $_ }) -join ';', 'User') }`)
+    setWindowsVar(HOME_VAR, HOST === 'windows' ? ROOT : run('wslpath', ['-w', ROOT]).out)
     if (r.ok) done.push('Windows')
   }
   return done
 }
 function removeCommand(win, unix) {
   if (unix) bash(`rm -f "$HOME/.local/bin/oc-manager"; for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do [ -f "$f" ] && sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"; done; true`)
-  if (win) fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), 'oc-manager.cmd'), { force: true })
+  if (win) {
+    fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), 'oc-manager.cmd'), { force: true })
+    setWindowsVar(HOME_VAR, '')
+  }
 }
 
 // ---------------------------------------------------------------- uninstall
@@ -269,18 +276,27 @@ async function main() {
 
   if (UNINSTALL) return uninstall(win, unix)
 
-  const clients = []
-  step('Choose where to enable the models')
-  for (const t of targets.filter(hasOpenCode)) if (await confirm(`Enable in ${t.label}?`)) clients.push(t)
-  if (!clients.length) warn('No OpenCode selected: only the server will be set up')
-
-  step('Server configuration')
+  // Checked before installing anything, so the command never points at a second, conflicting copy.
   let env = readEnv()
   if (up && (!env.FAM_API_TOKEN || (await api('GET', '/v1/models', env.FAM_API_TOKEN)).status !== 200)) {
     fail(`Port ${port()} belongs to a server installed from another folder (maybe on the other side, Windows/WSL).`)
     console.log('    Run the installer from that folder: it configures both sides.')
     return 1
   }
+
+  // Installed first and without asking: it is how the app is managed and removed from any folder,
+  // also when a later step fails.
+  step('The oc-manager command')
+  const command = installCommand(win, unix)
+  command.length ? ok(`Installed in ${command.join(' and ')}. Remove the app from any folder with: oc-manager uninstall`)
+    : warn(`Could not install it. Use ${path.join(ROOT, HOST === 'windows' ? 'install-oc-manager.cmd' : 'install-oc-manager.sh')} --uninstall`)
+
+  const clients = []
+  step('Choose where to enable the models')
+  for (const t of targets.filter(hasOpenCode)) if (await confirm(`Enable in ${t.label}?`)) clients.push(t)
+  if (!clients.length) warn('No OpenCode selected: only the server will be set up')
+
+  step('Server configuration')
   if (!env.FAM_MASTER_KEY) {
     writeEnv({ FAM_MASTER_KEY: urlSafe(), FAM_API_TOKEN: `fam-${urlSafe().replace(/=/g, '')}`, FAM_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
     ok('.env created with new secrets')
@@ -370,14 +386,6 @@ async function main() {
     const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) : setUnixVars(vars)
     if (!set) { results.push([t.label, red('could not set the variables')]); continue }
     results.push([t.label, verify(t, vars)])
-  }
-
-  step('The oc-manager command')
-  console.log(dim('  Simple commands from any folder: oc-manager start | stop | status | open | password | setup | backup | help'))
-  let command = []
-  if (await confirm(`Install it${win && unix ? ' in Windows and ' + unix.label : ''}?`)) {
-    command = installCommand(win, unix)
-    command.length ? ok(`Installed in ${command.join(' and ')}`) : warn('Could not install it')
   }
 
   step('Summary')
