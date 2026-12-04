@@ -140,7 +140,7 @@ const COMMANDS = {
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])],
   check: ['Check requirements and detect OpenCode, changing nothing', () =>
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), '--check'])],
-  uninstall: ['Remove the environment variables and this command (keeps data)', () =>
+  uninstall: ['Remove the app. Asks whether to keep your data', () =>
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), '--uninstall'])],
   help: ['Show this help', () => {
     console.log(`\n${bold('oc-manager')} ${dim('(OpenCode Accounts Manager)')}\n`)

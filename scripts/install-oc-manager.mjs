@@ -2,7 +2,7 @@
 // Console installer: one run configures the server and every OpenCode it finds (Windows and WSL/Linux).
 //   install-oc-manager.sh | install-oc-manager.cmd              interactive install / update
 //   install-oc-manager.sh --check                    check requirements and detect OpenCode, changes nothing
-//   install-oc-manager.sh --uninstall                remove the environment variables and the oc-manager command
+//   install-oc-manager.sh --uninstall                remove everything the installer added; asks about your data
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
@@ -175,6 +175,65 @@ function removeCommand(win, unix) {
   if (win) fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), 'oc-manager.cmd'), { force: true })
 }
 
+// ---------------------------------------------------------------- uninstall
+/** Removes what the installer added. The user decides whether the local data stays. Never touches opencode.json,
+ *  and never deletes the project folder (it may hold the user's own changes): it prints the command instead. */
+async function uninstall(win, unix) {
+  const env = readEnv()
+  const configDirs = [path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager'), env.FAM_EXTRA_OUT_DIR]
+    .filter((d) => d && fs.existsSync(d))
+  const data = ['.env', 'data', 'backups', 'accounts.local.json'].map((n) => path.join(ROOT, n)).filter((f) => fs.existsSync(f))
+
+  step('What will be removed')
+  console.log('  - The containers and images of the app')
+  console.log('  - The variables FAM_API_TOKEN and OPENCODE_CONFIG, and the oc-manager command')
+  configDirs.forEach((d) => console.log(`  - The generated OpenCode config in ${d}`))
+  console.log(dim('  Your opencode.json is not touched.'))
+
+  step('Your local data')
+  if (data.length) {
+    data.forEach((f) => console.log(`  ${yellow('!')} ${f}`))
+    console.log(dim('  Accounts, encrypted API keys, usage history, backups and FAM_MASTER_KEY (needed to read them).'))
+  } else ok('No local data in this folder')
+  let keep = !data.length || await confirm('Keep these files?', true)
+  if (!keep) {
+    console.log(red(bold('  They will be deleted for good. This cannot be undone.')))
+    if (await ask('Type DELETE to confirm, anything else keeps them') !== 'DELETE') { keep = true; ok('Your data will be kept') }
+  }
+  if (!await confirm('Uninstall now?', false)) { console.log(dim('\n  Nothing was changed.')); return 0 }
+
+  step('Removing')
+  const compose = spawnSync('docker', ['compose', 'down', '--rmi', 'all', '--remove-orphans'], { cwd: ROOT, stdio: 'inherit' })
+  if (compose.status !== 0) { fail('Could not remove the containers (is Docker running?). Nothing else was changed.'); return 1 }
+  ok('Containers and images removed')
+  if (win) {
+    // Only what points at this app: an OPENCODE_CONFIG of your own stays.
+    if (!win.config || win.config.includes('opencode-accounts-manager')) VARS.forEach((v) => setWindowsVar(v, ''))
+    ok('Windows user variables removed')
+  }
+  if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
+  removeCommand(win, unix), ok('oc-manager command removed')
+  for (const dir of configDirs) {
+    fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
+    try { fs.rmdirSync(dir) } catch { warn(`${dir} has other files: left in place`) }
+  }
+  if (configDirs.length) ok('Generated OpenCode config removed')
+  if (!keep) {
+    let failed = false
+    for (const f of data) {
+      try { fs.rmSync(f, { recursive: true, force: true }) } catch (e) { failed = true; fail(`Could not delete ${f}: ${e.code}`) }
+    }
+    if (!failed) ok('Local data deleted')
+  }
+
+  step('Done')
+  if (keep && data.length) console.log('  Your data stays in this folder. Running the installer here again brings your accounts back.')
+  console.log('  Close your terminals and quit OpenCode Desktop so the removed variables are forgotten.')
+  console.log(`  To remove the program files too:\n    ${cyan(`cd .. && rm -rf "${ROOT}"`)}`)
+  if (keep && data.length) console.log(yellow('  That command would also delete the data you chose to keep: copy it elsewhere first.'))
+  return 0
+}
+
 // ---------------------------------------------------------------- main
 async function main() {
   banner('OpenCode Accounts Manager installer')
@@ -208,14 +267,7 @@ async function main() {
   if (CHECK) { console.log(dim('\n  --check: nothing was changed.')); return 0 }
   if (!process.stdin.isTTY) { fail('Run the installer in an interactive terminal'); return 1 }
 
-  if (UNINSTALL) {
-    step('Removing environment variables')
-    if (win) VARS.forEach((v) => setWindowsVar(v, '')), ok('Windows user variables removed')
-    if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
-    removeCommand(win, unix), ok('oc-manager command removed')
-    console.log(dim('\n  The server and its data are untouched. Stop it from the repository folder with: docker compose stop'))
-    return 0
-  }
+  if (UNINSTALL) return uninstall(win, unix)
 
   const clients = []
   step('Choose where to enable the models')
@@ -312,7 +364,7 @@ async function main() {
       results.push([t.label, 'skipped: kept your OPENCODE_CONFIG']); continue
     }
     console.log(dim(`  This sets FAM_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
-    console.log(dim('  Your opencode.json is not modified. Undo with --uninstall.'))
+    console.log(dim('  Your opencode.json is not modified. Undo with oc-manager uninstall.'))
     if (!(await confirm('Continue?'))) { results.push([t.label, 'skipped']); continue }
     const vars = { FAM_API_TOKEN: env.FAM_API_TOKEN, OPENCODE_CONFIG: file }
     const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) : setUnixVars(vars)

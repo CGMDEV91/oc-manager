@@ -332,7 +332,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 | `oc-manager describe` | 📋 URLs, containers and whether every requirement is installed |
 | `oc-manager setup` | 🧙 Run the installer again (reconfigure) |
 | `oc-manager check` | 🔍 Check requirements and detect OpenCode without changing anything |
-| `oc-manager uninstall` | 🧹 Remove the environment variables and the command (keeps data) |
+| `oc-manager uninstall` | 🧹 Remove the app. Asks whether to keep your data |
 | `oc-manager help` | ❓ Show this list |
 
 Typical day:
@@ -454,22 +454,19 @@ In `data/fam.db` inside the project folder. It survives restarts and updates. Ba
 
 ## 🧹 Uninstall
 
-Run these from the project folder. Removes the environment variables and the `oc-manager` command:
+```bash
+oc-manager uninstall
+```
+
+No `oc-manager` on your PATH? From the project folder:
 
 ```bash
 node scripts/oc-manager.mjs uninstall
 ```
 
-Stops and removes the containers and their images:
+It shows what it will remove (containers, images, the two environment variables, the command and the generated OpenCode config) and asks whether to **keep your local data** (`.env`, `data/`, `backups/`). Keeping it is the default; deleting it needs you to type `DELETE`. Your `opencode.json` is never touched.
 
-```bash
-docker compose down --rmi all
-```
-
-Then delete the project folder and `~/.config/opencode-accounts-manager` (on Windows also `%USERPROFILE%\.config\opencode-accounts-manager`). Your `opencode.json` was never changed, so there is nothing to restore.
-
-> [!WARNING]
-> The folder holds `.env` (with `FAM_MASTER_KEY`), `data/` and `backups/`. Keep them if you may want your accounts or history back.
+The project folder is not deleted: the last message shows the command to do it.
 
 ---
 
