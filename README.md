@@ -33,7 +33,7 @@ You have a few Gemini API keys: a personal one, one for a side project, maybe a 
 | | |
 |---|---|
 | 🧩 **Each account becomes a model** | `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`… Pick one and go. |
-| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**. One key can become several models (e.g. `Carlos Claude Code Haiku` and `Carlos Claude Code Sonnet`), picked from the list of models the key can use. |
+| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**. One key can become several models (e.g. `Team Claude Code Haiku` and `Team Claude Code Sonnet`), picked from the list of models the key can use. |
 | 📊 **You see your usage live** | A dashboard shows requests and tokens per minute and per day for every account, like Claude Code's `/usage`. |
 | 🚦 **Limits are explained, not hidden** | When an account hits a quota, OpenCode shows *which* limit, *when* it refills and *which other models* you could pick. |
 | ✋ **You stay in control** | It **never** switches accounts, retries or rotates keys by itself to dodge a quota. You choose the next model. |

@@ -46,7 +46,7 @@ export const HELP = {
       </ul>
       <p>Only API keys work. Claude Pro/Max and ChatGPT Plus/Pro subscriptions cannot be used here: their terms only allow their own apps.</p>
       <ul>
-        <li><b>Add account</b>: enter the key, press <b>Load models</b> and tick every model you want. Each one becomes its own entry in OpenCode (e.g. “Carlos Claude Code Haiku” and “Carlos Claude Code Sonnet”), sharing the key and its quota.</li>
+        <li><b>Add account</b>: enter the key, press <b>Load models</b> and tick every model you want. Each one becomes its own entry in OpenCode (e.g. “Team Claude Code Haiku” and “Team Claude Code Sonnet”), sharing the key and its quota.</li>
         <li><b>Operations</b>: the dropdown on each row with everything you can do with that account.</li>
         <li><b>Add models</b>: adds more models to an existing account, picked from the list its key can use now.</li>
         <li><b>Test</b>: checks the key works. <b>Quota</b>: limits and known values. <b>Edit</b>, <b>Disable</b> (hide it from OpenCode, keep its data), <b>Delete</b> (history is kept).</li>

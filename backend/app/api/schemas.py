@@ -28,7 +28,7 @@ class AccountCreate(BaseModel):
     # Without a model the account is not listed in OpenCode, so the dashboard always sends one.
     model: str | None = Field(default=None, max_length=120, description="Upstream model to expose in OpenCode")
     model_display_name: str | None = Field(default=None, max_length=120, description="Name shown in OpenCode /models")
-    # Several models of the same key at once, e.g. "Carlos Claude Haiku" and "Carlos Claude Sonnet".
+    # Several models of the same key at once, e.g. "Team Claude Haiku" and "Team Claude Sonnet".
     models: list[ModelChoice] = Field(default_factory=list, max_length=50)
 
 

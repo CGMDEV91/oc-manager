@@ -45,13 +45,13 @@ def create(client, provider, name, key, models):
 
 def test_claude_account_with_several_models(client, upstream):
     model_catalog._cache.update(at=1e12, data=CATALOG_DATA)  # as if already fetched
-    out = create(client, "anthropic", "Carlos Claude Code", KEY_CLAUDE, [
-        {"model": "claude-haiku-4-5", "display_name": "Carlos Claude Code Haiku"},
-        {"model": "claude-sonnet-5", "display_name": "Carlos Claude Code Sonnet"}])
+    out = create(client, "anthropic", "Team Claude Code", KEY_CLAUDE, [
+        {"model": "claude-haiku-4-5", "display_name": "Team Claude Code Haiku"},
+        {"model": "claude-sonnet-5", "display_name": "Team Claude Code Sonnet"}])
     assert out["account"]["tier"] == "paid" and out["account"]["quota_scope"].startswith("anthropic-key:")
     assert len(out["models"]) == 2
     aliases = {a["display_name"]: a for a in client.get("/api/aliases", headers=ADMIN).json()}
-    haiku = aliases["Carlos Claude Code Haiku"]
+    haiku = aliases["Team Claude Code Haiku"]
     assert haiku["qualified_id"].startswith("fam-claude/") and haiku["section"] == "Claude"
     assert (haiku["context_limit"], haiku["output_limit"], haiku["cap_vision"]) == (200000, 64000, True)
 
@@ -105,7 +105,7 @@ def test_provider_models_bad_key(client, upstream):
 @pytest.fixture
 def claude(client, upstream):
     model_catalog._cache.update(at=1e12, data=CATALOG_DATA)
-    out = create(client, "anthropic", "Carlos Claude Code", KEY_CLAUDE, [{"model": "claude-haiku-4-5"}])
+    out = create(client, "anthropic", "Team Claude Code", KEY_CLAUDE, [{"model": "claude-haiku-4-5"}])
     return out["models"][0]
 
 

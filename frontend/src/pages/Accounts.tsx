@@ -13,7 +13,7 @@ const PROJECT_RE = /^(projects\/)?([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/
 /** name '' = automatic: follows the account name until the user types their own. */
 type Pick = { name: string; label: string; context: string; output: string }
 
-/** One model: exactly the account name. Several: account name + model name ("Carlos Claude Code Sonnet"). */
+/** One model: exactly the account name. Several: account name + model name ("Team Claude Code Sonnet"). */
 const autoName = (prefix: string, label: string, count: number) => (count === 1 && prefix ? prefix : `${prefix} ${label}`.trim())
 const shownName = (p: Pick, prefix: string, count: number) => p.name || autoName(prefix, p.label, count)
 
@@ -64,7 +64,7 @@ function ModelPicker({ models, picked, setPicked, prefix, taken = [], freeOnly =
               </label>
               {p && (
                 <div className="mt-2 grid gap-2 pl-6 md:grid-cols-3">
-                  <Field label="Name shown in OpenCode" hint={p.name ? undefined : 'Follows the account name until you edit it'}>
+                  <Field label="Name shown in OpenCode" hint={p.name ? undefined : 'Filled from the display name. With several models, the model name is added. You can edit it.'}>
                     <input className="input" required value={shownName(p, prefix, Object.keys(picked).length)} onChange={(e) => edit(m.id, 'name', e.target.value)} />
                   </Field>
                   {(!m.context || !m.output) && (
@@ -159,7 +159,7 @@ function AccountForm({ account, notice, onDone }: { account: Account | null; not
               options={PROVIDERS.map((p) => ({ value: p.id, label: p.label }))} />
           </Field>
         )}
-        <Field label="Display name" hint="Also the start of each model's name, e.g. “Carlos Claude Code Sonnet”.">
+        <Field label="Display name" hint="Name of this account in the dashboard, e.g. “Google Gemini Custom”. Model names in OpenCode start from it.">
           <input className="input" required value={f.display_name} onChange={(e) => set('display_name', e.target.value)} />
         </Field>
         <Field label="API key" hint={account ? `Current: ${account.key_hint}. Leave empty to keep it.` : <>Stored encrypted. Only the last 4 characters are shown. Create one at <a className="link" href={provider.keyUrl} target="_blank" rel="noreferrer">{new URL(provider.keyUrl).host}</a>.</>}>
