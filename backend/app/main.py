@@ -24,7 +24,7 @@ from app.security.crypto import CredentialCipher
 from app.security.headers import SecurityHeadersMiddleware
 from app.security.rate_limit import LoginLimiter
 from app.security.redaction import register_secret
-from app.services import background, notification_service, ui_settings
+from app.services import opencode_sync, background, notification_service, ui_settings
 from app.services.notification_service import WebhookNotifier
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
@@ -61,6 +61,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.proxy = Proxy(settings, app.state.cipher, app.state.http)
         app.state.passthrough = PassThrough(app.state.proxy)
         notification_service.configure([WebhookNotifier(settings.webhook_url, settings.webhook_enabled)])
+        # The OpenCode file must match the database after an update (a migration may have renamed models).
+        with session_scope() as s:
+            result = opencode_sync.sync(s, settings)
+        if not result.ok:
+            log(logger, logging.WARNING, "opencode_sync_failed", error=result.error)
         tasks = background.start(settings, app.state.cipher, app.state.http)
         log(logger, logging.INFO, "started", host=settings.host, port=settings.port,
             recovery_interval_s=settings.recovery_interval_s, webhook_enabled=settings.webhook_enabled)
