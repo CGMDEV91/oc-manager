@@ -13,7 +13,7 @@ from app.models.provider import AccountStatus, QuotaDimension
 from app.providers.registry import get_adapter
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
-from app.services import account_manager, model_catalog, notification_service, opencode_sync, quota_manager
+from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, quota_manager
 from app.services.account_manager import LEGAL_NOTICE_TEXT, LEGAL_NOTICE_VERSION, AccountError
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"], dependencies=[Depends(require_admin)])
@@ -160,7 +160,14 @@ async def _model_infos(request: Request, provider, api_key: str) -> dict:
                                   "code": ce.error_class.value})
     except httpx.HTTPError as exc:
         raise HTTPException(502, {"message": f"Could not reach the provider ({type(exc).__name__}).", "code": "network_error"})
-    return {"models": sorted((model_catalog.enrich(provider, i) for i in infos), key=lambda m: m["id"]),
+    models = sorted((model_catalog.enrich(provider, i) for i in infos), key=lambda m: m["id"])
+    # Only Gemini has a free tier to tell apart. None = Google's pricing page does not say (or could not be read).
+    pricing_checked = None
+    if getattr(provider, "value", provider) == "gemini":
+        pricing_checked = await free_tier.refresh(request.app.state.http, settings.gemini_pricing_url)
+        for m in models:
+            m["free_tier"] = free_tier.lookup(m["id"]) if pricing_checked else None
+    return {"models": models, "pricing_checked": pricing_checked,
             "note": "A listed model is not necessarily usable: use 'test'."}
 
 

@@ -52,6 +52,8 @@ export type Alias = {
 export type ProviderModel = {
   id: string; name: string; context: number | null; output: number | null
   vision: boolean; reasoning: boolean; tools: boolean; known: boolean
+  /** Gemini only. null = Google's pricing page does not say. */
+  free_tier?: boolean | null
 }
 export const PROVIDERS = [
   { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'Free Accounts', keyUrl: 'https://aistudio.google.com/apikey' },

@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     # Public model catalogue OpenCode itself uses; only read for context/output limits the provider does not report.
     models_catalog_url: str = "https://models.dev/api.json"
+    gemini_pricing_url: str = "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
     upstream_timeout_s: float = 300.0
 
     opencode_config_path: Path = Path("~/.config/opencode-accounts-manager/opencode.json")

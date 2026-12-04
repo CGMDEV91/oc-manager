@@ -1,0 +1,67 @@
+import httpx
+import pytest
+import respx
+
+from app.services import free_tier, model_catalog
+from app.tests.conftest import ADMIN, CATALOG, GEMINI, PRICING
+
+
+def section(title, slug, ids, value):
+    links = " and ".join(f"[`{i}`](/docs/models/{i})" for i in ids)
+    return f"""## {title}  {{% id="{slug}" %}}
+
+*{links}*
+
+{{% table %}}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+
+  ---
+
+  * Input price
+  * {value}
+  * $1.00
+{{% /table %}}
+
+{{% table %}}
+  * Input price
+  * Not available
+  * $0.50
+{{% /table %}}
+
+"""
+
+
+PAGE = (section("Flash", "gemini-x-flash", ["gemini-x-flash"], "Free of charge")
+        + section("Pro", "gemini-x-pro", ["gemini-x-pro", "gemini-x-pro-tools"], "Not available")
+        + section("Gemma 9", "gemma-9", [], "Free of charge"))
+
+
+@pytest.fixture(autouse=True)
+def _fresh():
+    free_tier._cache.update(at=0.0, models={}, families={})
+    model_catalog._cache.update(at=1e12, data={"google": {"models": {}}})
+    yield
+
+
+def test_parse_uses_the_first_table_of_each_section():
+    models, families = free_tier.parse(PAGE)
+    assert models == {"gemini-x-flash": True, "gemini-x-pro": False, "gemini-x-pro-tools": False}
+    assert families == {"gemma-9": True}
+
+
+@pytest.mark.parametrize("status,body,checked", [(200, PAGE, True), (200, "<html>redesigned</html>", False), (500, "", False)])
+def test_listed_gemini_models_carry_free_tier(client, status, body, checked):
+    names = ["gemini-x-flash", "gemini-x-pro", "gemma-9-31b", "gemini-unlisted"]
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(CATALOG).mock(return_value=httpx.Response(200, json={}))
+        mock.get(PRICING).mock(return_value=httpx.Response(status, text=body))
+        mock.get(url__startswith=GEMINI).mock(return_value=httpx.Response(200, json={"data": [{"id": f"models/{n}"} for n in names]}))
+        r = client.post("/api/accounts/provider-models", headers=ADMIN,
+                        json={"provider": "gemini", "api_key": "AIzaSyFAKE000000000000000000000000009"})
+    assert r.status_code == 200, r.text
+    got = {m["id"]: m["free_tier"] for m in r.json()["models"]}
+    assert r.json()["pricing_checked"] is checked
+    expected = [True, False, True, None] if checked else [None] * 4
+    assert got == dict(zip(names, expected))

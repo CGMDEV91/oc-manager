@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Operations } from '../components/operations'
+import { Select } from '../components/select'
 import { Banner, Card, Empty, ErrorBox, Field, fmtNum, fmtTime, Page, Status } from '../components/ui'
 import { Avatar } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
@@ -17,11 +18,17 @@ const autoName = (prefix: string, label: string, count: number) => (count === 1 
 const shownName = (p: Pick, prefix: string, count: number) => p.name || autoName(prefix, p.label, count)
 
 /** Checklist of the models a key can use. Each ticked model becomes its own entry in OpenCode, with its own name. */
-function ModelPicker({ models, picked, setPicked, prefix, taken = [] }: {
-  models: ProviderModel[]; picked: Record<string, Pick>; setPicked: (p: Record<string, Pick>) => void; prefix: string; taken?: string[]
+function ModelPicker({ models, picked, setPicked, prefix, taken = [], freeOnly = false }: {
+  models: ProviderModel[]; picked: Record<string, Pick>; setPicked: (p: Record<string, Pick>) => void; prefix: string; taken?: string[]; freeOnly?: boolean
 }) {
   const [filter, setFilter] = useState('')
-  const shown = models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
+  const [showAll, setShowAll] = useState(false)
+  // free_tier is undefined for providers without one; null means Google's page does not say.
+  const checked = models.some((m) => typeof m.free_tier === 'boolean')
+  const filtering = freeOnly && checked
+  const hidden = filtering ? models.filter((m) => m.free_tier !== true).length : 0
+  const shown = models.filter((m) => (!filtering || showAll || m.free_tier === true || picked[m.id])
+    && `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
   const toggle = (m: ProviderModel) => {
     const next = { ...picked }
     if (next[m.id]) delete next[m.id]
@@ -31,6 +38,13 @@ function ModelPicker({ models, picked, setPicked, prefix, taken = [] }: {
   const edit = (id: string, k: keyof Pick, v: string) => setPicked({ ...picked, [id]: { ...picked[id], [k]: v } })
   return (
     <div className="space-y-2">
+      {freeOnly && !checked && <p className="text-xs" style={{ color: 'var(--warn)' }}>Google’s pricing page could not be read, so all models are listed. Some may have no free tier.</p>}
+      {filtering && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="muted">Free tier according to Google’s pricing page, read just now or within the last hour.</span>
+          {hidden > 0 && <label className="flex items-center gap-1.5"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Show the other {hidden} models</label>}
+        </div>
+      )}
       {models.length > 8 && <input className="input" placeholder="Filter models" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       <div className="max-h-80 space-y-1 overflow-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
         {shown.map((m) => {
@@ -44,6 +58,8 @@ function ModelPicker({ models, picked, setPicked, prefix, taken = [] }: {
                 {m.context && <span className="chip">{fmtNum(m.context)} ctx</span>}
                 {m.vision && <span className="chip">images</span>}
                 {m.reasoning && <span className="chip">reasoning</span>}
+                {filtering && m.free_tier === false && <span className="chip" style={{ color: 'var(--warn)' }}>paid only</span>}
+                {filtering && m.free_tier == null && <span className="chip">free tier not stated</span>}
                 {inUse && <span className="chip">already added</span>}
               </label>
               {p && (
@@ -139,9 +155,8 @@ function AccountForm({ account, notice, onDone }: { account: Account | null; not
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
         {!account && (
           <Field label="Provider" hint={`Shown in OpenCode under “${provider.section}”. API keys only: Claude Pro/Max and ChatGPT Plus/Pro subscriptions cannot be used.`}>
-            <select className="input" value={f.provider} onChange={(e) => changeProvider(e.target.value as ProviderId)}>
-              {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
+            <Select label="Provider" value={f.provider} onChange={(v) => changeProvider(v as ProviderId)}
+              options={PROVIDERS.map((p) => ({ value: p.id, label: p.label }))} />
           </Field>
         )}
         <Field label="Display name" hint="Also the start of each model's name, e.g. “Carlos Claude Code Sonnet”.">
@@ -157,9 +172,8 @@ function AccountForm({ account, notice, onDone }: { account: Account | null; not
               <input className="input" required value={f.project_id} onChange={(e) => set('project_id', e.target.value)} />
             </Field>
             <Field label="Tier">
-              <select className="input" value={f.tier} onChange={(e) => set('tier', e.target.value)}>
-                <option value="free">free</option><option value="paid">paid</option>
-              </select>
+              <Select label="Tier" value={f.tier} onChange={(v) => set('tier', v)}
+                options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
             </Field>
           </>
         ) : (
@@ -177,7 +191,7 @@ function AccountForm({ account, notice, onDone }: { account: Account | null; not
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
             </div>
-            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name.trim()} />}
+            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name.trim()} freeOnly={gemini && f.tier === 'free'} />}
           </div>
         )}
         {needsAck && (
@@ -241,9 +255,8 @@ function Quota({ account }: { account: Account }) {
       <form onSubmit={save} className="mt-3 flex flex-wrap items-end gap-2">
         <Field label="Model"><input className="input" required value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} /></Field>
         <Field label="Dimension">
-          <select className="input" value={f.dimension} onChange={(e) => setF({ ...f, dimension: e.target.value })}>
-            {['rpm', 'tpm', 'rpd', 'tpd', 'monthly'].map((d) => <option key={d}>{d}</option>)}
-          </select>
+          <Select label="Dimension" value={f.dimension} onChange={(v) => setF({ ...f, dimension: v })}
+            options={['rpm', 'tpm', 'rpd', 'tpd', 'monthly'].map((d) => ({ value: d, label: d === 'monthly' ? 'Monthly' : d.toUpperCase() }))} />
         </Field>
         <Field label="Limit (empty removes)"><input className="input" type="number" min={1} value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value })} /></Field>
         <button className="btn btn-primary">Set limit</button>
@@ -274,7 +287,7 @@ function ModelForm({ account, taken, onDone }: { account: Account; taken: string
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={loadError} />
         {!data && !loadError && <p className="muted">Loading the models of this key...</p>}
-        {data && <ModelPicker models={data.models} picked={picked} setPicked={setPicked} prefix={account.display_name} taken={taken} />}
+        {data && <ModelPicker models={data.models} picked={picked} setPicked={setPicked} prefix={account.display_name} taken={taken} freeOnly={account.tier === 'free'} />}
         <ErrorBox error={error} />
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={!Object.keys(picked).length}><Icon name="plus" size={14} />Add {Object.keys(picked).length || ''} model{Object.keys(picked).length === 1 ? '' : 's'}</button>

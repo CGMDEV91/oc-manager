@@ -114,7 +114,14 @@ body {
     background: color-mix(in srgb, var(--surface-solid) 70%, transparent); transition: border-color .15s, box-shadow .15s;
   }
   .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
-  select.input option { background: var(--surface-solid); }
+  .select-btn { display: flex; min-width: 190px; align-items: center; justify-content: space-between; gap: .6rem; text-align: left; cursor: pointer; }
+  .select-btn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); }
+  .select-btn svg { flex: none; color: var(--muted); transition: transform .15s; }
+  .select-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .select-list { position: fixed; z-index: 50; max-height: 280px; overflow: auto; padding: .3rem; background: var(--surface-solid); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .select-list .ops-item { text-align: left; }
+  .select-list .ops-item[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+  .select-list .ops-item.select-active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; vertical-align: -2px; }
 
   /* tables */

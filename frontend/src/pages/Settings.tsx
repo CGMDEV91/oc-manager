@@ -1,3 +1,4 @@
+import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
@@ -78,9 +79,8 @@ export default function Settings() {
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="Config file name"><input className="input" value={filename} onChange={(e) => setFilename(e.target.value)} /></Field>
               <Field label="Config format">
-                <select className="input" value={format} onChange={(e) => setFormat(e.target.value)}>
-                  <option value="">Default (from .env)</option><option value="auto">auto</option><option value="v1">V1 (OpenCode 1.x)</option><option value="v2">V2 (OpenCode 2.x)</option>
-                </select>
+                <Select label="Config format" value={format} onChange={setFormat}
+                  options={[{ value: '', label: 'Default (from .env)' }, { value: 'auto', label: 'Auto' }, { value: 'v1', label: 'V1 (OpenCode 1.x)' }, { value: 'v2', label: 'V2 (OpenCode 2.x)' }]} />
               </Field>
             </div>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>

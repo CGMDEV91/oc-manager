@@ -1,3 +1,4 @@
+import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
 import { HELP } from '../components/help'
 import { Card, Empty, ErrorBox, Field, fmtAgo, fmtNum, fmtTime, Page, Segmented, Status } from '../components/ui'
@@ -55,16 +56,12 @@ export default function Errors() {
       <ErrorBox error={error} />
       <div className="flex flex-wrap gap-3">
         <Field label="Account">
-          <select className="input" value={filter.account} onChange={(e) => go(e.target.value, filter.model)}>
-            <option value="all">All accounts</option>
-            {accounts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          <Select label="Account" value={filter.account} onChange={(v) => go(v, filter.model)}
+            options={[{ value: 'all', label: 'All accounts' }, ...accounts.map(([id, name]) => ({ value: id, label: name }))]} />
         </Field>
         <Field label="Model">
-          <select className="input" value={filter.model} onChange={(e) => go(filter.account, e.target.value)}>
-            <option value="">All models</option>
-            {models.map((m) => <option key={m}>{m}</option>)}
-          </select>
+          <Select label="Model" value={filter.model} onChange={(v) => go(filter.account, v)}
+            options={[{ value: '', label: 'All models' }, ...models.map((m) => ({ value: m, label: m }))]} />
         </Field>
       </div>
       {data && shown.length === 0 && <Card><Empty icon="check">No errors with these filters.</Empty></Card>}
