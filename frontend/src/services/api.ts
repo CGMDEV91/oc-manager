@@ -54,6 +54,8 @@ export type ProviderModel = {
   vision: boolean; reasoning: boolean; tools: boolean; known: boolean
   /** Gemini only. null = Google's pricing page does not say. */
   free_tier?: boolean | null
+  /** Refused by the provider for this account in the last 30 days (only for existing accounts). */
+  refused?: boolean
 }
 export const PROVIDERS = [
   { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'Free Accounts', keyUrl: 'https://aistudio.google.com/apikey' },

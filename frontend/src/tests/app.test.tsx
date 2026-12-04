@@ -24,8 +24,9 @@ const routes: Record<string, unknown> = {
   '/api/usage/errors': [{ id: 1, ts: '2026-12-03T10:00:00', account_id: 1, account_name: 'Personal', model: 'm-flash', alias_id: 'flash',
     error_class: 'rate_limit_minute', http_status: 429, severity: 'warning', dimension: 'tpm', limit: 250000 }],
   '/api/accounts/1/models': { models: [
-    { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true },
-    { id: 'gemini-pro-latest', name: 'Gemini Pro Latest', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true }] },
+    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true, free_tier: true },
+    { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true, free_tier: true },
+    { id: 'gemini-pro-latest', name: 'Gemini Pro Latest', context: 1048576, output: 65536, vision: true, reasoning: true, tools: true, known: true, free_tier: true }] },
   '/api/stats': { timezone: 'Europe/Madrid', days: ['2026-12-03'], errors_by_class: { daily_limit: 1 },
     limit_history: [{ ts: '2026-12-03T10:00:00', account_id: 1, alias_id: 'flash', model: 'm', error_class: 'daily_limit' }],
     rows: [{ day: '2026-12-03', account_id: 1, alias_id: 'flash', model: 'm', requests: 4, input_tokens: 10, output_tokens: 2, errors: 1, rejected_locally: 0, estimated: 0 }] },
@@ -120,20 +121,25 @@ describe('dashboard', () => {
     expect(screen.queryByRole('button', { name: 'Add model' })).toBeNull()
     go('accounts')
     fireEvent.click(await screen.findByRole('button', { name: 'Operations for Personal' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add models', 'Test connection', 'Quota', 'Edit', 'Disable', 'Delete'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Add models' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add more models', 'Test connection', 'Quota', 'Edit', 'Disable', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add more models' }))
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(await screen.findByText('Add models to Personal')).toBeTruthy()
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Gemini Pro Latest/ }))
-    expect(screen.getByDisplayValue('Personal')).toBeTruthy()  // one model: exactly the account name
-    fireEvent.click(screen.getByRole('checkbox', { name: /Gemini 3.5 Flash/ }))
-    expect(screen.getByDisplayValue('Personal Gemini Pro Latest')).toBeTruthy()  // several: account + model name
-    fireEvent.change(screen.getByDisplayValue('Personal Gemini 3.5 Flash'), { target: { value: 'My Flash' } })
-    expect(screen.getByDisplayValue('My Flash')).toBeTruthy()
+    expect(await screen.findByText('Add more models to Personal')).toBeTruthy()
+    // The model the account already has stays ticked and locked.
+    const existing = await screen.findByRole('checkbox', { name: /Gemini 3.5 Flash Lite/ }) as HTMLInputElement
+    expect(existing.checked && existing.disabled).toBe(true)
+    expect(screen.getByText('In OpenCode now (1)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Gemini Pro Latest/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Gemini 3.5 Flash gemini-3.5-flash / }))
+    expect(screen.getByText('+ Personal - Gemini Pro Latest')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /Name shown/ })).toBeNull()  // the account name is the only name typed
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 models' }))
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases'))).toHaveLength(2))
     const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
-    expect(names.sort()).toEqual(['My Flash', 'Personal Gemini Pro Latest'])
+    expect(names.sort()).toEqual(['Personal - Gemini 3.5 Flash', 'Personal - Gemini Pro Latest'])
+    expect(await screen.findByText(/^Added Personal - /)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sync OpenCode' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/opencode/sync'))).toBe(true))
   })
 
   it('shows Claude-Code-style meters only against known limits and switches period', async () => {

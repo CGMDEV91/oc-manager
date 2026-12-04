@@ -33,7 +33,7 @@ You have a few Gemini API keys: a personal one, one for a side project, maybe a 
 | | |
 |---|---|
 | 🧩 **Each account becomes a model** | `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`… Pick one and go. |
-| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**. One key can become several models (e.g. `Team Claude Code Haiku` and `Team Claude Code Sonnet`), picked from the list of models the key can use. |
+| 🗂 **One section per provider** | Gemini under **Free Accounts**, Claude under **Claude**, OpenAI under **OpenAI (Codex)**. One key can become several models, named `account - model` (e.g. `Team Claude - Claude Haiku 4.5` and `Team Claude - Claude Sonnet 5`), picked from the list of models the key can use. |
 | 📊 **You see your usage live** | A dashboard shows requests and tokens per minute and per day for every account, like Claude Code's `/usage`. |
 | 🚦 **Limits are explained, not hidden** | When an account hits a quota, OpenCode shows *which* limit, *when* it refills and *which other models* you could pick. |
 | ✋ **You stay in control** | It **never** switches accounts, retries or rotates keys by itself to dodge a quota. You choose the next model. |
@@ -335,15 +335,121 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 | `oc-manager uninstall` | 🧹 Remove the app. Asks whether to keep your data |
 | `oc-manager help` | ❓ Show this list |
 
-Typical day:
+### Everyday use
+
+Start the app, for example after rebooting your computer:
 
 ```bash
 oc-manager start
 ```
 
+Check that it is running and how each account is doing:
+
 ```bash
 oc-manager status
 ```
+
+Open the dashboard in your browser:
+
+```bash
+oc-manager open
+```
+
+Stop it when you do not need it. Your data stays:
+
+```bash
+oc-manager stop
+```
+
+Restart it if something behaves oddly:
+
+```bash
+oc-manager restart
+```
+
+### Setup and troubleshooting
+
+See the addresses, the containers and any missing requirement:
+
+```bash
+oc-manager describe
+```
+
+Check requirements and which OpenCode is found, changing nothing:
+
+```bash
+oc-manager check
+```
+
+Run the installer again, for example to enable OpenCode on Windows later:
+
+```bash
+oc-manager setup
+```
+
+Rewrite the OpenCode config if your models do not show up, then restart OpenCode:
+
+```bash
+oc-manager sync
+```
+
+Follow the server log. Press `Ctrl+C` to leave:
+
+```bash
+oc-manager logs
+```
+
+Reset the dashboard password for `admin`:
+
+```bash
+oc-manager password
+```
+
+Reset it for another user name:
+
+```bash
+oc-manager password maria
+```
+
+Show the list of commands:
+
+```bash
+oc-manager help
+```
+
+### Updates, backups and removal
+
+Download the latest version and rebuild. Your data stays:
+
+```bash
+oc-manager update
+```
+
+Write an encrypted backup into the `backups/` folder of the project:
+
+```bash
+oc-manager backup
+```
+
+Restore a backup (use the file name that `backup` printed):
+
+```bash
+oc-manager restore "$OC_MANAGER_HOME/backups/fam-backup-20261204-1030.enc"
+```
+
+Restore over existing data:
+
+```bash
+oc-manager restore "$OC_MANAGER_HOME/backups/fam-backup-20261204-1030.enc" --replace
+```
+
+Remove the app. It asks whether to keep your data:
+
+```bash
+oc-manager uninstall
+```
+
+The restore examples are written for WSL and Linux. Run `restore` from the side where the project lives.
 
 No `oc-manager` on your PATH? From the project folder use `node scripts/oc-manager.mjs <command>`.
 

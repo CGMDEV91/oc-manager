@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings, get_cipher
@@ -9,11 +12,13 @@ from app.api.schemas import (AccountCreate, AccountOut, AccountUpdate, AliasCrea
 from app.config import Settings
 from app.database import get_db
 from app.models import Account, NotificationKind, QuotaState, Severity
-from app.models.provider import AccountStatus, QuotaDimension
+from app.models.provider import AccountStatus, ErrorClass, QuotaDimension
+from app.models.usage_event import UsageEvent
 from app.providers.registry import get_adapter
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
 from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, quota_manager
+from app.utils import utcnow
 from app.services.account_manager import LEGAL_NOTICE_TEXT, LEGAL_NOTICE_VERSION, AccountError
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"], dependencies=[Depends(require_admin)])
@@ -146,7 +151,16 @@ async def test_connection(account_id: int, request: Request, model: str | None =
 async def upstream_models(account_id: int, request: Request, db: Session = Depends(get_db),
                           cipher: CredentialCipher = Depends(get_cipher)):
     acc = _get(db, account_id)
-    return await _model_infos(request, acc.provider, cipher.decrypt(acc.encrypted_key))
+    out = await _model_infos(request, acc.provider, cipher.decrypt(acc.encrypted_key))
+    # Google may list a model, even as free, and still refuse it ("no longer available to new users"). The only
+    # source is that refusal: a model refused for this quota scope in the last 30 days is flagged.
+    since = utcnow() - timedelta(days=30)
+    refused = set(db.scalars(select(UsageEvent.upstream_model).join(Account, Account.id == UsageEvent.account_id).where(
+        Account.quota_scope == acc.quota_scope, UsageEvent.error_class == ErrorClass.model_unavailable.value,
+        UsageEvent.ts >= since)))
+    for m in out["models"]:
+        m["refused"] = m["id"] in refused
+    return out
 
 
 async def _model_infos(request: Request, provider, api_key: str) -> dict:

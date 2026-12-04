@@ -65,3 +65,23 @@ def test_listed_gemini_models_carry_free_tier(client, status, body, checked):
     assert r.json()["pricing_checked"] is checked
     expected = [True, False, True, None] if checked else [None] * 4
     assert got == dict(zip(names, expected))
+
+
+def test_account_models_flag_models_the_provider_refused(client):
+    from app.database import session_scope
+    from app.models import UsageEvent
+    from app.tests.conftest import KEY_PERSONAL
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(CATALOG).mock(return_value=httpx.Response(200, json={}))
+        mock.get(PRICING).mock(return_value=httpx.Response(200, text=PAGE))
+        mock.get(url__startswith=GEMINI).mock(return_value=httpx.Response(200, json={"data": [{"id": "models/gemini-x-flash"}, {"id": "models/gemini-old"}]}))
+        r = client.post("/api/accounts", headers=ADMIN, json={"provider": "gemini", "display_name": "G", "api_key": KEY_PERSONAL,
+                        "project_id": "proj-one", "tier": "free", "legitimacy_ack": True, "legitimacy_reason": "mine",
+                        "models": [{"model": "gemini-x-flash", "context_limit": 1000, "output_limit": 100}]})
+        assert r.status_code == 201, r.text
+        acc_id = r.json()["account"]["id"]
+        with session_scope() as s:
+            s.add(UsageEvent(account_id=acc_id, alias_id="x", upstream_model="gemini-old", http_status=404,
+                             error_class="model_unavailable"))
+        models = {m["id"]: m for m in client.get(f"/api/accounts/{acc_id}/models", headers=ADMIN).json()["models"]}
+    assert models["gemini-old"]["refused"] is True and models["gemini-x-flash"]["refused"] is False

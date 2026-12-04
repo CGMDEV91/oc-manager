@@ -5,9 +5,9 @@ import { Card, Empty, ErrorBox, fmtAgo, fmtTime, Page, StatTile, Status } from '
 import { Avatar, HeadlineMeter, headline } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
 import { errorsHref } from './Errors'
-import type { Live, LiveAccount, Notice, Stats } from '../services/api'
+import type { Alias, Live, LiveAccount, Notice, Stats } from '../services/api'
 
-function AccountTile({ a, resetsAt }: { a: LiveAccount; resetsAt: string }) {
+function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string; models: Alias[] }) {
   const w = headline(a)
   const today = a.totals.quota_day
   return (
@@ -22,9 +22,21 @@ function AccountTile({ a, resetsAt }: { a: LiveAccount; resetsAt: string }) {
         </div>
         <Status value={a.enabled ? a.status : 'disabled'} />
       </div>
-      {a.models.length === 0 && (
+      {models.length > 0 && (
+        <div>
+          <div className="eyebrow mb-1.5">Models in OpenCode ({models.length})</div>
+          <div className="flex flex-wrap gap-1.5">
+            {models.map((m) => (
+              <span key={m.id} className="chip" title={`${m.display_name} (${m.qualified_id})`}>
+                {m.display_name.startsWith(`${a.display_name} - `) ? m.display_name.slice(a.display_name.length + 3) : m.display_name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {models.length === 0 && (
         <div className="rounded-lg px-3 py-2 text-xs" style={{ color: 'var(--warn)', background: 'color-mix(in srgb, var(--warn) 9%, transparent)' }}>
-          Not in OpenCode yet: this account has no model. <a className="link" href="#models">Add a model</a>, then restart OpenCode.
+          Not in OpenCode yet: this account has no model. <a className="link" href="#accounts">Add models</a> from Accounts, then restart OpenCode.
         </div>
       )}
       {w && <HeadlineMeter a={a} w={w} resetsAt={resetsAt} />}
@@ -50,6 +62,7 @@ export default function Summary() {
   const live = useLoad<Live>('/usage/live', 10000)
   const stats = useLoad<Stats>('/stats?days=14', 30000)
   const notices = useLoad<Notice[]>('/notifications?unread=true&limit=6', 15000)
+  const aliases = useLoad<Alias[]>('/aliases', 15000)
   const days = stats.data?.days ?? []
   const perDay = (k: 'requests' | 'input_tokens' | 'output_tokens' | 'errors' | 'tokens') =>
     days.map((d) => (stats.data?.rows ?? []).filter((r) => r.day === d)
@@ -75,7 +88,7 @@ export default function Summary() {
             <a className="link text-xs" href="#accounts">Manage</a>
           </div>
           {live.data && accs.length === 0 && <Card><Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty></Card>}
-          <div className="grid gap-4 md:grid-cols-2">{accs.map((a) => <AccountTile key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} />)}</div>
+          <div className="grid gap-4 md:grid-cols-2">{accs.map((a) => <AccountTile key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} models={aliases.data?.filter((m) => m.account_id === a.id && m.enabled) ?? []} />)}</div>
         </div>
         <div className="space-y-4">
           <h2 className="eyebrow">Unread notifications</h2>

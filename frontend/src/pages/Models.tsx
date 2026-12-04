@@ -10,7 +10,6 @@ const CAPS = [['cap_tools', 'tools'], ['cap_vision', 'vision'], ['cap_reasoning'
 export default function Models() {
   const { data, error, reload } = useLoad<Alias[]>('/aliases', 15000)
   const [message, setMessage] = useState<string | null>(null)
-  const [names, setNames] = useState<Record<number, string>>({})
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -32,16 +31,12 @@ export default function Models() {
           <thead><tr><th>Section</th><th>Model in OpenCode</th><th>Display name</th><th>Account</th><th>Upstream</th><th>Context / output</th><th>Capabilities</th><th>State</th></tr></thead>
           <tbody>
             {data?.map((a) => {
-              const name = names[a.id] ?? a.display_name
               return (
                 <tr key={a.id}>
                   <td className="whitespace-nowrap"><span className="chip">{a.section}</span></td>
                   <td className="mono whitespace-nowrap">{a.qualified_id}</td>
                   <td>
-                    <div className="flex gap-1">
-                      <input className="input min-w-44" aria-label={`Display name of ${a.alias_id}`} value={name} onChange={(e) => setNames({ ...names, [a.id]: e.target.value })} />
-                      {name !== a.display_name && name && <button className="btn btn-sm btn-primary" onClick={() => void patch(a, { display_name: name })}>Save</button>}
-                    </div>
+                    <span className="font-medium">{a.display_name}</span>
                   </td>
                   <td><span className="font-medium">{a.account_name}</span><div className="mono muted">{a.quota_scope}</div></td>
                   <td className="mono whitespace-nowrap">{a.upstream_model}</td>
