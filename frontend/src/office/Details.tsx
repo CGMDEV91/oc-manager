@@ -1,4 +1,4 @@
-/** Side panel of one character. Everything shown is a state, a name or a number: never text of the conversation. */
+/** Panel of one character, under the room. Everything shown is a state, a name or a number: never text of the conversation. */
 import { useEffect, useRef } from 'react'
 import { energyOf } from './energy'
 import { stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
@@ -17,41 +17,57 @@ export default function Details({ info, title, parentTitle, model, onClose }: {
   info: SessionInfo; title: string; parentTitle?: string; model?: ModelInfo; onClose: () => void
 }) {
   const close = useRef<HTMLButtonElement>(null)
-  useEffect(() => { close.current?.focus() }, [info.session])
+  const panel = useRef<HTMLElement>(null)
+  // The panel is under the room: bring it into view only as far as needed.
+  useEffect(() => {
+    close.current?.focus({ preventScroll: true })
+    panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [info.session])
 
   const data = model?.known ? model : null
   const energy = energyOf(model)
   const t = info.tokens
-  const rows: [string, React.ReactNode][] = [
-    ['Agent', info.agent],
-    ...(parentTitle ? [['Subagent of', parentTitle] as [string, React.ReactNode]] : []),
+  const groups: [string, [string, React.ReactNode][]][] = [
+    ['Agent', [
+      ['Name', info.agent],
+      ...(parentTitle ? [['Subagent of', parentTitle] as [string, React.ReactNode]] : []),
+      ['State', energy.asleep ? 'Asleep: out of quota' : stateOf(info)],
+      ['Using', info.skill ? `Skill ${info.skill}` : info.tool ? `Tool ${info.tool}` : 'Nothing'],
+      ['Last error code', info.lastCode ?? 'None'],
+    ]],
     // OpenCode always knows the model; the account and quota only exist for the models this app serves.
-    ['Account', data?.account ?? (model && !model.known ? 'Not managed by this app' : NO_DATA)],
-    ['Provider', info.provider ?? NO_DATA],
-    ['Model', data?.upstream_model ?? info.model ?? NO_DATA],
-    ['State', energy.asleep ? 'Asleep: out of quota' : stateOf(info)],
-    ['Using', info.skill ? `Skill ${info.skill}` : info.tool ? `Tool ${info.tool}` : 'Nothing'],
-    ['Session tokens', t ? `${number(t.input)} in, ${number(t.output + t.reasoning)} out, ${number(t.cached)} cached` : NO_DATA],
-    ['Quota left', data ? <ul>{data.windows.map((w) => <li key={w.dimension}><span className="muted">{DIMENSION[w.dimension]}:</span> {quotaText(w)}
-      {energy.window === w.dimension && <b> (tightest, shown as energy)</b>}</li>)}</ul> : NO_DATA],
-    ['Last error code', info.lastCode ?? 'None'],
+    ['Model', [
+      ['Account', data?.account ?? (model && !model.known ? 'Not managed by this app' : NO_DATA)],
+      ['Provider', info.provider ?? NO_DATA],
+      ['Model', data?.upstream_model ?? info.model ?? NO_DATA],
+    ]],
+    ['Session tokens', t ? [['Input', number(t.input)], ['Output', number(t.output + t.reasoning)], ['Cached', number(t.cached)]] : [['Tokens', NO_DATA]]],
+    ['Quota left', data ? data.windows.map((w) => [DIMENSION[w.dimension], <>{quotaText(w)}
+      {energy.window === w.dimension && <b className="block text-xs">Tightest, shown as energy</b>}</>] as [string, React.ReactNode]) : [['Quota', NO_DATA]]],
   ]
 
   return (
-    <aside aria-label={`Details of ${title}`} className="w-full shrink-0 rounded-xl border border-[var(--border-strong)] p-3 text-sm lg:w-72">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <aside ref={panel} aria-label={`Details of ${title}`} className="mt-3 rounded-xl border border-[var(--border-strong)] p-4 text-sm">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="card-title break-words">{title}</h2>
         <button ref={close} type="button" className="btn btn-sm" onClick={onClose}>Close</button>
       </div>
-      <dl className="space-y-1.5">
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs font-semibold text-[var(--ink-2)]">{label}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        {groups.map(([group, rows]) => (
+          <section key={group} aria-label={group} className="min-w-0">
+            <h3 className="eyebrow mb-2 border-b border-[var(--border)] pb-1">{group}</h3>
+            <dl className="space-y-1.5">
+              {rows.map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3">
+                  <dt className="muted shrink-0 text-xs">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
-      </dl>
-      {data && <p className="muted mt-2 text-xs">Consumption is a local estimate of what went through this server.</p>}
+      </div>
+      {data && <p className="muted mt-3 text-xs">Consumption is a local estimate of what went through this server.</p>}
     </aside>
   )
 }

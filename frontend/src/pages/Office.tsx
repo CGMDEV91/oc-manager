@@ -191,16 +191,12 @@ export default function Office() {
             </span>
           )}
         </div>
-        <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-start">
-        <div ref={box} className="flex w-full min-w-0 flex-1 justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
+        <div ref={box} className="flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
             width={SCREEN_W} height={SCREEN_H} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.
             onPointerLeave={(ev) => { if (ev.pointerType !== 'touch' && engine.current) engine.current.pointer = null }}
             style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: 'pixelated', cursor: 'pointer' }} />
-        </div>
-        {info && <Details info={info} title={titleOf(info.session)} parentTitle={info.parent ? titleOf(info.parent) || undefined : undefined}
-          model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
         </div>
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (
@@ -208,6 +204,8 @@ export default function Office() {
               onClick={() => setSelected(selected === s.session ? null : s.session)}>{s.parent ? '↳ ' : ''}{titleOf(s.session)}</button>
           ))}
         </div>}
+        {info && <Details info={info} title={titleOf(info.session)} parentTitle={info.parent ? titleOf(info.parent) || undefined : undefined}
+          model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
         <div className="muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
           <span><b style={{ color: '#d9a400' }}>!</b> waiting for your permission</span>
           <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
