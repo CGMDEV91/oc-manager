@@ -1,9 +1,10 @@
 """Store and Installed pages: search the MCP Registry live, install into the app's own configs (ADR-032)."""
+import json
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,9 +23,16 @@ router = APIRouter(prefix="/api/store", tags=["store"], dependencies=[Depends(re
 Targets = list[Literal["opencode", "claude-code"]]
 
 
-class Install(BaseModel):
+Value = Annotated[str, StringConstraints(max_length=2000)]
+
+
+class Review(BaseModel):
     name: str = Field(max_length=200)
-    version: str = Field("latest", max_length=61)   # the one the user was shown
+    version: str = Field("latest", max_length=61)
+    values: dict[Annotated[str, StringConstraints(max_length=80)], Value] = Field(default_factory=dict, max_length=60)
+
+
+class Install(Review):
     targets: Targets = Field(min_length=1)
     accept_risk: bool = False
 
@@ -61,23 +69,47 @@ async def browse(request: Request, q: str = Query("", max_length=100),
     return {**result, "items": [_public(i, mine.get(i["name"])) for i in result["items"]]}
 
 
-@router.get("/mcp/item")
-async def detail(request: Request, name: str = Query(max_length=200), db: Session = Depends(get_db),
-                 settings: Settings = Depends(get_app_settings)):
-    item = await _fetch(request, settings, name)
-    spec = mcp_store.spec_of(item["data"])
-    mine = db.scalar(select(StoreInstall).where(StoreInstall.name == name))
+def _key(db: Session, settings: Settings, name: str) -> str:
+    """The server's name inside both apps: the one it already has, or a free one."""
+    row = db.scalar(select(StoreInstall).where(StoreInstall.name == name))
+    if row:
+        return row.key
+    taken = set(db.scalars(select(StoreInstall.key))) | opencode_sync.user_mcp_names(settings)
+    base = key = mcp_store.slug(name)
+    n = 2
+    while key in taken:
+        key, n = f"{base}-{n}", n + 1
+    return key
+
+
+@router.post("/mcp/preview")
+async def preview(body: Review, request: Request, db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_app_settings)):
+    """Everything to read before installing, in plain text: what was published, what has to be filled and what
+    would be written with the values given so far. Nothing is saved."""
+    item = await _fetch(request, settings, body.name, body.version)
+    plan = mcp_store.plan_of(item["data"])
+    spec, problems = mcp_store.build(plan, body.values) if plan else (None, [])
+    key = _key(db, settings, item["name"])
+    mine = db.scalar(select(StoreInstall).where(StoreInstall.name == item["name"]))
     repository = (item["data"].get("repository") or {}).get("url") or ""
+    show = lambda entry: json.dumps({key: entry}, indent=2, ensure_ascii=False)
+    fields = [{**f, "env": mcp_store.env_name(key, f["label"]) if plan["type"] == "remote" else f["label"]}
+              if f["secret"] else f for f in (plan or {}).get("fields", [])]
     return {**_public(item, mine.version if mine else None), **mcp_store.review(item["data"], spec),
             "repository": repository if repository.startswith("https://") else None,
+            "fields": fields, "problems": problems, "installable": spec is not None,
             "command": " ".join(spec["command"]) if spec and spec["type"] == "local" else None,
             "url": spec["url"] if spec and spec["type"] == "remote" else None,
-            "variables": mcp_store.variables(mcp_store.slug(name), spec) if spec else []}
+            "opencode": show(mcp_store.opencode_entry(key, spec)) if spec else None,
+            "claude": show(mcp_store.claude_entry(key, spec)) if spec else None,
+            "published": json.dumps(item["data"], indent=2, ensure_ascii=False)}
 
 
 def _installed(db: Session) -> list[dict]:
     return [{"id": i.id, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
              "enabled": i.enabled, "risk": i.risk, "runs": i.spec["type"], "installed_at": as_utc(i.installed_at),
+             "values": i.spec.get("values", {}),
              "variables": mcp_store.variables(i.key, i.spec)}
             for i in db.scalars(select(StoreInstall).order_by(StoreInstall.title))]
 
@@ -113,20 +145,18 @@ async def install(body: Install, request: Request, db: Session = Depends(get_db)
                   settings: Settings = Depends(get_app_settings)):
     """Installs, or updates an installed server to the given version, read from the registry right now."""
     item = await _fetch(request, settings, body.name, body.version)
-    spec = mcp_store.spec_of(item["data"])
-    if spec is None:
+    plan = mcp_store.plan_of(item["data"])
+    if plan is None:
         raise HTTPException(422, "This server needs manual setup; the app cannot configure it safely.")
+    spec, problems = mcp_store.build(plan, body.values)
+    if problems:
+        raise HTTPException(422, " ".join(problems))
     checked = mcp_store.review(item["data"], spec)
     if checked["risk"] == "high" and not body.accept_risk:
         raise HTTPException(409, {"message": "High risk: confirm to install it.", "reasons": checked["reasons"]})
     row = db.scalar(select(StoreInstall).where(StoreInstall.name == item["name"]))
     if row is None:
-        taken = set(db.scalars(select(StoreInstall.key))) | opencode_sync.user_mcp_names(settings)
-        base = key = mcp_store.slug(item["name"])
-        n = 2
-        while key in taken:
-            key, n = f"{base}-{n}", n + 1
-        row = StoreInstall(name=item["name"], key=key)
+        row = StoreInstall(name=item["name"], key=_key(db, settings, item["name"]))
         db.add(row)
     row.title, row.version, row.spec, row.risk = item["title"], item["version"], spec, checked["risk"]
     row.targets, row.enabled = sorted(set(body.targets)), True

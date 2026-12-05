@@ -6,7 +6,10 @@ import Store from '../pages/Store'
 
 const item = { name: 'com.acme/files', title: 'Acme files', publisher: 'com.acme', description: 'Reads files.', version: '1.0.0', trust: 'verified',
   runs: 'local', needs_key: true, updated_at: '2026-12-01T10:00:00Z', installed: null, risk: 'high' }
-const detail = { ...item, reasons: ['The description has hidden characters.'], repository: null, command: 'npx -y @acme/files@1.0.0', url: null, variables: [{ name: 'ACME_KEY', required: true }] }
+const field = (id: string, extra: object) => ({ id, label: id.split(':')[1], help: '', placeholder: '', required: true, secret: false, default: '', choices: [], path: false, repeated: false, ...extra })
+const detail = { ...item, reasons: ['The description has hidden characters.'], repository: null, command: 'npx -y @acme/files@1.0.0', url: null,
+  fields: [field('env:FOLDER', { help: 'Where it may read.' }), field('env:ACME_KEY', { secret: true, env: 'ACME_KEY' })],
+  problems: [], installable: true, opencode: '{ "files": {} }', claude: '{ "files": {} }', published: '{ "name": "com.acme/files" }' }
 
 function mock(installed: unknown[] = []) {
   const sent: { url: string; method: string; body: any }[] = []
@@ -15,7 +18,7 @@ function mock(installed: unknown[] = []) {
     sent.push({ url, method: init.method ?? 'GET', body })
     const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
     if (url.includes('/store/updates')) return reply({})
-    if (url.includes('/store/mcp/item')) return reply(detail)
+    if (url.includes('/store/mcp/preview')) return reply(body.values['env:FOLDER'] ? detail : { ...detail, problems: ['FOLDER is required.'] })
     if (url.includes('/store/mcp/install')) return body.accept_risk ? reply({ installed: [], sync_error: null }) : reply({ detail: { message: 'High risk', reasons: detail.reasons } }, 409)
     if (url.includes('/store/installed')) return reply({ installed, sync_error: null })
     return url.includes('cursor=more') ? reply({ next: null, featured: false, items: [{ ...item, name: 'com.acme/more', title: 'Acme more' }] }) : reply({ next: 'more', featured: true, items: [item] })
@@ -25,18 +28,25 @@ function mock(installed: unknown[] = []) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('store', () => {
-  it('expands a server and installs a high risk one only after confirming', async () => {
+  it('reviews before installing: asks for what is missing, then confirms a high risk', async () => {
     const sent = mock()
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
     vi.stubGlobal('confirm', confirm)
     render(<Store />)
-    fireEvent.click(await screen.findByText('Acme files'))
-    expect(await screen.findByText('ACME_KEY')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Review Acme files/ }))
+    expect(await screen.findByText('FOLDER is required.')).toBeTruthy()
+    expect(screen.getByText('Where it may read.')).toBeTruthy()
+    expect(screen.getByText('export ACME_KEY="your-key"')).toBeTruthy()
+    const button = screen.getByRole('button', { name: 'Install' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(/^FOLDER/), { target: { value: '/srv/data' } })
+    await waitFor(() => expect(button.disabled).toBe(false), { timeout: 2000 })
+    fireEvent.click(button)
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
     expect(sent.some((s) => s.body?.accept_risk)).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
-    await waitFor(() => expect(sent.some((s) => s.body?.accept_risk)).toBe(true))
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+    await waitFor(() => expect(sent.some((s) => s.body?.accept_risk && s.body.values['env:FOLDER'] === '/srv/data')).toBe(true))
   })
 
   it('asks the registry for more and keeps what was shown', async () => {
@@ -49,7 +59,7 @@ describe('store', () => {
   })
 
   it('lists what is installed and disables it', async () => {
-    const sent = mock([{ id: 7, name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, variables: [] }])
+    const sent = mock([{ id: 7, name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, variables: [], values: {} }])
     render(<Installed />)
     fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
     await waitFor(() => expect(sent.some((s) => s.method === 'PATCH' && s.body.enabled === false)).toBe(true))

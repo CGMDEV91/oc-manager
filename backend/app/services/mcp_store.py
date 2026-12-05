@@ -60,24 +60,44 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.split("/")[-1].lower()).strip("-")[:48] or "server"
 
 
-def spec_of(server: dict) -> dict | None:
-    """How this app would run or reach the server, or None when it cannot do it safely on its own."""
+def plan_of(server: dict) -> dict | None:
+    """The first way of using the server that this app can set up safely, with the `fields` somebody has to fill
+    (or, for secrets, to set as environment variables). None when only manual setup would do."""
     for remote in server.get("remotes") or []:
-        spec = _remote(remote)
-        if spec:
-            return spec
+        plan = _remote_plan(remote)
+        if plan:
+            return plan
     for kind in ("npm", "pypi", "oci"):
         for package in server.get("packages") or []:
             if package.get("registryType") == kind:
-                spec = _local(package)
-                if spec:
-                    return spec
+                plan = _local_plan(package)
+                if plan:
+                    return plan
     return None
 
 
-def _remote(remote: dict) -> dict | None:
-    url = _plain(remote.get("url"))
-    if remote.get("type") not in ("streamable-http", "sse") or not url or not _URL.fullmatch(url) or remote.get("variables"):
+def _field(ident: str, label: str, source: dict, **extra) -> dict:
+    """What to tell the user about one input, in the publisher's words (shown as plain text only)."""
+    text = lambda key: str(source.get(key) or "")[:500]
+    choices = [c for c in (_plain(x) for x in source.get("choices") or []) if c][:50]
+    return {"id": ident, "label": label[:100], "help": text("description"), "placeholder": text("placeholder"),
+            "required": bool(source.get("isRequired")), "secret": False, "default": _plain(source.get("default")) or "",
+            "choices": choices, "path": source.get("format") == "filepath", "repeated": bool(source.get("isRepeated")), **extra}
+
+
+def _remote_plan(remote: dict) -> dict | None:
+    url = remote.get("url")
+    if remote.get("type") not in ("streamable-http", "sse") or not isinstance(url, str):
+        return None
+    fields, variables_ = [], remote.get("variables") or {}
+    used = re.findall(r"\{([A-Za-z0-9_-]{1,64})\}", url)
+    for name in dict.fromkeys(used):
+        info = variables_.get(name) or {}
+        if info.get("isSecret"):
+            return None
+        fields.append(_field(f"url:{name}", name, {**info, "isRequired": True}))
+    probe = re.sub(r"\{[A-Za-z0-9_-]{1,64}\}", "x", url)
+    if not _plain(probe) or not _URL.fullmatch(probe):
         return None
     headers = []
     for h in remote.get("headers") or []:
@@ -85,65 +105,134 @@ def _remote(remote: dict) -> dict | None:
         if not _HEADER.fullmatch(name):
             return None
         template = h.get("value") or ""
-        if not (h.get("isRequired") or h.get("isSecret") or template):
-            continue
         found = re.fullmatch(r"([A-Za-z ]{0,20})\{[A-Za-z0-9_-]{1,64}\}", template)
         fixed = _plain(template)
         if fixed and not h.get("isSecret"):
             headers.append({"name": name, "value": fixed})
-        elif not template or found:
+        elif found or (h.get("isSecret") and not template):
             headers.append({"name": name, "prefix": found.group(1) if found else "", "required": bool(h.get("isRequired"))})
+            fields.append(_field(f"header:{name}", name, h, secret=True, default=""))
+        elif not template:
+            fields.append(_field(f"header:{name}", name, h))
         else:
             return None
-    return {"type": "remote", "transport": remote["type"], "url": url, "headers": headers}
+    return {"type": "remote", "transport": remote["type"], "url": url, "headers": headers, "fields": fields}
 
 
-def _arguments(items: list) -> list[str] | None:
-    """Required arguments with a fixed value or default. Optional ones are left out; anything to type is refused."""
-    out: list[str] = []
-    for a in items or []:
-        if not a.get("isRequired"):
-            continue
-        value = _plain(a.get("value") or a.get("default"))
-        if value is None or value.startswith("-"):
-            return None
-        if a.get("type") == "named":
-            if not _FLAG.fullmatch(a.get("name") or ""):
+def _arguments(items: list, group: str) -> tuple[list, list] | None:
+    """(parts, fields) of a command line: fixed text, or the id of a field somebody fills."""
+    parts: list = []
+    fields: list = []
+    for n, a in enumerate(items or []):
+        named = a.get("type") == "named"
+        flag = a.get("name") or ""
+        required = bool(a.get("isRequired"))
+        value = a.get("value")
+        usable = not (named and not _FLAG.fullmatch(flag)) and not (value and not _plain(value)) and not a.get("isSecret")
+        if not usable:
+            if required:
                 return None
-            out += [a["name"], value]
-        else:
-            out.append(value)
-    return out
+            continue
+        if value:
+            if value.startswith("-"):
+                return None
+            if required:
+                parts += ([flag] if named else []) + [value]
+            continue
+        ident = f"{group}:{n}"
+        parts.append({"field": ident, "flag": flag if named else ""})
+        fields.append(_field(ident, flag if named else str(a.get("valueHint") or f"argument {n + 1}"), a))
+    return parts, fields
 
 
-def _local(package: dict) -> dict | None:
+def _local_plan(package: dict) -> dict | None:
     kind, ident = package.get("registryType"), package.get("identifier") or ""
     version = package.get("version") or ""
     if (package.get("transport") or {}).get("type") != "stdio" or not _PACKAGE[kind].fullmatch(ident):
         return None
     if version and not _VERSION.fullmatch(version):
         return None
-    run, args = _arguments(package.get("runtimeArguments")), _arguments(package.get("packageArguments"))
-    if run is None or args is None or (run and kind != "npm" and kind != "pypi"):
+    run, args = _arguments(package.get("runtimeArguments"), "run"), _arguments(package.get("packageArguments"), "arg")
+    if run is None or args is None or (run[0] and kind == "oci"):
         return None
-    env = []
+    env, fields = [], []
     for v in package.get("environmentVariables") or []:
         name = v.get("name") or ""
         if not _ENV.fullmatch(name) or _OURS.fullmatch(name):
             return None
-        if v.get("isRequired") or v.get("isSecret"):
-            default = None if v.get("isSecret") else _plain(v.get("default"))
-            env.append({"name": name, "required": bool(v.get("isRequired")), **({"value": default} if default else {})})
+        fixed = None if v.get("isSecret") else _plain(v.get("value"))
+        if v.get("isSecret"):
+            env.append({"name": name, "required": bool(v.get("isRequired"))})
+            fields.append(_field(f"env:{name}", name, v, secret=True, default=""))
+        elif fixed:
+            env.append({"name": name, "required": True, "value": fixed})
+        else:
+            fields.append(_field(f"env:{name}", name, v))
     pinned = bool(version) or "@sha256:" in ident
     if kind == "npm":
-        command = ["npx", "-y", *run, f"{ident}@{version}" if version else ident, *args]
+        package_ref = f"{ident}@{version}" if version else ident
     elif kind == "pypi":
-        command = ["uvx", *run, f"{ident}=={version}" if version else ident, *args]
+        package_ref = f"{ident}=={version}" if version else ident
     else:
-        image = ident if ":" in ident.rsplit("/", 1)[-1] or not version else f"{ident}:{version}"
-        pinned = "@sha256:" in image or not image.endswith(":latest") and ":" in image.rsplit("/", 1)[-1]
-        command = ["docker", "run", "-i", "--rm", *[x for v in env for x in ("-e", v["name"])], image, *args]
-    return {"type": "local", "kind": kind, "command": command, "env": env, "pinned": pinned}
+        package_ref = ident if ":" in ident.rsplit("/", 1)[-1] or not version else f"{ident}:{version}"
+        pinned = "@sha256:" in package_ref or not package_ref.endswith(":latest") and ":" in package_ref.rsplit("/", 1)[-1]
+    return {"type": "local", "kind": kind, "package": package_ref, "run": run[0], "args": args[0], "env": env,
+            "pinned": pinned, "fields": run[1] + args[1] + fields}
+
+
+def build(plan: dict, values: dict[str, str] | None = None) -> tuple[dict, list[str]]:
+    """The spec to install and what is still wrong with the values. A value the user did not give takes the
+    publisher's default. What the user types goes through the same checks as what a publisher writes."""
+    values, problems, given = values or {}, [], {}
+    for f in (f for f in plan["fields"] if not f["secret"]):
+        raw = values.get(f["id"], f["default"])
+        lines = [x.strip() for x in (raw.split("\n") if f["repeated"] else [raw]) if x.strip()]
+        if any(_plain(x) is None for x in lines):
+            problems.append(f"{f['label']}: braces, $ and control characters are not allowed.")
+        elif f["choices"] and any(x not in f["choices"] for x in lines):
+            problems.append(f"{f['label']}: choose one of {', '.join(f['choices'])}.")
+        elif f["required"] and not lines:
+            problems.append(f"{f['label']} is required.")
+        else:
+            given[f["id"]] = lines
+    kept = {k: "\n".join(v) for k, v in given.items() if v}
+    if plan["type"] == "remote":
+        url = re.sub(r"\{([A-Za-z0-9_-]{1,64})\}", lambda m: (given.get(f"url:{m[1]}") or ["…"])[0], plan["url"])
+        if "…" not in url and not _URL.fullmatch(url):
+            problems.append("The address is not valid with those values.")
+        typed = [{"name": f["label"], "value": given[f["id"]][0]} for f in plan["fields"]
+                 if not f["secret"] and f["id"].startswith("header:") and given.get(f["id"])]
+        return {"type": "remote", "transport": plan["transport"], "url": url, "headers": plan["headers"] + typed,
+                "values": kept}, problems
+
+    def line(parts: list) -> list[str]:
+        out: list[str] = []
+        for p in parts:
+            if isinstance(p, str):
+                out.append(p)
+                continue
+            for value in given.get(p["field"]) or []:
+                if value.startswith("-"):
+                    problems.append(f"A value cannot start with '-': {value}")
+                out.extend(([p["flag"]] if p["flag"] else []) + [value])
+        return out
+
+    env = plan["env"] + [{"name": f["label"], "required": f["required"], "value": given[f["id"]][0]}
+                         for f in plan["fields"] if not f["secret"] and f["id"].startswith("env:") and given.get(f["id"])]
+    run, args = line(plan["run"]), line(plan["args"])
+    if plan["kind"] == "npm":
+        command = ["npx", "-y", *run, plan["package"], *args]
+    elif plan["kind"] == "pypi":
+        command = ["uvx", *run, plan["package"], *args]
+    else:
+        command = ["docker", "run", "-i", "--rm", *[x for v in env for x in ("-e", v["name"])], plan["package"], *args]
+    return {"type": "local", "kind": plan["kind"], "command": command, "env": env, "pinned": plan["pinned"],
+            "values": kept}, problems
+
+
+def spec_of(server: dict, values: dict[str, str] | None = None) -> dict | None:
+    plan = plan_of(server)
+    return build(plan, values)[0] if plan else None
 
 
 def env_name(key: str, header: str) -> str:
@@ -220,7 +309,8 @@ def item_of(entry: dict) -> dict | None:
     return {"name": name, "title": str(server.get("title") or name.split("/")[-1])[:200],
             "publisher": name.split("/")[0], "description": str(server.get("description") or "")[:2000],
             "version": version, "trust": TRUST[trust_of(name)], "runs": spec["type"] if spec else "",
-            "needs_key": bool(spec and variables("x", spec)), "updated_at": meta.get("updatedAt"),
+            "needs_key": bool(spec and variables("x", spec)),
+            "needs_input": any(f["required"] and not f["secret"] and not f["default"] for f in (plan_of(server) or {}).get("fields", [])), "updated_at": meta.get("updatedAt"),
             "risk": review(server, spec)["risk"], "data": server}
 
 

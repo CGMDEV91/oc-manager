@@ -127,3 +127,39 @@ def test_v2_config_nests_the_servers(settings):
     one = SimpleNamespace(key="search", spec=mcp_store.spec_of(REMOTE["server"]))
     cfg = opencode_sync.build_config(settings, [], "v2", None, None, mcp=[one])
     assert cfg["mcp"]["servers"]["search"]["type"] == "remote"
+
+
+FILES = {"packages": [npm(packageArguments=[{"type": "positional", "valueHint": "allowed_directory", "isRequired": True,
+                                             "isRepeated": True, "format": "filepath", "description": "A directory it may use."}],
+                          environmentVariables=[{"name": "LOG_LEVEL", "choices": ["info", "debug"], "default": "info"}])]}
+
+
+def test_what_has_to_be_filled_is_asked_for_and_checked():
+    plan = mcp_store.plan_of(FILES)
+    assert [(f["id"], f["label"], f["required"]) for f in plan["fields"]] == [("arg:0", "allowed_directory", True), ("env:LOG_LEVEL", "LOG_LEVEL", False)]
+    assert mcp_store.build(plan)[1] == ["allowed_directory is required."]
+    spec, problems = mcp_store.build(plan, {"arg:0": "/home/a/docs\n/srv/data", "env:LOG_LEVEL": "debug"})
+    assert problems == [] and spec["command"] == ["npx", "-y", "@acme/mcp@1.2.0", "/home/a/docs", "/srv/data"]
+    assert spec["env"] == [{"name": "LOG_LEVEL", "required": False, "value": "debug"}]
+    for bad in ({"arg:0": "{file:/etc/passwd}"}, {"arg:0": "--inspect"}, {"arg:0": "/a", "env:LOG_LEVEL": "loud"}):
+        assert mcp_store.build(plan, bad)[1]
+
+
+def test_address_variables_are_filled():
+    plan = mcp_store.plan_of({"remotes": [{"type": "sse", "url": "https://{tenant}.example.test/sse", "variables": {"tenant": {"description": "Your workspace"}}}]})
+    assert plan["fields"][0]["help"] == "Your workspace"
+    assert mcp_store.build(plan, {"url:tenant": "acme"})[0]["url"] == "https://acme.example.test/sse"
+    assert mcp_store.build(plan, {"url:tenant": "evil.test/ x"})[1]
+
+
+@respx.mock
+def test_preview_shows_what_would_be_written_before_installing(client, settings):
+    settings.mcp_registry_url = REGISTRY
+    registry([entry("com.acme/files", **FILES)])
+    post = lambda path, **body: client.post(f"/api/store/mcp/{path}", json={"name": "com.acme/files", **body}, headers=ADMIN)
+    shown = post("preview").json()
+    assert shown["problems"] and shown["installable"] and "A directory it may use." in shown["published"]
+    assert post("install", targets=["opencode"]).status_code == 422
+    assert "/srv/data" in post("preview", values={"arg:0": "/srv/data"}).json()["opencode"]
+    done = post("install", targets=["opencode"], values={"arg:0": "/srv/data"}).json()
+    assert done["installed"][0]["values"] == {"arg:0": "/srv/data", "env:LOG_LEVEL": "info"}

@@ -123,6 +123,7 @@ export const HELP = {
       <p>MCP servers give your agents new tools. Every search asks the official MCP Registry; nothing of it is saved here except what you install.</p>
       <ul>
         <li>The registry searches <b>names only</b> and cannot filter or sort. Filters are applied to what it returns, and <b>Load more</b> reads further.</li>
+        <li>Press a card to <b>review before installing</b>: what it asks you to fill in, which keys you have to set, and the exact text that will be written.</li>
         <li><b>Official</b>: published by the protocol project. <b>Verified domain</b>: the publisher proved they own the domain in the name. <b>Community</b>: published from a GitHub account. None of these means the code was reviewed.</li>
         <li><b>Local</b> servers are programs that run on your computer (npx, uvx or Docker must be installed where OpenCode or Claude Code run). <b>Remote</b> ones are web services.</li>
         <li>Installing writes only to this app's own files. In Claude Code the servers are available when you start it with <code>oc-manager claude</code>.</li>

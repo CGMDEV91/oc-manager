@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
-import { RiskTag, Tag, TargetBoxes, Variables } from '../components/store'
+import { InstallEditor } from '../components/installEditor'
+import { StoreCard } from '../components/storeCard'
 import { Card, Empty, ErrorBox, Page } from '../components/ui'
-import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
-import { install, TRUST, type StoreDetail, type StoreItem, type StoreResults, type Target } from '../services/store'
+import type { StoreItem, StoreResults } from '../services/store'
 
 const FILTERS = [
   { key: 'trust', label: 'Source', options: [['', 'Any source'], ['official', 'Official'], ['verified', 'Verified domain'], ['community', 'Community']] },
@@ -15,53 +15,6 @@ const FILTERS = [
 ] as const
 const START = { q: '', trust: '', runs: '', needs_key: '' }
 const TYPING_MS = 400   // one request when the user stops typing, not one per letter
-
-function Details({ item, onDone }: { item: StoreItem; onDone: () => void }) {
-  const { data, error } = useLoad<StoreDetail>(`/store/mcp/item?name=${encodeURIComponent(item.name)}`)
-  const [targets, setTargets] = useState<Target[]>(['opencode'])
-  const [note, setNote] = useState<string | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  if (!data) return <ErrorBox error={error} />
-  const add = async () => {
-    setBusy(true); setFailed(null)
-    try {
-      const result = await install(item.name, data.version, targets)
-      if (!result) return
-      if (result.sync_error) setFailed(`Installed, but a config file could not be written: ${result.sync_error}`)
-      else setNote('Installed. Restart OpenCode, or start Claude Code with oc-manager claude.')
-      onDone()
-    } catch (e) { setFailed((e as Error).message) } finally { setBusy(false) }
-  }
-  return (
-    <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3 text-sm">
-      <p className="break-words">{data.description}</p>
-      <dl className="muted space-y-1 text-xs">
-        <div>Registry name: <span className="mono break-all">{data.name}</span>, version {data.version}</div>
-        {data.url && <div>Connects to: <span className="mono break-all">{data.url}</span></div>}
-        {data.command && <div>Runs: <code className="mono break-all">{data.command}</code></div>}
-        {data.repository && <div>Source code: <a className="underline break-all" href={data.repository} target="_blank" rel="noreferrer noopener">{data.repository}</a></div>}
-      </dl>
-      <div>
-        <div className="font-medium">Safety review</div>
-        <ul className="list-disc pl-5">{data.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-        <p className="muted mt-1 text-xs">Only the published description is checked. The code and the tools it offers are not read.</p>
-      </div>
-      <Variables items={data.variables} />
-      <ErrorBox error={failed} />
-      {note && <p role="status">{note}</p>}
-      {data.runs ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="muted text-xs">Install in</span>
-          <TargetBoxes name={data.title} value={targets} onChange={setTargets} />
-          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void add()}>
-            <Icon name="download" size={14} />{item.installed ? (item.installed === data.version ? 'Reinstall' : 'Update') : 'Install'}
-          </button>
-        </div>
-      ) : <p className="muted">This one needs manual setup. Follow the publisher's instructions.</p>}
-    </div>
-  )
-}
 
 export default function Store() {
   const [filters, setFilters] = useState(START)
@@ -90,7 +43,7 @@ export default function Store() {
     return () => clearTimeout(t)
   }, [filters])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (change: Partial<typeof START>) => { setFilters((f) => ({ ...f, ...change })); setOpen(null) }
+  const set = (change: Partial<typeof START>) => setFilters((f) => ({ ...f, ...change }))
   const installed = (name: string) => setFound((f) => f && { ...f, items: f.items.map((i) => (i.name === name ? { ...i, installed: i.version } : i)) })
 
   return (
@@ -110,26 +63,8 @@ export default function Store() {
           {busy ? 'Searching the registry…' : found?.featured ? 'Official servers. Type to search the whole registry.' : found ? `${found.items.length} shown${found.next ? ', there may be more' : ''}` : ''}
         </p>
         {!busy && !error && found?.items.length === 0 && <Empty icon="info">{found.next ? 'Nothing matches so far.' : 'Nothing matches.'}</Empty>}
-        <ul className="mt-2 max-h-[65vh] space-y-2 overflow-y-auto pr-1" aria-label="MCP servers">
-          {found?.items.map((item) => (
-            <li key={item.name} className="rounded-xl border border-[var(--border)] p-3">
-              <button type="button" className="w-full text-left" aria-expanded={open === item.name} onClick={() => setOpen(open === item.name ? null : item.name)}>
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 break-words font-semibold">{item.title}</span>
-                  <span className="muted break-all text-xs">{item.publisher}</span>
-                  <span className="ml-auto flex flex-wrap gap-1.5">
-                    {item.installed && <Tag>Installed</Tag>}
-                    <Tag>{TRUST[item.trust]}</Tag>
-                    <Tag>{item.runs === 'local' ? 'Local' : item.runs === 'remote' ? 'Remote' : 'Manual setup'}</Tag>
-                    {item.needs_key && <Tag>Needs a key</Tag>}
-                    <RiskTag risk={item.risk} />
-                  </span>
-                </span>
-                {open !== item.name && <span className="muted mt-1 line-clamp-1 text-sm">{item.description}</span>}
-              </button>
-              {open === item.name && <Details item={item} onDone={() => installed(item.name)} />}
-            </li>
-          ))}
+        <ul className="store-grid" aria-label="MCP servers">
+          {found?.items.map((item) => <StoreCard key={item.name} item={item} onOpen={() => setOpen(item.name)} />)}
         </ul>
         {found?.next && (
           <div className="mt-3 flex justify-center">
@@ -137,6 +72,7 @@ export default function Store() {
           </div>
         )}
       </Card>
+      {open && <InstallEditor name={open} onClose={() => setOpen(null)} onInstalled={() => installed(open)} />}
     </Page>
   )
 }

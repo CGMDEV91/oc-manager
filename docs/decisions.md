@@ -358,3 +358,7 @@ is uppercase only.
 - **Not offered**: ordering, a total count or a category filter.
 - **Not built yet**: skills and agents. They need files in the user's skill and agent folders, which the container
   can only read today.
+- **Review window** (added the same day): every install and update goes through it. It lists what has to be typed
+  (with the publisher's own help, examples and choices), the environment variables for keys, the exact entries that
+  will be written and the published data as plain text. Typed values pass the same checks as published ones. Values
+  are kept with the install so they can be edited; keys never are.

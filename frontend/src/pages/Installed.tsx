@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
+import { InstallEditor } from '../components/installEditor'
 import { RiskTag, Tag, TargetBoxes, Variables } from '../components/store'
 import { Card, Empty, ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
-import { install, type Installed, type InstalledList } from '../services/store'
+import type { Installed, InstalledList } from '../services/store'
 
 export default function InstalledPage() {
   const { data, error, reload } = useLoad<InstalledList>('/store/installed')
   const [failed, setFailed] = useState<string | null>(null)
   const [changed, setChanged] = useState(false)
+  const [editing, setEditing] = useState<Installed | null>(null)   // review again: change values or update
   // Asked to the registry live; without an answer there is simply no update button.
   const { data: newer, reload: recheck } = useLoad<Record<string, string>>('/store/updates')
   const run = async (action: () => Promise<InstalledList | null>) => {
@@ -47,7 +49,9 @@ export default function InstalledPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />
                 <span className="flex flex-wrap gap-2">
-                  {newer?.[i.id] && <button className="btn btn-primary btn-sm" onClick={() => void run(() => install(i.name, newer[i.id], i.targets))}><Icon name="refresh" size={14} />Update to {newer[i.id]}</button>}
+                  <button className={`btn btn-sm ${newer?.[i.id] ? 'btn-primary' : ''}`} onClick={() => setEditing(i)}>
+                    <Icon name={newer?.[i.id] ? 'refresh' : 'edit'} size={14} />{newer?.[i.id] ? `Review update ${newer[i.id]}` : 'Edit'}
+                  </button>
                   <button className="btn btn-sm" onClick={() => void patch(i, { enabled: !i.enabled })}><Icon name="power" size={14} />{i.enabled ? 'Disable' : 'Enable'}</button>
                   <button className="btn btn-danger btn-sm" onClick={() => remove(i)}><Icon name="trash" size={14} />Remove</button>
                 </span>
@@ -57,6 +61,8 @@ export default function InstalledPage() {
           ))}
         </ul>
       </Card>
+      {editing && <InstallEditor name={editing.name} targets={editing.targets} values={editing.values} onClose={() => setEditing(null)}
+        onInstalled={() => { setChanged(true); void reload(); void recheck() }} />}
     </Page>
   )
 }
