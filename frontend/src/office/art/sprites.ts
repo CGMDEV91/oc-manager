@@ -113,10 +113,13 @@ const LEGS_LEFT_STEP = [
   '.oooo.....oooo..',
   '................',
 ]
+/** Seen from the front while seated: the lap comes out wider than the body and only the feet hang below it. */
 const LEGS_SIT = [
-  '...oppppppppo...',
-  '...obbboobbbo...',
-  '...oooooooooo...',
+  '..oppppppppppo..',
+  '..oPPPPooPPPPo..',
+  '...obbo..obbo...',
+  '...oooo..oooo...',
+  '................',
   '................',
   '................',
   '................',
@@ -138,8 +141,8 @@ export const FRAMES: Record<string, string[]> = {
   'walk-left-1': [...HEAD_LEFT, ...TORSO_LEFT, ...LEGS_LEFT],
   'type-a': [...HEAD_UP, ...TORSO_TYPE_A, ...EMPTY6],
   'type-b': [...HEAD_UP, ...TORSO_TYPE_B, ...EMPTY6],
-  'sit-front': [...HEAD_DOWN, ...TORSO_FRONT, ...LEGS_SIT],
-  'sit-front-blink': [...HEAD_DOWN_BLINK, ...TORSO_FRONT, ...LEGS_SIT],
+  'sit-front': [...HEAD_DOWN, ...TORSO_FRONT.slice(0, 6), ...LEGS_SIT],
+  'sit-front-blink': [...HEAD_DOWN_BLINK, ...TORSO_FRONT.slice(0, 6), ...LEGS_SIT],
 }
 
 /** Overlays on the head, drawn above a frame: `<hair style or accessory>-<down|up|left>`. Rows start at the top. */
@@ -159,7 +162,7 @@ const LAYERS: Record<string, string[]> = {
   'glasses-left': [E, E, E, E, E, '..oooooooo......', '..ogeo..........'],
   'headphones-down': [E, '....oaaaaaao....', '...oa......ao...', '...o........o...', '..oaa......aao..', '..oaA......Aao..', '..oaA......Aao..', '..ooo......ooo..'],
   'headphones-up': [E, '....oaaaaaao....', '...oa......ao...', '...o........o...', '..oaa......aao..', '..oaA......Aao..', '..oaA......Aao..', '..ooo......ooo..'],
-  'headphones-left': [E, '.....oaaao......', '......oao.......', '......oao.......', '.......aaa......', '.......aAa......', '.......aaa......'],
+  'headphones-left': [E, '.....aaaa.......', '.......aa.......', '........a.......', '.......ooo......', '......oaaao.....', '......oaAao.....', '.......ooo......'],
 }
 
 export type Sheet = { id: string; frames: Record<string, string[]>; layers: Record<string, string[]> }

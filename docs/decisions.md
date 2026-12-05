@@ -223,3 +223,31 @@ several OpenRouter accounts, and anything deleted (an account, or a model untick
 
 **Not verified.** No real OpenRouter key was used: formats follow the official documentation and are covered by tests
 with mocked responses.
+
+## ADR-025 — The Office tab: live agent activity as pixel art
+
+**Context.** The user wants to see what their OpenCode agents are doing without reading the terminal.
+
+**Decision.**
+- **Plugin to server over HTTP, server to browser over SSE.** `POST /office/events` accepts the local proxy token and
+  is write-only; `GET /api/office/stream` uses the dashboard session. No new dependency and no CSP change.
+- **Privacy by schema.** Only states, opaque ids, agent, tool and skill names and an error code. The plugin builds
+  each event field by field and the server rejects anything else without echoing or logging it.
+- **Nothing about activity is stored.** The hub is in memory; only the room and the looks are saved.
+- **The plugin must not be noticed.** Only the `event` hook (research 5.3: a throwing tool hook breaks the tool),
+  never awaiting the network, a bounded queue and a circuit breaker.
+- **Loaded from our own config.** `sync` copies the plugin next to the generated OpenCode config and names it there
+  (research 5.5: it is merged with the user's own plugins). Only for the 1.x format.
+- **Original art as data.** Sprites are text grids with palette slots, the font is drawn for the project, rooms are
+  JSON. Nothing is taken from any existing game.
+- **Walking.** Tile and interaction-point reservations. A long detour is only taken around someone who stays put, or by
+  the lower priority of two walkers; whoever steps aside waits a moment. This removes the circles and the blocked
+  drawer found with six agents.
+
+**Measured (2026-12-05).** 12 characters, 3600 frames per room, headless Edge with software rendering, the canvas
+read back after every frame: median 0.5-1.0 ms, p95 0.8-1.7 ms, p99 1.0-2.4 ms per frame (target p95 < 8 ms). The
+original room had single frames of 17-21 ms.
+
+**Limits.** Windows was checked only for a session reaching the office; OpenCode 2.x is not supported; the pixel font
+is uppercase only.
+

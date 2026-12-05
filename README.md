@@ -310,6 +310,18 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 - **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
 - **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
 
+<div align="center">
+<img src="docs/images/office.png" alt="Office tab in demo mode: characters at their PCs, one waiting for a permission and one with error 500" width="900">
+</div>
+
+<details>
+<summary>Night shift room and character editor</summary>
+
+<img src="docs/images/office-night.png" alt="Night shift room with two characters working" width="900">
+<img src="docs/images/office-characters.png" alt="Character editor: hair, accessory and colours per agent" width="900">
+
+</details>
+
 **Make it yours:** pick the room with **Scene** (office, night shift or rooftop garden) and give each agent name its own skin, hair, clothes and accessory in **Characters**. Both are saved on your server.
 
 **Your own art:** a character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`: 16x24 frames written as text, plus hair and accessory layers). A sheet with the same frame and layer names replaces the art without code changes; `validateSheet` reports what is missing. Rooms are JSON files in `frontend/src/office/scenes/`.

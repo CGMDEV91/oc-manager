@@ -234,7 +234,7 @@ function frameFor(w: World, c: Character, t: number): { frame: string; flip: boo
     case 'sit-run': return { frame: anim(90) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
     case 'sit-read': return { frame: 'type-a', flip: false, dy: 3 - (Math.floor(c.animT / 900) % 2), dx: 0, seated: true }
     case 'sit-idle': return { frame: 'type-a', flip: false, dy: 3, dx: 0, seated: true }
-    case 'sofa': return { frame: blink ? 'sit-front-blink' : 'sit-front', flip: false, dy: 3, dx: 0, seated: false }
+    case 'sofa': return { frame: blink ? 'sit-front-blink' : 'sit-front', flip: false, dy: 5, dx: 0, seated: false }
     case 'search': return { frame: 'stand-up', flip: false, dy: 0, dx: anim(200) ? 1 : -1, seated: false }
     case 'coffee-prep': return { frame: 'stand-up', flip: false, dy: 0, dx: 0, seated: false }
     case 'drink': return { frame: blink ? 'blink-down' : 'stand-down', flip: false, dy: 0, dx: 0, seated: false }
