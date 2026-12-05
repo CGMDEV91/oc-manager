@@ -106,6 +106,7 @@ export const HELP = {
         <li><b>Leaving</b>: 2 minutes without use, or after OpenCode is closed. One out of quota stays asleep.</li>
       </ul>
       <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
+      <p><b>Achievements</b> reward work done, never tokens spent. This server counts them, also with the page closed, and stores only numbers per day and agent name. <b>Reset progress</b> erases them.</p>
       <p>The list has the agents OpenCode reports, your own ones too. One added to a single project appears after you use OpenCode there.</p>
       <p>Only states, IDs, agent, tool, skill and model names, token counts and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>

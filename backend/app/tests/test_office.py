@@ -3,12 +3,14 @@ import logging
 import socket
 import threading
 import time
+from datetime import datetime, timedelta
 
 import httpx
 import uvicorn
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.services import office_progress
 from app.services.office_hub import MAX_SESSIONS, QUEUE_SIZE, SESSION_TTL_S, OfficeHub
 from app.tests.conftest import ADMIN, API_TOKEN, KEY_PERSONAL, PROXY, make_account, make_alias
 
@@ -323,3 +325,39 @@ def test_an_unused_session_leaves_after_two_minutes_and_a_working_one_stays_whil
     assert hub.snapshot() == {"sessions": []}
     hub.ingest(SRC, [{"seq": 99, "ts": 99, "type": "ping", "session": "gone"}])
     assert hub.snapshot() == {"sessions": []}
+
+
+def test_progress_counts_work_and_unlocks_achievements(client):
+    post(client, [event(1, "session.start", agent="build"), event(2), event(3, "tool.start", tool="read"),
+                  event(4, "error", code=429, retry=True), event(5), event(6, "idle"), event(7, "idle"),
+                  event(8, "session.start", "ses_2", parent="ses_1", agent="explore"),
+                  event(9, "busy", "ses_2", parent="ses_1"), event(10, "error", "ses_2", code=500),
+                  event(11, "idle", "ses_2")])
+    progress = client.get("/api/office/progress", headers=ADMIN).json()
+    got = {a["id"]: a for a in progress["achievements"]}
+    assert progress["since"]
+    for key in ("first_tool", "first_sub", "survivor"):
+        assert got[key]["unlocked_at"], key
+    assert got["finisher"]["value"] == 1      # the failed turn and the repeated idle do not count
+    assert got["manager"]["value"] == 1       # one subagent, however many events name its parent
+    assert got["full_house"]["unlocked_at"] is None
+    assert got["cast"]["value"] == 1          # explore only failed
+    assert client.delete("/api/office/progress", headers=ADMIN).json()["since"] is None
+    assert all(a["value"] == 0 for a in client.get("/api/office/progress", headers=ADMIN).json()["achievements"])
+
+
+def test_progress_is_only_for_the_dashboard(client):
+    assert client.get("/api/office/progress").status_code == 401
+    assert client.delete("/api/office/progress", headers=PROXY).status_code == 401
+
+
+def test_progress_stores_counts_only_and_keeps_the_best_day():
+    day = datetime(2026, 1, 1)
+    data = office_progress.apply(None, [("tools", "build", 1)] * 100, day)
+    assert data["unlocked"]["busy_day"]
+    for i in range(1, office_progress.KEEP_DAYS + 5):
+        data = office_progress.apply(data, [("tools", "build", 1)], day + timedelta(days=i))
+    assert len(data["days"]) == office_progress.KEEP_DAYS and data["unlocked"]["busy_day"]
+    assert set(data) == {"since", "totals", "days", "agents", "unlocked"}
+    shown = {a["id"]: a for a in office_progress.public(data)["achievements"]}
+    assert shown["busy_day"]["value"] == 100

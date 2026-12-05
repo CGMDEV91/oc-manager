@@ -233,7 +233,9 @@ with mocked responses.
   is write-only; `GET /api/office/stream` uses the dashboard session. No new dependency and no CSP change.
 - **Privacy by schema.** Only states, opaque ids, agent, tool and skill names and an error code. The plugin builds
   each event field by field and the server rejects anything else without echoing or logging it.
-- **Nothing about activity is stored.** The hub is in memory; only the room, the looks and the agent names are saved.
+- **No activity log is stored.** The hub is in memory; only the room, the looks, the agent names and the progress counters
+  are saved. Counters are per day (UTC, 60 days) and per agent name, never per session, and can be erased. Nothing
+  rewards tokens, so achievements do not push anyone to spend quota.
 - **Details of a character.** Every assistant message of OpenCode carries its provider, model and tokens (checked on
   1.19.6, subagents too; each step of a turn is its own message). The plugin adds them up per session and sends a
   `usage` event. Model ids that look like file paths are not sent. The account is not guessed: every model of this

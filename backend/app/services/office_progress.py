@@ -1,0 +1,71 @@
+"""Progress of the Office: counters and the achievements they unlock.
+
+Only counts are stored, per day and per agent name. Never prompts, paths, messages, models or session ids.
+Experience-like rewards come from work done, never from tokens, so nothing here pushes anyone to spend quota.
+"""
+from datetime import datetime
+
+KEEP_DAYS = 60
+MAX_AGENTS = 100
+
+# (id, title, description, counter, scope, goal). Scope "day" is the best single day (UTC) that is kept.
+ACHIEVEMENTS = [
+    ("first_tool", "First steps", "Use a tool", "tools", "total", 1),
+    ("busy_day", "Busy day", "100 tools in one day (UTC)", "tools", "day", 100),
+    ("toolsmith", "Toolsmith", "1,000 tools", "tools", "total", 1000),
+    ("first_skill", "Quick study", "Use a skill", "skills", "total", 1),
+    ("skilled", "Well read", "Use skills 50 times", "skills", "total", 50),
+    ("first_sub", "Delegator", "First subagent", "subagents", "total", 1),
+    ("manager", "Middle manager", "25 subagents", "subagents", "total", 25),
+    ("finisher", "Finisher", "Finish 10 turns", "turns", "total", 10),
+    ("marathon", "Marathon", "Finish 250 turns", "turns", "total", 250),
+    ("survivor", "Survived a 429", "Finish a turn that was rate limited", "recovered_429", "total", 1),
+    ("gatekeeper", "Gatekeeper", "25 permission requests", "permissions", "total", 25),
+    ("full_house", "Full house", "3 sessions working at once", "peak", "total", 3),
+    ("cast", "Full cast", "5 different agents finish a turn", "agents", "total", 5),
+]
+
+
+def _fresh(now: datetime) -> dict:
+    return {"since": now.date().isoformat(), "totals": {}, "days": {}, "agents": {}, "unlocked": {}}
+
+
+def _best(data: dict, counter: str, scope: str) -> int:
+    if counter == "agents":
+        return sum(1 for counts in data["agents"].values() if counts.get("turns"))
+    if scope == "day":
+        return max((day.get(counter, 0) for day in data["days"].values()), default=0)
+    return data["totals"].get(counter, 0)
+
+
+def apply(stored: dict | None, facts: list[tuple], now: datetime) -> dict:
+    """New progress after `facts`: (counter, agent name or None, amount). "peak" keeps the highest value."""
+    base = stored or _fresh(now)
+    data = {"since": base["since"], "totals": dict(base["totals"]), "unlocked": dict(base["unlocked"]),
+            "days": {k: dict(v) for k, v in base["days"].items()},
+            "agents": {k: dict(v) for k, v in base["agents"].items()}}
+    day = data["days"].setdefault(now.date().isoformat(), {})
+    for counter, agent, amount in facts:
+        if counter == "peak":
+            data["totals"][counter] = max(data["totals"].get(counter, 0), amount)
+            continue
+        buckets = [data["totals"], day]
+        if agent and (agent in data["agents"] or len(data["agents"]) < MAX_AGENTS):
+            buckets.append(data["agents"].setdefault(agent, {}))
+        for bucket in buckets:
+            bucket[counter] = bucket.get(counter, 0) + amount
+    for key, *_, counter, scope, goal in ACHIEVEMENTS:
+        if key not in data["unlocked"] and _best(data, counter, scope) >= goal:
+            data["unlocked"][key] = now.isoformat(timespec="seconds")
+    data["days"] = dict(sorted(data["days"].items())[-KEEP_DAYS:])
+    return data
+
+
+def public(stored: dict | None) -> dict:
+    achievements = []
+    for key, title, description, counter, scope, goal in ACHIEVEMENTS:
+        unlocked = stored["unlocked"].get(key) if stored else None
+        value = goal if unlocked else min(goal, _best(stored, counter, scope)) if stored else 0
+        achievements.append({"id": key, "title": title, "description": description, "goal": goal,
+                             "value": value, "unlocked_at": unlocked})
+    return {"since": stored["since"] if stored else None, "achievements": achievements}

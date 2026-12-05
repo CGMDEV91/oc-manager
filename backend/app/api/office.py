@@ -19,7 +19,7 @@ from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
 from app.security.auth import SESSION_COOKIE, require_admin, require_proxy_token
-from app.services import quota_manager
+from app.services import office_progress, quota_manager
 from app.services.sections import of_alias
 from app.utils import as_utc, utcnow
 
@@ -40,6 +40,7 @@ ModelId = Annotated[str, StringConstraints(max_length=96,
 ProviderId = Annotated[str, StringConstraints(max_length=64, pattern=r"^[\p{L}\p{N}_@-][\p{L}\p{N} _.:@()+&-]*$")]
 Count = Annotated[int, Field(ge=0, le=10**12)]
 
+PROGRESS_KEY = "office_progress"   # counters only, see office_progress
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
 MAX_AGENTS = 50
@@ -127,11 +128,19 @@ def invalid(detail: str):
 
 
 @ingest_router.post("/events", dependencies=[Depends(require_proxy_token)])
-async def ingest(request: Request):
+async def ingest(request: Request, db: Session = Depends(get_db)):
     batch = await read_batch(request, Batch)
     if batch is None:
         return invalid("Invalid event batch")
-    return {"accepted": request.app.state.office.ingest(batch.src, [e.model_dump() for e in batch.events])}
+    hub = request.app.state.office
+    accepted = hub.ingest(batch.src, [e.model_dump() for e in batch.events])
+    if facts := hub.take_facts():
+        row = db.get(AppSetting, PROGRESS_KEY)
+        if row is None:
+            row = AppSetting(key=PROGRESS_KEY, value=None)
+            db.add(row)
+        row.value = office_progress.apply(row.value, facts, utcnow())
+    return {"accepted": accepted}
 
 
 @ingest_router.post("/agents", dependencies=[Depends(require_proxy_token)])
@@ -197,6 +206,19 @@ def write_prefs(prefs: Prefs, db: Session = Depends(get_db)):
     row.value = prefs.model_dump()
     db.flush()
     return row.value
+
+
+@router.get("/progress")
+def read_progress(db: Session = Depends(get_db)):
+    row = db.get(AppSetting, PROGRESS_KEY)
+    return office_progress.public(row.value if row else None)
+
+
+@router.delete("/progress")
+def reset_progress(db: Session = Depends(get_db)):
+    if row := db.get(AppSetting, PROGRESS_KEY):
+        db.delete(row)
+    return office_progress.public(None)
 
 
 @router.get("/agents")

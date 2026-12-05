@@ -3,6 +3,7 @@ import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
+import Achievements from '../office/Achievements'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
@@ -216,6 +217,7 @@ export default function Office() {
         </div>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
+      <Achievements demo={mode === 'demo'} />
       {loaded && <LookEditor agents={agents} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">

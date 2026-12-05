@@ -305,7 +305,8 @@ Each OpenCode session appears as a character; point at it (or tap it) to see its
 
 It works through a small plugin that the app writes next to **its own** OpenCode config (your `opencode.json` is not touched). After installing or updating, restart OpenCode so it loads it.
 
-- **Sent:** states, opaque session IDs, agent, tool and skill names, error codes. Only to this computer, kept in memory only.
+- **Sent:** states, opaque session IDs, agent, tool, skill, provider and model names, token counts and error codes. Only to this computer. Activity is kept in memory only.
+- **Stored for achievements:** counts per day and per agent name (tools, skills, subagents, turns, permission requests, recovered 429s). Erase them with **Reset progress**.
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
 - **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
@@ -323,6 +324,8 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 </details>
 
 **Make it yours:** pick the room with **Scene** (office, night shift, rooftop garden, beach, space station, snow cabin or forest camp) and open **Customize** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
+
+**Achievements:** open the panel under the room to see badges for work done (never for tokens spent). The server counts them also while the page is closed, starting from the update that added them. Demo shows example data.
 
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 

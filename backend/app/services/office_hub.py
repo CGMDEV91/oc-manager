@@ -1,6 +1,6 @@
 """In-memory state of the Office tab: which OpenCode sessions exist and what each one is doing.
 
-Nothing here is written to the database. A restart empties the office and the next events rebuild it.
+The session state is never written to the database (only the progress counters are, by the API). A restart empties the office and the next events rebuild it.
 Everything runs on the event loop, so no locks are needed.
 """
 import asyncio
@@ -34,6 +34,7 @@ class SessionState:
     provider: str | None = None
     model: str | None = None
     tokens: dict | None = None
+    limited: bool = False            # this turn met a 429
 
     def public(self) -> dict:
         data = {"session": self.session, "ts": self.ts, "busy": self.busy}
@@ -64,6 +65,32 @@ class OfficeHub:
         self.ring: deque[tuple[int, str]] = deque(maxlen=RING_SIZE)
         self.subscribers: set[Subscriber] = set()
         self._last_seq: OrderedDict[str, int] = OrderedDict()
+        self.facts: list[tuple[str, str | None, int]] = []   # progress not yet saved
+
+    def take_facts(self) -> list[tuple[str, str | None, int]]:
+        facts, self.facts = self.facts, []
+        return facts
+
+    def _count(self, kind: str, state: SessionState, event: dict, new: bool) -> None:
+        """What this event adds to the progress. Called before the state changes."""
+        agent = event.get("agent", state.agent)
+        add = lambda counter: self.facts.append((counter, agent, 1))
+        if event.get("parent") and (new or not state.parent):
+            add("subagents")
+        if kind == "tool.start":
+            add("tools")
+        elif kind == "skill.start":
+            add("skills")
+        elif kind == "wait.permission" and state.wait != "permission":
+            add("permissions")
+        elif kind == "error" and event.get("code") == 429:
+            state.limited = True
+        elif kind == "idle":
+            if state.busy and not (state.error and not state.error["retry"]):
+                add("turns")
+                if state.limited:
+                    add("recovered_429")
+            state.limited = False
 
     # ---------------------------------------------------------------- input
     def ingest(self, src: str, events: list[dict]) -> int:
@@ -93,10 +120,12 @@ class OfficeHub:
             if state is not None:
                 state.seen = self.clock()
             return
-        if state is None:
+        new = state is None
+        if new:
             while len(self.sessions) >= MAX_SESSIONS:
                 self._end(min(self.sessions.values(), key=lambda s: s.seen).session)
             state = self.sessions[sid] = SessionState(session=sid, ts=event["ts"], seen=self.clock())
+        self._count(kind, state, event, new)
         state.seen = self.clock()
         state.ts = max(state.ts, event["ts"])
         state.parent = event.get("parent", state.parent)
@@ -128,6 +157,8 @@ class OfficeHub:
             # A model change replaces both ids; one that could not be sent leaves them unknown, not stale.
             state.provider, state.model = event.get("provider"), event.get("model")
             state.tokens = event.get("tokens", state.tokens)
+        if state.busy and kind in ("busy", "tool.start", "skill.start"):
+            self.facts.append(("peak", None, sum(s.busy for s in self.sessions.values())))
         self._publish(event)
 
     # ---------------------------------------------------------------- lifetime
