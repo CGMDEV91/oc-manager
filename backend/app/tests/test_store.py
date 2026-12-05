@@ -1,6 +1,6 @@
 """Extensions store: what from the public registry can reach a config file, and the install round trip."""
 import json
-import time
+from urllib.parse import unquote
 
 import httpx
 import respx
@@ -56,41 +56,68 @@ def test_trust_and_review():
     assert mcp_store.review(open_remote, mcp_store.spec_of(open_remote))["risk"] == "low"
 
 
+def registry(servers):
+    """A registry that, like the real one, searches names by one piece of text and nothing else."""
+    def answer(request):
+        text = request.url.params.get("search", "").lower()
+        return httpx.Response(200, json={"servers": [e for e in servers if text in e["server"]["name"].lower()], "metadata": {}})
+
+    def one(request):
+        name, version = unquote(request.url.raw_path.decode().split("/v0.1/servers/")[1]).split("/versions/")
+        for e in servers:
+            if e["server"]["name"] == name and version in ("latest", e["server"]["version"]):
+                return httpx.Response(200, json=e)
+        return httpx.Response(404, json={})
+
+    respx.get(url__regex=rf"{REGISTRY}/v0\.1/servers/.+/versions/.+").mock(side_effect=one)
+    respx.get(url__startswith=f"{REGISTRY}/v0.1/servers").mock(side_effect=answer)
+
+
 @respx.mock
-def test_browse_install_and_remove(client, settings):
+def test_search_live_install_and_remove(client, settings):
     settings.mcp_registry_url = REGISTRY
-    respx.get(f"{REGISTRY}/v0.1/servers", params={"cursor": "next"}).mock(return_value=httpx.Response(200, json={"servers": [RISKY], "metadata": {}}))
-    respx.get(f"{REGISTRY}/v0.1/servers").mock(return_value=httpx.Response(200, json={"servers": [LOCAL, REMOTE], "metadata": {"nextCursor": "next"}}))
+    official = entry("io.modelcontextprotocol/fetch", packages=[npm()])
+    servers = [LOCAL, REMOTE, RISKY, official]
+    registry(servers)
     (settings.opencode_global_config_dir / "opencode.json").write_text(json.dumps({"mcp": {"files": {"type": "local"}}}))
     assert client.get("/api/store/mcp").status_code == 401
-    client.post("/api/store/refresh", headers=ADMIN)
-    for _ in range(100):
-        state = client.get("/api/store/status", headers=ADMIN).json()
-        if not state["refreshing"]:
-            break
-        time.sleep(0.02)
-    assert state["total"] == 3 and state["error"] is None
+    get = lambda **params: client.get("/api/store/mcp", params=params, headers=ADMIN).json()
 
-    found = client.get("/api/store/mcp", params={"order": "trusted"}, headers=ADMIN).json()
-    assert found["items"][0]["name"] == "com.acme/files" and found["total"] == 3
-    only = client.get("/api/store/mcp", params={"runs": "remote", "needs_key": "yes", "q": "search"}, headers=ADMIN).json()
-    assert [i["name"] for i in only["items"]] == ["io.github.someone/search"]
-    assert client.get("/api/store/mcp", params={"q": "%"}, headers=ADMIN).json()["total"] == 0
+    first = get()
+    assert first["featured"] and [i["name"] for i in first["items"]] == ["io.modelcontextprotocol/fetch"]
+    assert [i["name"] for i in get(runs="remote", needs_key="yes", q="search")["items"]] == ["io.github.someone/search"]
+    assert [i["trust"] for i in get(q="e")["items"]] == ["official", "verified", "community", "community"]
+    assert get(q="nothing-like-this")["items"] == []
 
     post = lambda **body: client.post("/api/store/mcp/install", json=body, headers=ADMIN)
     assert post(name="io.github.someone/helper", targets=["opencode"]).status_code == 409
-    r = post(name="com.acme/files", targets=["opencode", "claude-code"]).json()
+    assert post(name="com.acme/files", version="9.9.9", targets=["opencode"]).status_code == 404
+    r = post(name="com.acme/files", version="1.2.0", targets=["opencode", "claude-code"]).json()
     assert r["installed"][0]["key"] == "files-2"   # the user already has a server called "files"
     out = settings.opencode_config_path
     assert json.loads(out.read_text())["mcp"]["files-2"]["enabled"] is True
     claude = out.parent / "claude-mcp.json"
     assert list(json.loads(claude.read_text())["mcpServers"]) == ["files-2"]
+    assert get(q="files")["items"][0]["installed"] == "1.2.0"
 
     install_id = r["installed"][0]["id"]
+    assert client.get("/api/store/updates", headers=ADMIN).json() == {}
+    LOCAL_NEW = {**LOCAL, "server": {**LOCAL["server"], "version": "2.0.0"}}
+    servers[0] = LOCAL_NEW
+    assert client.get("/api/store/updates", headers=ADMIN).json() == {str(install_id): "2.0.0"}
+
     client.patch(f"/api/store/installed/{install_id}", json={"targets": ["claude-code"]}, headers=ADMIN)
     assert "mcp" not in json.loads(out.read_text())
     client.delete(f"/api/store/installed/{install_id}", headers=ADMIN)
     assert json.loads(claude.read_text()) == {"mcpServers": {}}
+
+
+@respx.mock
+def test_unreachable_registry_is_reported(client, settings):
+    settings.mcp_registry_url = REGISTRY
+    respx.get(url__startswith=REGISTRY).mock(side_effect=httpx.ConnectError("down"))
+    r = client.get("/api/store/mcp", params={"q": "x"}, headers=ADMIN)
+    assert r.status_code == 502 and "MCP Registry" in r.json()["detail"]
 
 
 def test_v2_config_nests_the_servers(settings):

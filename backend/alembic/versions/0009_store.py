@@ -1,4 +1,4 @@
-"""extensions store: cached catalogue and what was installed
+"""extensions store: what was installed
 
 Revision ID: 0009
 Revises: 0008
@@ -14,18 +14,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "store_items",
-        sa.Column("name", sa.String(200), primary_key=True),
-        sa.Column("title", sa.String(200), nullable=False),
-        sa.Column("description", sa.Text(), nullable=False),
-        sa.Column("version", sa.String(100), nullable=False),
-        sa.Column("trust", sa.Integer(), nullable=False),
-        sa.Column("runs", sa.String(10), nullable=False),
-        sa.Column("needs_key", sa.Boolean(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("data", sa.JSON(), nullable=False),
-    )
     op.create_table(
         "store_installs",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -43,4 +31,3 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("store_installs")
-    op.drop_table("store_items")

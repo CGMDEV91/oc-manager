@@ -343,9 +343,10 @@ is uppercase only.
   view is a separate spike.
 
 ## ADR-032 — Extensions store, first part: MCP servers
-- **Source**: the official MCP Registry (`/v0.1/servers`, latest versions), made for aggregators. Downloaded only
-  when the user asks, renewed at most daily while the Store is open, one request at a time. Cached in SQLite
-  (about 80,000 entries on 2026-12-05) and left out of backups.
+- **Source**: the official MCP Registry, **read live**: each search, detail, install and update check is a request.
+  No catalogue is stored (the user's choice; it has over 80,000 entries). Only installs are saved. The registry
+  searches names only and cannot filter or sort, so filters apply to the pages read (at most 5 per request) and
+  there is no global ordering. With nothing asked, the official namespaces are shown.
 - **Install**: written to the app's own OpenCode config (`mcp`, or `mcp.servers` for 2.x) and to `claude-mcp.json`,
   which `oc-manager claude` passes with `--mcp-config`. The user's files are only read, to avoid reusing a name.
 - **Untrusted input**: published strings with braces or `$` are refused, because both apps expand placeholders.
@@ -354,6 +355,6 @@ is uppercase only.
 - **Keys** are never stored: configs name environment variables the user sets.
 - **Review**: static checks of the published description only; code and tool descriptions are not read, and no
   scanner runs. Servers needing typed arguments or URL variables are shown as manual setup.
-- **Not offered**: ordering by installs or a category filter, since the registry has neither.
+- **Not offered**: ordering, a total count or a category filter.
 - **Not built yet**: skills and agents. They need files in the user's skill and agent folders, which the container
   can only read today.

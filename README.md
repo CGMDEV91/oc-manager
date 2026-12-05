@@ -302,7 +302,7 @@ Prefer light mode? Click the ☀️ button in the top right.
 
 ## 🧩 Store (MCP servers)
 
-**Store** lists the servers of the official [MCP Registry](https://registry.modelcontextprotocol.io) with search and filters. Press **Download catalogue** once (a few minutes). Open a server to see what it runs or connects to and its safety notes, then install it in OpenCode, Claude Code or both. **Installed** disables, updates or removes them.
+**Store** searches the official [MCP Registry](https://registry.modelcontextprotocol.io) live; nothing of it is saved, only what you install. The registry searches names only; the filters are applied to what it returns. Open a server to see what it runs or connects to and its safety notes, then install it in OpenCode, Claude Code or both. **Installed** disables, updates or removes them.
 
 - Only this app's own config files are written. In Claude Code the servers load when you start it with `oc-manager claude`.
 - Keys are not stored: set the environment variables each server names in the terminal where you start OpenCode or Claude Code.

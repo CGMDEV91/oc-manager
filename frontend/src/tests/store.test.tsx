@@ -14,11 +14,11 @@ function mock(installed: unknown[] = []) {
     const body = init.body ? JSON.parse(init.body) : undefined
     sent.push({ url, method: init.method ?? 'GET', body })
     const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
-    if (url.includes('/store/status')) return reply({ synced_at: new Date().toISOString(), error: null, refreshing: false, total: 1 })
+    if (url.includes('/store/updates')) return reply({})
     if (url.includes('/store/mcp/item')) return reply(detail)
     if (url.includes('/store/mcp/install')) return body.accept_risk ? reply({ installed: [], sync_error: null }) : reply({ detail: { message: 'High risk', reasons: detail.reasons } }, 409)
     if (url.includes('/store/installed')) return reply({ installed, sync_error: null })
-    return reply({ total: 1, page_size: 20, items: [item] })
+    return url.includes('cursor=more') ? reply({ next: null, featured: false, items: [{ ...item, name: 'com.acme/more', title: 'Acme more' }] }) : reply({ next: 'more', featured: true, items: [item] })
   })
   return sent
 }
@@ -39,8 +39,17 @@ describe('store', () => {
     await waitFor(() => expect(sent.some((s) => s.body?.accept_risk)).toBe(true))
   })
 
+  it('asks the registry for more and keeps what was shown', async () => {
+    const sent = mock()
+    render(<Store />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('Acme more')).toBeTruthy()
+    expect(screen.getByText('Acme files')).toBeTruthy()
+    expect(sent.filter((s) => s.url.includes('/store/mcp?'))).toHaveLength(2)
+  })
+
   it('lists what is installed and disables it', async () => {
-    const sent = mock([{ id: 7, name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, update: null, variables: [] }])
+    const sent = mock([{ id: 7, name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, variables: [] }])
     render(<Installed />)
     fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
     await waitFor(() => expect(sent.some((s) => s.method === 'PATCH' && s.body.enabled === false)).toBe(true))

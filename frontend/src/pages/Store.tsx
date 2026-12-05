@@ -1,21 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
 import { RiskTag, Tag, TargetBoxes, Variables } from '../components/store'
-import { Card, Empty, ErrorBox, fmtAgo, fmtNum, Page, toDate } from '../components/ui'
+import { Card, Empty, ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
-import { install, TRUST, type StoreDetail, type StoreItem, type StoreStatus, type Target } from '../services/store'
+import { install, TRUST, type StoreDetail, type StoreItem, type StoreResults, type Target } from '../services/store'
 
-const DAY = 24 * 3600_000
 const FILTERS = [
   { key: 'trust', label: 'Source', options: [['', 'Any source'], ['official', 'Official'], ['verified', 'Verified domain'], ['community', 'Community']] },
   { key: 'runs', label: 'Runs', options: [['', 'Local or remote'], ['local', 'On this computer'], ['remote', 'Remote service']] },
   { key: 'needs_key', label: 'Needs a key', options: [['', 'With or without key'], ['yes', 'Needs a key'], ['no', 'No key']] },
-  { key: 'order', label: 'Order', options: [['trusted', 'Most trusted'], ['updated', 'Recently updated'], ['name', 'Name']] },
 ] as const
-const START = { q: '', trust: '', runs: '', needs_key: '', order: 'trusted' }
+const START = { q: '', trust: '', runs: '', needs_key: '' }
+const TYPING_MS = 400   // one request when the user stops typing, not one per letter
 
 function Details({ item, onDone }: { item: StoreItem; onDone: () => void }) {
   const { data, error } = useLoad<StoreDetail>(`/store/mcp/item?name=${encodeURIComponent(item.name)}`)
@@ -27,7 +26,7 @@ function Details({ item, onDone }: { item: StoreItem; onDone: () => void }) {
   const add = async () => {
     setBusy(true); setFailed(null)
     try {
-      const result = await install(item.name, targets)
+      const result = await install(item.name, data.version, targets)
       if (!result) return
       if (result.sync_error) setFailed(`Installed, but a config file could not be written: ${result.sync_error}`)
       else setNote('Installed. Restart OpenCode, or start Claude Code with oc-manager claude.')
@@ -66,35 +65,40 @@ function Details({ item, onDone }: { item: StoreItem; onDone: () => void }) {
 
 export default function Store() {
   const [filters, setFilters] = useState(START)
-  const [page, setPage] = useState(1)
   const [open, setOpen] = useState<string | null>(null)
-  const query = new URLSearchParams({ ...filters, page: String(page) }).toString()
-  const status = useLoad<StoreStatus>('/store/status', 3000)
-  const list = useLoad<{ total: number; page_size: number; items: StoreItem[] }>(`/store/mcp?${query}`)
-  const state = status.data
-  const set = (change: Partial<typeof START>) => { setFilters((f) => ({ ...f, ...change })); setPage(1); setOpen(null) }
-  const refresh = async () => { await api('/store/refresh', 'POST'); await status.reload() }
+  const [found, setFound] = useState<StoreResults | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const asked = useRef(0)   // answers to an older search are ignored
 
-  // An old catalogue is renewed on its own; the first download is the user's choice.
-  const stale = !!state?.synced_at && !state.refreshing && !state.error && Date.now() - toDate(state.synced_at).getTime() > DAY
-  useEffect(() => { if (stale) void refresh() }, [stale])   // eslint-disable-line react-hooks/exhaustive-deps
-  const synced = state?.synced_at
-  useEffect(() => { void list.reload() }, [synced])   // eslint-disable-line react-hooks/exhaustive-deps
+  const ask = async (cursor: string, before: StoreItem[]) => {
+    const mine = ++asked.current
+    setBusy(true); setError(null)
+    try {
+      const result = await api<StoreResults>(`/store/mcp?${new URLSearchParams({ ...filters, cursor })}`)
+      if (mine !== asked.current) return
+      const known = new Set(before.map((i) => i.name))
+      setFound({ ...result, items: [...before, ...result.items.filter((i) => !known.has(i.name))] })
+    } catch (e) {
+      if (mine === asked.current) setError((e as Error).message)
+    } finally {
+      if (mine === asked.current) setBusy(false)
+    }
+  }
+  useEffect(() => {
+    const t = setTimeout(() => void ask('', []), filters.q ? TYPING_MS : 0)
+    return () => clearTimeout(t)
+  }, [filters])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.page_size)) : 1
+  const set = (change: Partial<typeof START>) => { setFilters((f) => ({ ...f, ...change })); setOpen(null) }
+  const installed = (name: string) => setFound((f) => f && { ...f, items: f.items.map((i) => (i.name === name ? { ...i, installed: i.version } : i)) })
+
   return (
-    <Page title="Store" help={HELP.store} subtitle="MCP servers from the official MCP Registry. Skills and agents are not available yet." actions={state && (
-      <>
-        <span className="muted text-xs">{state.total ? `${fmtNum(state.total)} servers, updated ${fmtAgo(state.synced_at)}` : ''}</span>
-        <button className="btn" disabled={state.refreshing} onClick={() => void refresh()}>
-          <Icon name="refresh" size={14} />{state.refreshing ? 'Downloading…' : state.total ? 'Refresh' : 'Download catalogue'}
-        </button>
-      </>
-    )}>
-      <ErrorBox error={status.error ?? list.error ?? state?.error ?? null} />
+    <Page title="Store" help={HELP.store} subtitle="MCP servers, searched live in the official MCP Registry. Skills and agents are not available yet.">
+      <ErrorBox error={error} />
       <Card>
         <div className="flex flex-wrap gap-2">
-          <input className="input w-full sm:!w-64" type="search" aria-label="Search" placeholder="Search by name or what it does" value={filters.q}
+          <input className="input w-full sm:!w-64" type="search" aria-label="Search" placeholder="Search by name, for example github" value={filters.q}
             onChange={(e) => set({ q: e.target.value })} />
           {FILTERS.map((f) => (
             <div key={f.key} className="w-full sm:w-52">
@@ -102,10 +106,12 @@ export default function Store() {
             </div>
           ))}
         </div>
-        {state?.total === 0 && <Empty icon="download">{state.refreshing ? 'Downloading the catalogue. This takes a few minutes the first time.' : 'The catalogue is not downloaded yet.'}</Empty>}
-        {!!state?.total && list.data?.total === 0 && <Empty icon="info">Nothing matches.</Empty>}
-        <ul className="mt-3 max-h-[65vh] space-y-2 overflow-y-auto pr-1" aria-label="MCP servers">
-          {list.data?.items.map((item) => (
+        <p role="status" className="muted mt-3 text-xs">
+          {busy ? 'Searching the registry…' : found?.featured ? 'Official servers. Type to search the whole registry.' : found ? `${found.items.length} shown${found.next ? ', there may be more' : ''}` : ''}
+        </p>
+        {!busy && !error && found?.items.length === 0 && <Empty icon="info">{found.next ? 'Nothing matches so far.' : 'Nothing matches.'}</Empty>}
+        <ul className="mt-2 max-h-[65vh] space-y-2 overflow-y-auto pr-1" aria-label="MCP servers">
+          {found?.items.map((item) => (
             <li key={item.name} className="rounded-xl border border-[var(--border)] p-3">
               <button type="button" className="w-full text-left" aria-expanded={open === item.name} onClick={() => setOpen(open === item.name ? null : item.name)}>
                 <span className="flex flex-wrap items-center gap-2">
@@ -121,15 +127,13 @@ export default function Store() {
                 </span>
                 {open !== item.name && <span className="muted mt-1 line-clamp-1 text-sm">{item.description}</span>}
               </button>
-              {open === item.name && <Details item={item} onDone={() => void list.reload()} />}
+              {open === item.name && <Details item={item} onDone={() => installed(item.name)} />}
             </li>
           ))}
         </ul>
-        {pages > 1 && (
-          <div className="mt-3 flex items-center justify-center gap-3 text-sm">
-            <button className="btn btn-sm" disabled={page <= 1} onClick={() => { setPage(page - 1); setOpen(null) }}><Icon name="back" size={14} />Previous</button>
-            <span className="num">Page {page} of {fmtNum(pages)}</span>
-            <button className="btn btn-sm" disabled={page >= pages} onClick={() => { setPage(page + 1); setOpen(null) }}>Next<Icon name="forward" size={14} /></button>
+        {found?.next && (
+          <div className="mt-3 flex justify-center">
+            <button className="btn btn-sm" disabled={busy} onClick={() => void ask(found.next!, found.items)}><Icon name="plus" size={14} />Load more</button>
           </div>
         )}
       </Card>

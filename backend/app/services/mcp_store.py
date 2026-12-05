@@ -1,4 +1,4 @@
-"""MCP servers from the official MCP Registry (ADR-032).
+"""MCP servers from the official MCP Registry, read live and never stored (ADR-032).
 
 Everything a publisher wrote is untrusted. Only plain strings reach a config file: OpenCode and Claude Code expand
 `{env:..}`, `{file:..}` and `${..}`, so a published value with braces or `$` is refused and the only placeholders
@@ -7,17 +7,17 @@ server is downloaded or run by this app.
 """
 import re
 import unicodedata
-from datetime import datetime
+from urllib.parse import quote
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import StoreInstall, StoreItem
-from app.utils import utcnow
+from app.models import StoreInstall
 
-PAGE = 100
-MAX_PAGES = 1000
+PAGE = 20          # results asked for when nothing is filtered here
+FILTER_PAGE = 100  # the registry cannot filter, so more is read and filtered here
+MAX_PAGES = 5      # per search: the user asks for more instead of this app reading on
 TARGETS = ("opencode", "claude-code")
 OFFICIAL = ("io.modelcontextprotocol", "io.github.modelcontextprotocol")
 TRUST = {2: "official", 1: "verified", 0: "community"}
@@ -210,44 +210,74 @@ def review(server: dict, spec: dict | None) -> dict:
 
 
 def item_of(entry: dict) -> dict | None:
+    """A registry entry, checked, as the app uses it. None when it is not one to offer."""
     server = entry.get("server") or {}
     meta = (entry.get("_meta") or {}).get("io.modelcontextprotocol.registry/official") or {}
     name, version = server.get("name") or "", server.get("version") or ""
     if not _NAME.fullmatch(name) or not _VERSION.fullmatch(version) or meta.get("status", "active") != "active":
         return None
     spec = spec_of(server)
-    try:
-        updated = datetime.fromisoformat((meta.get("updatedAt") or "").replace("Z", "+00:00"))
-    except ValueError:
-        updated = utcnow()
     return {"name": name, "title": str(server.get("title") or name.split("/")[-1])[:200],
-            "description": str(server.get("description") or "")[:2000], "version": version, "trust": trust_of(name),
-            "runs": spec["type"] if spec else "", "needs_key": bool(spec and variables("x", spec)),
-            "updated_at": updated, "data": server}
+            "publisher": name.split("/")[0], "description": str(server.get("description") or "")[:2000],
+            "version": version, "trust": TRUST[trust_of(name)], "runs": spec["type"] if spec else "",
+            "needs_key": bool(spec and variables("x", spec)), "updated_at": meta.get("updatedAt"),
+            "risk": review(server, spec)["risk"], "data": server}
 
 
-async def download(http: httpx.AsyncClient, base_url: str) -> list[dict]:
-    """Every latest version in the registry, one page after another (no parallel requests)."""
-    items: dict[str, dict] = {}
-    cursor = None
-    for _ in range(MAX_PAGES):
-        r = await http.get(f"{base_url.rstrip('/')}/v0.1/servers", timeout=30.0,
-                           params={"limit": PAGE, "version": "latest", **({"cursor": cursor} if cursor else {})})
+async def _get(http: httpx.AsyncClient, url: str, params: dict | None = None) -> dict | None:
+    try:
+        r = await http.get(url, params=params, timeout=20.0)
+        if r.status_code == 404:
+            return None
         r.raise_for_status()
-        body = r.json()
-        for entry in body.get("servers") or []:
-            item = item_of(entry)
-            if item:
-                items[item["name"]] = item
-        cursor = (body.get("metadata") or {}).get("nextCursor")
-        if not cursor:
-            return list(items.values())
-    raise StoreError("The registry has more pages than this app reads")
+        return r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise StoreError(f"The MCP Registry could not be read ({type(exc).__name__}). Try again later.") from exc
 
 
-def replace_catalogue(session: Session, items: list[dict]) -> None:
-    session.execute(delete(StoreItem))
-    session.add_all(StoreItem(**i) for i in items)
+async def fetch(http: httpx.AsyncClient, base_url: str, name: str, version: str = "latest") -> dict | None:
+    """One server, as published right now."""
+    if not _NAME.fullmatch(name) or not _VERSION.fullmatch(version):
+        return None
+    body = await _get(http, f"{base_url.rstrip('/')}/v0.1/servers/{quote(name, safe='')}/versions/{quote(version, safe='')}")
+    return item_of(body) if body else None
+
+
+async def search(http: httpx.AsyncClient, base_url: str, q: str = "", trust: str = "", runs: str = "",
+                 needs_key: str = "", cursor: str = "") -> dict:
+    """Asks the registry, keeping nothing. It only searches names, by one piece of text; the rest is filtered here.
+    With nothing asked, the official servers are shown."""
+    words = q.lower().split()[:6]
+    featured = not (words or trust or runs or needs_key or cursor)
+    if featured:
+        trust = "official"
+
+    def wanted(item: dict) -> bool:
+        return (all(w in item["name"].lower() for w in words) and (not trust or item["trust"] == trust)
+                and (not runs or item["runs"] == runs) and (not needs_key or item["needs_key"] == (needs_key == "yes")))
+
+    url = f"{base_url.rstrip('/')}/v0.1/servers"
+    # Official servers live in known namespaces, so they are asked for directly instead of read through.
+    queries = [namespace + "/" for namespace in OFFICIAL] if trust == "official" else [max(words, key=len, default="")]
+    limit = FILTER_PAGE if trust or runs or needs_key or len(words) > 1 else PAGE
+    found: dict[str, dict] = {}
+    following = None
+    for text in queries:
+        following = cursor if trust != "official" else ""
+        for _ in range(MAX_PAGES):
+            params = {"limit": limit, "version": "latest", **({"search": text} if text else {}),
+                      **({"cursor": following} if following else {})}
+            body = await _get(http, url, params) or {}
+            for entry in body.get("servers") or []:
+                item = item_of(entry)
+                if item and wanted(item):
+                    found[item["name"]] = item
+            following = (body.get("metadata") or {}).get("nextCursor")
+            if not following or len(found) >= PAGE:
+                break
+    order = {"official": 0, "verified": 1, "community": 2}
+    items = sorted(found.values(), key=lambda i: (order[i["trust"]], not i["runs"]))
+    return {"items": items, "next": following if trust != "official" else None, "featured": featured}
 
 
 def claude_config(session: Session) -> dict:

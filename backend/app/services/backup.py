@@ -9,7 +9,7 @@ from app.database import Base
 from app.security.crypto import CredentialCipher
 from app.utils import utcnow
 
-EXCLUDED_TABLES = {"dashboard_users", "dashboard_sessions", "store_items"}  # the catalogue is only a cache
+EXCLUDED_TABLES = {"dashboard_users", "dashboard_sessions"}
 VERSION = 1
 
 

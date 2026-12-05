@@ -11,6 +11,8 @@ export default function InstalledPage() {
   const { data, error, reload } = useLoad<InstalledList>('/store/installed')
   const [failed, setFailed] = useState<string | null>(null)
   const [changed, setChanged] = useState(false)
+  // Asked to the registry live; without an answer there is simply no update button.
+  const { data: newer, reload: recheck } = useLoad<Record<string, string>>('/store/updates')
   const run = async (action: () => Promise<InstalledList | null>) => {
     setFailed(null)
     try {
@@ -19,6 +21,7 @@ export default function InstalledPage() {
       if (result.sync_error) setFailed(`A config file could not be written: ${result.sync_error}`)
       setChanged(true)
       await reload()
+      await recheck()
     } catch (e) { setFailed((e as Error).message) }
   }
   const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
@@ -44,7 +47,7 @@ export default function InstalledPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />
                 <span className="flex flex-wrap gap-2">
-                  {i.update && <button className="btn btn-primary btn-sm" onClick={() => void run(() => install(i.name, i.targets))}><Icon name="refresh" size={14} />Update to {i.update}</button>}
+                  {newer?.[i.id] && <button className="btn btn-primary btn-sm" onClick={() => void run(() => install(i.name, newer[i.id], i.targets))}><Icon name="refresh" size={14} />Update to {newer[i.id]}</button>}
                   <button className="btn btn-sm" onClick={() => void patch(i, { enabled: !i.enabled })}><Icon name="power" size={14} />{i.enabled ? 'Disable' : 'Enable'}</button>
                   <button className="btn btn-danger btn-sm" onClick={() => remove(i)}><Icon name="trash" size={14} />Remove</button>
                 </span>
