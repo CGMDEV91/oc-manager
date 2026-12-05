@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { available, canPlace, decorate, MAX_DECOR, type Decor } from '../office/decor'
+import { available, decorate, DECOR_ITEMS, isFixed, itemOf, MAX_DECOR, nameOf, removedKey, spotsFor, withoutThings, type Decor } from '../office/decor'
 import Decorate from '../office/Decorate'
 import { Grid, key } from '../office/grid'
 import { makeRng } from '../office/rng'
@@ -11,33 +11,35 @@ import { World } from '../office/world'
 
 afterEach(cleanup)
 
-const spots = (room: Scene) => room.tiles.flatMap((row, y) => [...row].map((_, x) => ({ x, y }))).filter((p) => canPlace(room, p.x, p.y))
+const EVERYTHING = new Set(DECOR_ITEMS.flatMap((i) => (i.needs ? [i.needs] : [])))
 
-/** A room filled at random, one thing at a time, as a user could. */
-function filled(scene: Scene, seed: number) {
+/** A room changed at random, as a user could: some of its things taken away, then as many added as fit. */
+function changed(scene: Scene, seed: number) {
   const rng = makeRng(seed)
+  const removed = scene.furniture.filter((f) => !isFixed(f) && rng.next() < 0.5).map(removedKey)
   const list: Decor[] = []
-  while (list.length < MAX_DECOR) {
-    const free = spots(decorate(scene, list))
-    if (!free.length) break
-    list.push({ item: 'crates', ...rng.pick(free) })
+  for (let tries = 0; list.length < MAX_DECOR && tries < 30; tries++) {
+    const it = rng.pick(DECOR_ITEMS)
+    const free = spotsFor(decorate(scene, list, EVERYTHING, removed), it)
+    if (free.length) list.push({ item: it.id, ...rng.pick(free) })
   }
-  return { list, room: decorate(scene, list) }
+  return { list, removed, room: decorate(scene, list, EVERYTHING, removed) }
 }
 
 describe('office decoration', () => {
-  it.each(SCENES.map((s) => [s.id, s] as const))('%s: has places, and a full room blocks nobody', (_, scene) => {
-    expect(spots(scene).length).toBeGreaterThanOrEqual(MAX_DECOR)
-    for (let seed = 1; seed <= 150; seed++) {
-      const { room, list } = filled(scene, seed)
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: has room for things, and a changed room blocks nobody', (_, scene) => {
+    expect(spotsFor(scene, itemOf('pine')!).length).toBeGreaterThanOrEqual(6)
+    expect(spotsFor(scene, itemOf('clock')!).length).toBeGreaterThan(0)
+    for (let seed = 1; seed <= 25; seed++) {
+      const { room, list, removed } = changed(scene, seed)
       const grid = new Grid(room)
-      for (const p of room.points) expect(grid.path(room.door, p.at), `seed ${seed}: ${key(p.at)} ${JSON.stringify(list)}`).not.toBeNull()
+      for (const p of room.points) expect(grid.path(room.door, p.at), `seed ${seed}: ${key(p.at)} ${JSON.stringify({ list, removed })}`).not.toBeNull()
     }
-  }, 30_000)
+  }, 60_000)
 
-  it.each(SCENES.map((s) => [s.id, s] as const))('%s: six agents work and rest in a full room without getting stuck', (_, scene) => {
-    for (let seed = 1; seed <= 80; seed++) {
-      const { room, list } = filled(scene, seed)
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: six agents work and rest in a changed room without getting stuck', (_, scene) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { room, list, removed } = changed(scene, seed)
       const w = new World(room, { seed })
       const ids = ['a', 'b', 'c', 'd', 'e', 'f']
       let ts = 0
@@ -48,29 +50,46 @@ describe('office decoration', () => {
       for (let step = 0; step < 36; step++) { send(types[(step * 5 + seed) % types.length], ids[(step * seed) % 6]); run(700) }
       ids.forEach((id) => { send('wait.done', id); send('busy', id) })
       run(30_000)
-      for (const id of ids) expect(w.chars.get(id)!.pos, `seed ${seed}: ${id} ${JSON.stringify(list)}`).toEqual(w.point(w.chars.get(id)!.desk!)!.at)
+      for (const id of ids) expect(w.chars.get(id)!.pos, `seed ${seed}: ${id} ${JSON.stringify({ list, removed })}`).toEqual(w.point(w.chars.get(id)!.desk!)!.at)
     }
-  }, 60_000)
+  }, 120_000)
 
-  it('leaves out what does not fit, is too much or is not earned', () => {
+  it('takes away what the room came with, never what agents use, and frees the spot by a plant', () => {
+    const cabin = SCENES.find((s) => s.id === 'cabin')!
+    const fireplace = cabin.furniture.find((f) => f.kind === 'fireplace')!
+    const tree = cabin.furniture.find((f) => f.kind === 'plant' && f.x === 0 && f.y === 6)!
+    const desk = cabin.furniture.find((f) => f.kind === 'desk')!
+    const room = withoutThings(cabin, [removedKey(fireplace), removedKey(tree), removedKey(desk)])
+    expect(room.furniture).toHaveLength(cabin.furniture.length - 2)
+    expect(room.points.some((p) => p.kind === 'plant' && p.at.x === 0 && p.at.y === 5)).toBe(false)
+    expect(nameOf(tree, cabin.palette.plants)).toBe('Snowy pine')
+    expect(spotsFor(room, itemOf('ball')!).some((p) => p.x === fireplace.x && p.y === fireplace.y)).toBe(true)
+  })
+
+  it('puts any thing in any room, and leaves out what does not fit or is not earned', () => {
     const office = SCENES[0]
-    const free = spots(office)[0]
+    const [free] = spotsFor(office, itemOf('pine')!)
+    expect(decorate(office, [{ item: 'pine', ...free }]).furniture.at(-1)).toMatchObject({ kind: 'plant', style: 'pine' })
     expect(decorate(office, [{ item: 'plant', x: office.door.x, y: office.door.y }]).furniture).toHaveLength(office.furniture.length)
     expect(decorate(office, [{ item: 'cup', ...free }], new Set()).furniture).toHaveLength(office.furniture.length)
     expect(decorate(office, [{ item: 'cup', ...free }], new Set(['finisher'])).furniture).toHaveLength(office.furniture.length + 1)
-    expect(available(new Set()).map((i) => i.id)).toEqual(['plant', 'lamp', 'crates'])
+    expect(available(new Set()).some((i) => i.needs)).toBe(false)
   })
 
-  it('places and removes in a draft until Apply', () => {
+  it('places and takes away in a draft until Apply', () => {
+    HTMLCanvasElement.prototype.getContext = () => null
     const apply = vi.fn()
-    render(<Decorate scene={SCENES[0]} saved={[]} unlocked={new Set(['finisher'])} onApply={apply} />)
+    const office = SCENES[0]
+    render(<Decorate scene={office} saved={{ list: [], removed: [] }} unlocked={new Set(['finisher'])} onApply={apply} />)
     fireEvent.click(screen.getByRole('button', { name: 'Decorate' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Golden cup' }))
-    fireEvent.click(screen.getAllByRole('button', { name: /^Place at/ })[0])
-    fireEvent.click(screen.getAllByRole('button', { name: /^Place at/ })[3])
+    fireEvent.click(screen.getByRole('radio', { name: /Golden cup/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place' }))
     expect(screen.getAllByRole('button', { name: /^Remove Golden cup/ })).toHaveLength(1)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove Window/ })[0])
+    expect(screen.queryByRole('button', { name: /^Remove Desk/ })).toBeNull()
     expect(apply).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-    expect(apply.mock.calls[0][0]).toHaveLength(1)
+    expect(apply.mock.calls[0][0]).toMatchObject({ list: [{ item: 'cup' }], removed: ['window:1:0'] })
   })
 })

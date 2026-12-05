@@ -1,29 +1,131 @@
-/** Collapsed "Decorate" panel: pick a thing, then a free tile on the plan of the room. Nothing changes until Apply. */
-import { useState } from 'react'
-import { available, canPlace, decorate, DECOR_ITEMS, MAX_DECOR, type Decor, type DecorId } from './decor'
-import type { Scene } from './types'
+/** Collapsed "Decorate" panel: the room without agents, with its grid. Pick a thing and click where it goes; click a
+ *  thing to take it away. Locked things are what agents use. Nothing changes in the office until Apply. */
+import { useEffect, useRef, useState } from 'react'
+import { Select } from '../components/select'
+import {
+  available, canPlace, decorate, DECOR_ITEMS, ghostOf, GROUPS, isFixed, itemOf, MAX_DECOR, nameOf, removedKey, spotsFor, thingAt,
+  type Decor, type DecorItem,
+} from './decor'
+import { paintRoom, paintThing } from './render'
+import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Pt, type Scene } from './types'
 
-const label = (id: string) => DECOR_ITEMS.find((i) => i.id === id)?.label ?? id
-const NAMES: Record<string, string> = { desk: 'D', chair: '·', door: '⌂' }
+export type Decoration = { list: Decor[]; removed: string[] }
+
+const OK = '#4ade80', NO = '#f87171'
+const at = (p: Pt) => `column ${p.x + 1}, row ${p.y + 1}`
+
+/** A little picture of a thing, drawn with the art of the rooms. */
+function Thumb({ it, palette }: { it: DecorItem; palette: Scene['palette'] }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const w = it.w * TILE + 8, h = it.h * TILE + 16
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, w, h)
+    ctx.save()
+    ctx.translate(4, 14)  // things reach above their tile (trees, the fireplace)
+    paintThing(ctx, ghostOf(it, { x: 0, y: 0 }), palette)
+    ctx.restore()
+  }, [it, palette, w, h])
+  return <canvas ref={ref} aria-hidden width={w} height={h} className="h-10 w-auto" style={{ imageRendering: 'pixelated' }} />
+}
+
+/** Draws the plan: the room, its grid, what is locked, where the thing fits and what the pointer is on. */
+function paintPlan(ctx: CanvasRenderingContext2D, room: Scene, it: DecorItem | undefined, spots: Pt[], hover: Pt | null, full: boolean) {
+  ctx.imageSmoothingEnabled = false
+  paintRoom(ctx, room)
+  ctx.fillStyle = 'rgba(255,255,255,0.14)'
+  for (let x = TILE; x < SCREEN_W; x += TILE) ctx.fillRect(x, 0, 1, SCREEN_H)
+  for (let y = TILE; y < SCREEN_H; y += TILE) ctx.fillRect(0, y, SCREEN_W, 1)
+  for (const f of room.furniture.filter(isFixed)) {
+    ctx.fillStyle = 'rgba(12,8,24,0.45)'
+    ctx.fillRect(f.x * TILE, f.y * TILE, f.w * TILE, f.h * TILE)
+    lock(ctx, f.x * TILE + (f.w * TILE) / 2 - 3, f.y * TILE + (f.h * TILE) / 2 - 3)
+  }
+  if (it && !full) for (const p of spots) {
+    ctx.fillStyle = OK
+    ctx.fillRect(p.x * TILE + 6, p.y * TILE + 7, 4, 2)
+    ctx.fillRect(p.x * TILE + 7, p.y * TILE + 6, 2, 4)
+  }
+  if (!hover) return
+  const thing = thingAt(room, hover)
+  if (thing && !isFixed(thing)) return outline(ctx, thing, NO)
+  if (!it || thing) return
+  const anchor = anchorFor(it, hover)
+  const fits = !full && spots.some((p) => p.x === anchor.x && p.y === anchor.y)
+  if (fits) { ctx.globalAlpha = 0.8; paintThing(ctx, ghostOf(it, anchor), room.palette); ctx.globalAlpha = 1 }
+  outline(ctx, { x: anchor.x, y: anchor.y, w: it.w, h: it.h }, fits ? OK : NO)
+}
+
+function outline(ctx: CanvasRenderingContext2D, f: { x: number; y: number; w: number; h: number }, colour: string) {
+  ctx.strokeStyle = colour
+  ctx.lineWidth = 1
+  ctx.strokeRect(f.x * TILE + 0.5, f.y * TILE + 0.5, f.w * TILE - 1, f.h * TILE - 1)
+}
+
+/** 6x6 padlock. */
+function lock(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = '#e9e4ff'
+  ctx.fillRect(x + 1, y, 4, 1); ctx.fillRect(x + 1, y, 1, 3); ctx.fillRect(x + 4, y, 1, 3); ctx.fillRect(x, y + 2, 6, 4)
+  ctx.fillStyle = '#1d1628'; ctx.fillRect(x + 2, y + 3, 2, 2)
+}
+
+/** Things on the wall hang from the top; others start at the tile pointed at. */
+const anchorFor = (it: DecorItem, p: Pt): Pt => (it.place === 'wall' ? { x: p.x, y: 0 } : p)
 
 export default function Decorate({ scene, saved, unlocked, onApply }: {
-  scene: Scene; saved: Decor[]; unlocked: Set<string>; onApply: (list: Decor[]) => void
+  scene: Scene; saved: Decoration; unlocked: Set<string>; onApply: (d: Decoration) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<{ scene: string; list: Decor[] } | null>(null)
-  const [item, setItem] = useState<DecorId>('plant')
-  const list = draft?.scene === scene.id ? draft.list : saved
-  const changed = list !== saved
-  const room = decorate(scene, list, unlocked)
-  const placed = room.furniture.filter((f) => f.kind === 'decor')
-  const edit = (next: Decor[]) => setDraft({ scene: scene.id, list: next })
+  const [draft, setDraft] = useState<(Decoration & { scene: string }) | null>(null)
+  const [chosen, setChosen] = useState('pine')
+  const [hover, setHover] = useState<Pt | null>(null)
+  const [where, setWhere] = useState('')
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const now = draft?.scene === scene.id ? draft : saved
+  const changed = draft?.scene === scene.id
+  const room = decorate(scene, now.list, unlocked, now.removed)
+  const added = room.furniture.filter((f) => f.tag?.startsWith('added:'))
+  const it = itemOf(chosen)
+  const usable = it && (!it.needs || unlocked.has(it.needs)) ? it : undefined
+  // A trophy is one of a kind: placing it again moves it, so its places are those of the room without it.
+  const others = usable?.needs ? now.list.filter((d) => d.item !== usable.id) : now.list
+  const base = others === now.list ? room : decorate(scene, others, unlocked, now.removed)
+  const full = base.furniture.filter((f) => f.tag?.startsWith('added:')).length >= MAX_DECOR
+  const spots = usable && !full ? spotsFor(base, usable) : []
+  const edit = (next: Decoration) => setDraft({ ...next, scene: scene.id })
 
-  const click = (x: number, y: number) => {
-    if (list.some((d) => d.x === x && d.y === y)) return edit(list.filter((d) => d.x !== x || d.y !== y))
-    // A trophy is one of a kind: placing it again moves it.
-    const rest = DECOR_ITEMS.find((i) => i.id === item)?.needs ? list.filter((d) => d.item !== item) : list
-    edit([...rest, { item, x, y }])
+  useEffect(() => {
+    const ctx = open ? canvas.current?.getContext('2d') : null
+    if (ctx) paintPlan(ctx, room, usable, spots, hover, full)
+  })
+
+  const remove = (f: Furniture) => {
+    if (f.tag?.startsWith('added:')) {
+      const i = Number(f.tag.slice(6))
+      return edit({ ...now, list: now.list.filter((_, k) => k !== i) })
+    }
+    edit({ ...now, removed: [...now.removed, removedKey(f)] })
   }
+  const place = (p: Pt) => {
+    if (!usable || full || !canPlace(base, usable, p)) return
+    edit({ ...now, list: [...others, { item: usable.id, x: p.x, y: p.y }] })
+  }
+  const tileOf = (ev: React.PointerEvent<HTMLCanvasElement>): Pt | null => {
+    const r = ev.currentTarget.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const x = Math.floor(((ev.clientX - r.left) * SCREEN_W) / r.width / TILE), y = Math.floor(((ev.clientY - r.top) * SCREEN_H) / r.height / TILE)
+    return x >= 0 && y >= 0 && x < scene.tiles[0].length && y < scene.tiles.length ? { x, y } : null
+  }
+  const click = (p: Pt | null) => {
+    if (!p) return
+    const thing = thingAt(room, p)
+    if (thing && !isFixed(thing)) return remove(thing)
+    if (!thing && usable) place(anchorFor(usable, p))  // the tile of a trophy being moved is taken: click elsewhere
+  }
+  const removable = room.furniture.filter((f) => !isFixed(f))
+  const choices = spots.map((p) => ({ value: `${p.x},${p.y}`, label: at(p) }))
+  const target = choices.some((c) => c.value === where) ? where : choices[0]?.value ?? ''
 
   return (
     <section className="card">
@@ -34,40 +136,52 @@ export default function Decorate({ scene, saved, unlocked, onApply }: {
           {changed && <span className="muted ml-auto text-xs font-normal">Unsaved changes</span>}
         </button>
       </h2>
-      {open && <div id="office-decorate" className="mt-3">
-        <p className="muted mb-3 text-xs">
-          Choose a thing and click a <b>+</b> on the plan of <b>{scene.name}</b>; click it again to take it away. Up to {MAX_DECOR} per room.
-          Only places that block nobody are offered. Trophies are earned with achievements.
+      {open && <div id="office-decorate" className="mt-3 space-y-3">
+        <p className="muted text-xs">
+          <b>{scene.name}</b> without agents. Pick a thing and click a green <b>+</b> to put it there; click anything that is not locked to take it away,
+          what the room came with too. Locked things are the ones agents use. Only places that block nobody are offered. Up to {MAX_DECOR} added things per room.
         </p>
-        <div role="radiogroup" aria-label="Thing to place" className="mb-3 flex flex-wrap gap-2">
-          {available(unlocked).map((i) => (
-            <button key={i.id} type="button" role="radio" aria-checked={item === i.id} className={`btn btn-sm ${item === i.id ? 'btn-primary' : ''}`} onClick={() => setItem(i.id)}>{i.label}</button>
-          ))}
-        </div>
-        <div className="overflow-x-auto">
-          <div role="group" aria-label="Plan of the room" className="grid w-max gap-0.5" style={{ gridTemplateColumns: `repeat(${scene.tiles[0].length}, 1.75rem)` }}>
-            {scene.tiles.flatMap((row, y) => [...row].map((tile, x) => {
-              const here = placed.find((f) => f.x === x && f.y === y)
-              const free = !here && placed.length < MAX_DECOR && canPlace(room, x, y)
-              const at = `column ${x + 1}, row ${y + 1}`
-              if (here || free) return (
-                <button key={`${x},${y}`} type="button" className={`h-7 rounded border border-[var(--border-strong)] text-xs font-bold ${here ? 'btn-primary' : ''}`}
-                  aria-label={here ? `Remove ${label(here.item!)} at ${at}` : `Place at ${at}`} title={here ? label(here.item!) : at} onClick={() => click(x, y)}>
-                  {here ? label(here.item!).slice(0, 2) : '+'}
-                </button>
-              )
-              const furniture = scene.furniture.find((f) => f.kind !== 'rug' && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h)
-              return (
-                <span key={`${x},${y}`} aria-hidden className="muted grid h-7 place-items-center rounded text-[10px]"
-                  style={{ background: tile === '#' || furniture ? 'var(--surface-2)' : 'transparent' }}>{furniture ? NAMES[furniture.kind] ?? '▪' : ''}</span>
-              )
-            }))}
+        {GROUPS.map((group) => (
+          <div key={group}>
+            <div className="eyebrow mb-1.5">{group}</div>
+            <div role="radiogroup" aria-label={group} className="flex flex-wrap gap-2">
+              {DECOR_ITEMS.filter((i) => i.group === group).map((i) => {
+                const locked = !available(unlocked).includes(i)
+                return (
+                  <button key={i.id} type="button" role="radio" aria-checked={chosen === i.id} disabled={locked}
+                    title={locked ? 'Earned with an achievement' : i.label} onClick={() => setChosen(i.id)}
+                    className={`btn btn-sm h-auto flex-col gap-0.5 py-1 ${chosen === i.id ? 'btn-primary' : ''}`}>
+                    <Thumb it={i} palette={scene.palette} />
+                    <span className="text-[11px]">{i.label}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
+        ))}
+        <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} role="img" aria-label={`Plan of ${scene.name}: ${removable.length} things that can be taken away, ${spots.length} places for the chosen thing`}
+          className="block w-full max-w-[720px] rounded-xl" style={{ imageRendering: 'pixelated', cursor: 'pointer', background: '#0b0814' }}
+          onPointerMove={(ev) => setHover(tileOf(ev))} onPointerLeave={() => setHover(null)} onClick={(ev) => click(tileOf(ev as unknown as React.PointerEvent<HTMLCanvasElement>))} />
+        <p className="muted text-xs">{added.length} of {MAX_DECOR} added. {full ? 'Take something away to add more.' : usable ? `${spots.length} places for ${usable.label.toLowerCase()}.` : ''}</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-48">
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Place at</span>
+            <Select label="Place at" value={target} onChange={setWhere} options={choices.length ? choices : [{ value: '', label: 'No free place' }]} />
+          </div>
+          <button type="button" className="btn btn-sm" disabled={!target} onClick={() => { const [x, y] = target.split(',').map(Number); place({ x, y }) }}>Place</button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-sm btn-primary" disabled={!changed} onClick={() => { onApply(list); setDraft(null) }}>Apply</button>
+        <ul aria-label="Things in this room" className="flex flex-wrap gap-1.5">
+          {removable.map((f) => (
+            <li key={`${f.kind}:${f.x}:${f.y}:${f.tag ?? ''}`} className="chip flex items-center gap-1">
+              {nameOf(f, scene.palette.plants)}
+              <button type="button" aria-label={`Remove ${nameOf(f, scene.palette.plants)} at ${at(f)}`} className="px-1 font-bold" onClick={() => remove(f)}>×</button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm btn-primary" disabled={!changed} onClick={() => { onApply({ list: now.list, removed: now.removed }); setDraft(null) }}>Apply</button>
           <button type="button" className="btn btn-sm" disabled={!changed} onClick={() => setDraft(null)}>Discard</button>
-          <button type="button" className="btn btn-sm" disabled={!list.length} onClick={() => edit([])}>Clear room</button>
+          <button type="button" className="btn btn-sm" disabled={!now.list.length && !now.removed.length} onClick={() => edit({ list: [], removed: [] })}>Restore room</button>
         </div>
       </div>}
     </section>

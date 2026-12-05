@@ -25,6 +25,9 @@ import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/
 
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
 
+/** Large enough to read on any screen; beyond this the room only gets blurry-big. */
+const MAX_SCALE = 4
+
 /** Integer scale that fits the box: pixels stay sharp (no smoothing, no fractional scaling). */
 function useScale(box: React.RefObject<HTMLDivElement | null>) {
   const [scale, setScale] = useState(2)
@@ -34,7 +37,7 @@ function useScale(box: React.RefObject<HTMLDivElement | null>) {
     const ro = new ResizeObserver(() => {
       const byWidth = Math.floor(el.clientWidth / SCREEN_W)
       const byHeight = Math.floor((window.innerHeight * 0.68) / SCREEN_H)
-      setScale(Math.max(1, Math.min(byWidth, byHeight)))
+      setScale(Math.max(1, Math.min(byWidth, byHeight, MAX_SCALE)))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -109,7 +112,7 @@ export default function Office() {
   // Until the progress is known no trophy is hidden.
   const unlocked = progress.real ? new Set(progress.real.achievements.filter((a) => a.unlocked_at).map((a) => a.id)) : undefined
   const scene = sceneById(prefs.scene)
-  const room = decorate(scene, prefs.decor[scene.id] ?? [], unlocked)
+  const room = decorate(scene, prefs.decor[scene.id] ?? [], unlocked, prefs.removed[scene.id] ?? [])
   const furnished = useRef(room)
   furnished.current = room
 
@@ -227,7 +230,7 @@ export default function Office() {
             </span>
           )}
         </div>
-        <div ref={box} className="flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
+        <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * MAX_SCALE }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
             width={SCREEN_W} height={SCREEN_H} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.
@@ -255,8 +258,8 @@ export default function Office() {
       <Achievements demo={mode === 'demo'} progress={progress} />
       {loaded && <LookEditor agents={agents} levelFor={(agent) => levelOf(progress.real, agent)?.level ?? 1} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
       {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} />}
-      {loaded && <Decorate scene={scene} saved={prefs.decor[scene.id] ?? NOTHING} unlocked={unlocked ?? new Set()}
-        onApply={(list) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list } })} />}
+      {loaded && <Decorate scene={scene} saved={{ list: prefs.decor[scene.id] ?? NOTHING, removed: prefs.removed[scene.id] ?? NOTHING }} unlocked={unlocked ?? new Set()}
+        onApply={({ list, removed }) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list }, removed: { ...latest.current.removed, [scene.id]: removed } })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">

@@ -149,12 +149,42 @@ function paintDecor(ctx: Ctx, item: string, x: number, y: number) {
       stand()
       rect(ctx, x + 3, y, 10, 8, '#d9524f'); rect(ctx, x + 5, y + 7, 6, 4, '#d9524f'); fill('#f4f1e8', 7, 2, 2, 7); fill('#f4f1e8', 5, 4, 6, 2)
       break
+    case 'cactus':
+      rect(ctx, x + 4, y + 10, 8, 6, '#c0643f')
+      rect(ctx, x + 6, y - 2, 4, 13, '#4caf68', '#2d7a3d'); rect(ctx, x + 2, y + 2, 3, 5, '#4caf68', '#2d7a3d'); rect(ctx, x + 11, y, 3, 5, '#4caf68', '#2d7a3d')
+      fill('#e07aa8', 7, -3, 2, 2)
+      break
+    case 'beanbag':
+      rect(ctx, x + 1, y + 6, 14, 10, '#9b64c8'); rect(ctx, x + 3, y + 3, 10, 6, '#b583de'); fill('#7d4aa8', 3, 13, 10, 1)
+      break
+    case 'aquarium':
+      rect(ctx, x + 1, y + 11, 14, 5, '#5c6372')
+      rect(ctx, x + 1, y - 1, 14, 13, '#3d8fd8', '#bfe6ff'); fill('#6fb8f0', 2, 0, 12, 2)
+      fill('#ffd23f', 4, 4, 3, 2); fill('#e8743b', 7, 4, 1, 2); fill('#e5484d', 10, 7, 3, 2); fill('#4caf68', 3, 8, 1, 3); fill('#4caf68', 12, 6, 1, 5)
+      break
+    case 'arcade':
+      rect(ctx, x + 2, y - 8, 12, 24, '#4d3a8c'); rect(ctx, x + 4, y - 5, 8, 7, '#12303a')
+      fill('#ff4fc3', 5, -4, 2, 2); fill('#3de0e8', 8, -2, 3, 1)
+      rect(ctx, x + 3, y + 3, 10, 3, '#2f2560'); fill('#e5484d', 5, 4, 2, 1); fill('#ffd23f', 9, 4, 2, 1)
+      break
+    case 'globe':
+      rect(ctx, x + 3, y + 1, 10, 10, '#4d7fd8'); fill('#4caf68', 5, 3, 3, 3); fill('#4caf68', 9, 6, 3, 3)
+      fill(OUT, 7, 11, 2, 3); rect(ctx, x + 4, y + 13, 8, 3, '#a9753f')
+      break
+    case 'snowman':
+      rect(ctx, x + 3, y + 6, 10, 10, '#f4f8ff'); rect(ctx, x + 4, y - 2, 8, 8, '#f4f8ff')
+      fill(OUT, 6, 1, 1, 1); fill(OUT, 9, 1, 1, 1); fill('#e8743b', 8, 3, 3, 1); fill('#e5484d', 4, 5, 8, 2); fill(OUT, 8, 9, 1, 1); fill(OUT, 8, 12, 1, 1)
+      rect(ctx, x + 5, y - 6, 6, 5, '#2c2333')
+      break
     case 'statue':
       stand()
       rect(ctx, x + 5, y - 4, 6, 6, '#b8c0b4'); rect(ctx, x + 4, y + 2, 8, 6, '#b8c0b4'); fill(OUT, 5, 8, 2, 3); fill(OUT, 9, 8, 2, 3); fill('#b8c0b4', 2, 1, 2, 4); fill('#b8c0b4', 12, -2, 2, 4)
       break
   }
 }
+
+/** One thing of a room, drawn at its place: also used for previews and thumbnails. */
+export function paintThing(ctx: Ctx, f: Furniture, pal: Scene['palette']) { paintFurniture(ctx, f, pal) }
 
 function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
   const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE
@@ -242,19 +272,20 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       ctx.fillStyle = OUT; ctx.fillRect(x + 7, y + 11, 2, 4); ctx.fillRect(x + 4, y + 14, 8, 1)
       break
     case 'plant': {
-      if (pal.plants === 'palm') {
+      const kind = f.style ?? pal.plants
+      if (kind === 'palm') {
         ctx.fillStyle = OUT; ctx.fillRect(x + 6, y, 4, 15)
         ctx.fillStyle = '#a9753f'; ctx.fillRect(x + 7, y, 2, 14)
         for (const [bx, by, bw] of [[-2, -3, 10], [8, -3, 10], [-1, 1, 7], [10, 1, 7], [4, -7, 8]]) rect(ctx, x + bx, y + by, bw, 4, '#3f9a4f', '#2d7a3d')
         rect(ctx, x + 6, y - 1, 4, 4, '#8a5a2c')
         break
       }
-      if (pal.plants === 'pine') {
+      if (kind === 'pine') {
         rect(ctx, x + 6, y + 11, 4, 5, '#6a442a')
         for (const [bx, by, bw] of [[5, -5, 6], [3, 0, 10], [1, 5, 14]]) { rect(ctx, x + bx, y + by, bw, 7, '#2f6b4a', '#1f4a38'); ctx.fillStyle = '#f4f8ff'; ctx.fillRect(x + bx + 1, y + by + 1, bw - 2, 1) }
         break
       }
-      if (pal.plants === 'dome') {
+      if (kind === 'dome') {
         rect(ctx, x + 2, y + 10, 12, 6, '#9aa3c4')
         rect(ctx, x + 3, y, 10, 11, '#2a4a60', '#bfe6ff')
         rect(ctx, x + 5, y + 4, 6, 6, '#5bb36a', '#2d7a3d')

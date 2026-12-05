@@ -75,7 +75,11 @@ export type InteractionPoint = {
 
 export type FurnitureKind = 'desk' | 'chair' | 'cabinet' | 'coffee' | 'counter' | 'plant' | 'sofa' | 'table' | 'shelf' | 'board' | 'window' | 'rug' | 'door' | 'clock'
   | 'decor' | 'parasol' | 'ball' | 'starfish' | 'surfboard' | 'console' | 'fireplace' | 'tent' | 'campfire'
-export type Furniture = { kind: FurnitureKind; x: number; y: number; w: number; h: number; variant?: number; item?: string }
+export type Furniture = { kind: FurnitureKind; x: number; y: number; w: number; h: number; variant?: number; item?: string
+  /** Plants: pot, pine, palm or dome, instead of the one of the room. */
+  style?: string
+  /** Added by the user (its place in their list), or a preview. */
+  tag?: string }
 
 /** A scene is data only: replace the JSON to get another room without touching the logic. */
 export type Scene = {

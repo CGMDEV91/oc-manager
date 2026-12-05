@@ -335,7 +335,7 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 **Office pet:** a little critter sleeps while nobody works, strolls while somebody does and hops when a turn is finished. Untick **Pet** to hide it.
 
-**Decorate:** open **Decorate** to put flowers, lamps, crates and the trophies of your achievements in the current room (up to 6, saved per room). Only places that cannot block anybody are offered, and nothing changes until you press **Apply**.
+**Decorate:** open **Decorate** to see the current room without agents, on its grid. Take away anything agents do not use (trees, the fireplace, windows, rugs...) and add up to 12 things per room from 30 or so: plants and trees of every room, furniture, fun things, things for the wall and the trophies of your achievements. Locked things (desks, chairs, the drawer, the coffee corner, the sofa, the door) stay. Only places that cannot block anybody are offered, and nothing changes until you press **Apply**; **Restore room** brings back the original.
 
 **Weekly summary:** a pixel card of the last 7 days (most active agent, tools, turns, top tool and new achievements) that you can download as a PNG. It is made in your browser and never includes accounts, providers or models; names of your own agents and tools only if you tick the box.
 

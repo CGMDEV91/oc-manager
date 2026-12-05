@@ -183,12 +183,16 @@ class Look(BaseModel):
 class Decor(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    item: Literal["plant", "lamp", "crates", "cup", "star", "shield", "statue"]
+    item: Literal["plant", "potplant", "bush", "pine", "palm", "dome", "cactus", "lamp", "bookshelf", "sidetable",
+                  "crates", "beanbag", "aquarium", "fireplace", "rug", "longrug", "arcade", "globe", "snowman",
+                  "surfboard", "console", "tent", "campfire", "ball", "starfish", "window", "clock", "board",
+                  "cup", "star", "shield", "statue"]
     x: int = Field(ge=0, le=14)
     y: int = Field(ge=0, le=9)
 
 
 SceneId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")]
+RemovedKey = Annotated[str, StringConstraints(pattern=r"^[a-z]{1,16}:[0-9]{1,2}:[0-9]{1,2}$")]
 
 
 class Prefs(BaseModel):
@@ -198,7 +202,9 @@ class Prefs(BaseModel):
     scene: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")] = "office"
     looks: dict[AgentName, Look] = Field(default_factory=dict, max_length=50)
     pet: bool = True
-    decor: dict[SceneId, Annotated[list[Decor], Field(max_length=6)]] = Field(default_factory=dict, max_length=20)
+    decor: dict[SceneId, Annotated[list[Decor], Field(max_length=12)]] = Field(default_factory=dict, max_length=20)
+    # Things a room came with that were taken away: "<kind>:<x>:<y>".
+    removed: dict[SceneId, Annotated[list[RemovedKey], Field(max_length=40)]] = Field(default_factory=dict, max_length=20)
 
 
 @router.get("/prefs")
