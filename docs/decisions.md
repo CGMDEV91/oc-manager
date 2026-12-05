@@ -268,6 +268,25 @@ with mocked responses.
 read back after every frame: median 0.5-1.0 ms, p95 0.8-1.7 ms, p99 1.0-2.4 ms per frame (target p95 < 8 ms). The
 original room had single frames of 17-21 ms.
 
-**Limits.** Windows was checked only for a session reaching the office; OpenCode 2.x is not supported; the pixel font
+**Limits.** Windows was checked only for a session reaching the office; OpenCode 2 support came later (ADR-026); the pixel font
 is uppercase only.
+
+## ADR-026 — OpenCode 2 support (checked with 2.4.5)
+- **Context**: OpenCode 2 (2.x, December 2026) keeps reading V1 config but runs only V2 plugins: a default export with
+  an `id` and `setup(ctx)`, events from `ctx.event.subscribe()` (research §8). The V1 plugin was skipped with
+  "Plugin must export a default definition with an id and an effect or setup function"; OpenCode itself kept working.
+- **Decision**:
+  - One file serves both lines: `export default { id: 'fam-office', setup, server }`. OpenCode 1 calls `server()`
+    (object entrypoints exist since 1.18.29), OpenCode 2 calls `setup()`.
+  - OpenCode 1.19.6 also calls `setup()`, with a context that has no event stream. `setup` only starts with a real
+    `ctx.event.subscribe`, and only one line reports per process.
+  - V2 events map to the same Office events: `session.execution.*` (busy, idle, error), `session.step.started` (agent,
+    model), `session.usage.updated` (session totals), `session.tool.input.started` + `called` + `success|failed`,
+    `session.retry.scheduled`, `permission.*`, and `form.*` for questions. Only ids, names, a skill id and
+    `error.status` are read; the subscription asks only for these types.
+  - Sync writes `plugins` (V2) or `plugin` (V1). The V2 package names in `sections.py` load in 2.4.5, and the token in
+    `env` reaches the proxy (Bearer, or `x-api-key` for Anthropic).
+- **Consequences**: OpenCode older than 1.18.29 no longer loads the plugin. In OpenCode 2 the subagent tool is
+  `subagent` and the shell tool `shell`; both count as built-in names on the weekly card. Tokens in OpenCode 2 are the
+  totals of the session, not only since OpenCode started.
 

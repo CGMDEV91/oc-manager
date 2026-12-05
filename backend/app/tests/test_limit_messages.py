@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from app.models.provider import ErrorClass
@@ -28,7 +29,8 @@ def test_no_models_left_per_minute_and_paid_wording():
 
 def test_daily_says_when_and_how_long():
     msg = limit_message("Flash", ErrorClass.daily_limit, "rpd", utcnow() + timedelta(hours=3, minutes=10), False, TZ, [])
-    assert "Waiting a minute will not help. You can use it again at " in msg and ", in 3 h 10 min" in msg
+    # After about 20:50 local time the moment is tomorrow, and the message names the day.
+    assert re.search(r"Waiting a minute will not help\. You can use it again (on \d\d/\d\d )?at ", msg) and ", in 3 h 10 min" in msg
 
 
 def test_request_bigger_than_tpm_says_waiting_will_not_help():

@@ -71,7 +71,7 @@ async function officeStatus() {
   const settings = await api('GET', '/api/settings')
   const config = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', settings.opencode_config_filename)
   let listed = false
-  try { listed = (JSON.parse(fs.readFileSync(config, 'utf8')).plugin ?? []).includes('./plugins/fam-office') } catch { /* no config yet */ }
+  try { listed = ((c) => [...(c.plugin ?? []), ...(c.plugins ?? [])])(JSON.parse(fs.readFileSync(config, 'utf8'))).includes('./plugins/fam-office') } catch { /* no config yet */ }
   const files = ['index.js', 'package.json', 'config.json'].every((f) => fs.existsSync(path.join(path.dirname(config), 'plugins', 'fam-office', f)))
   const { sessions } = await api('GET', '/api/office/state')
   settings.office_plugin ? ok('Plugin switched on') : fail('Plugin switched off (oc-manager office on)')

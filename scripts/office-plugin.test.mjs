@@ -1,4 +1,4 @@
-// node --test scripts/office-plugin.test.mjs
+// node --test scripts/office-plugin.test.mjs (OpenCode 1; OpenCode 2 is in office-plugin-v2.test.mjs)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as mod from '../backend/app/opencode_plugin/index.js'
@@ -13,7 +13,7 @@ async function start({ reply = () => new Response('{}'), env = {}, url = URL_, i
   Object.assign(process.env, env)
   const requests = []
   globalThis.fetch = async (target, init) => { requests.push({ target, init, body: JSON.parse(init.body) }); return reply() }
-  const hooks = await mod.default(input, { url, pingMs })
+  const hooks = await mod.default.server(input, { url, pingMs })
   const send = async (type, properties) => hooks.event?.({ event: { type, properties } })
   const events = async () => { await sleep(400); return requests.flatMap((r) => r.body.events ?? []) }
   return { hooks, send, events, requests }
@@ -22,8 +22,19 @@ const tool = (status, name, extra = {}) => ({ part: { type: 'tool', sessionID: '
 
 test('exports only the plugin and uses only the event hook', async () => {
   assert.deepEqual(Object.keys(mod), ['default'])
+  assert.deepEqual(Object.keys(mod.default), ['id', 'setup', 'server'])
   const { hooks } = await start()
   assert.deepEqual(Object.keys(hooks), ['event'])
+})
+
+test('OpenCode 1.19.6 also calls setup, without an event stream: that does nothing and blocks nothing', async () => {
+  const before = await start()
+  assert.equal(mod.default.setup({ options: { url: URL_ }, agent: {}, event: undefined }), undefined)
+  assert.equal(mod.default.setup(undefined), undefined)
+  const { send, events } = await start()
+  await send('session.status', { sessionID: 'ses_9', status: { type: 'busy' } })
+  assert.deepEqual((await events()).filter((e) => e.session === 'ses_9').map((e) => e.type), ['busy'])
+  assert.ok(before.hooks.event)
 })
 
 test('maps a whole turn and never lets text through', async () => {

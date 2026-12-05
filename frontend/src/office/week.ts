@@ -12,7 +12,9 @@ export type Week = {
 export type AgentWeek = { agent: string; xp: number; tools?: number; skills?: number; subagents?: number; turns?: number; active_days?: number }
 
 const BUILT_IN_AGENTS = new Set(['build', 'plan', 'general', 'explore'])
-const BUILT_IN_TOOLS = new Set(['read', 'write', 'edit', 'bash', 'grep', 'glob', 'list', 'patch', 'task', 'skill', 'webfetch', 'websearch', 'todowrite', 'todoread'])
+const BUILT_IN_TOOLS = new Set(['read', 'write', 'edit', 'bash', 'grep', 'glob', 'list', 'patch', 'task', 'skill', 'webfetch', 'websearch', 'todowrite', 'todoread',
+  // OpenCode 2
+  'shell', 'subagent', 'question', 'execute'])
 
 export type CardData = { title: string; range: string; agent: string | null; agentName: string; xp: number; rows: [string, string][]; tool?: string; achievements: string[] }
 

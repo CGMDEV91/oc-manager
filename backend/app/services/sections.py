@@ -16,7 +16,7 @@ class Section:
     name: str
     path: str        # proxy path OpenCode calls (baseURL = public_base_url + path)
     npm: str         # OpenCode 1.x (V1) package
-    package: str     # OpenCode 2.x (V2) package; not verified until 2.x is installed (research §1.1)
+    package: str     # OpenCode 2.x (V2) package, checked with OpenCode 2.4.5 (research §8)
 
 
 def section_for(settings: Settings, provider: ProviderKind | str, upstream_model: str | None = None) -> Section:

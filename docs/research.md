@@ -315,3 +315,20 @@ provider, and a test backend that generated the OpenCode config.
 - Not verified: OpenCode on Windows or Desktop, the TUI, `question.asked`, an Esc abort, OpenCode 2.x (no plugin
   entry is written for the v2 format).
 
+## 8. OpenCode 2 (checked 2026-12-05 with 2.4.5)
+
+- **[verified]** 2.4.5 (`opencode-linux-x64.tar.gz` from the GitHub release, run with its own HOME) loads a V1
+  `provider` config and a native V2 `providers` config with the packages in `sections.py`. `opencode models` lists them.
+  npm `opencode-ai` still points to 1.19.6.
+- **[verified]** A V1 plugin (function export) is skipped with a warning and OpenCode keeps working. A default object
+  with `id` and `setup` loads. `@opencode/plugin`'s `Plugin.define` returns its argument, so no dependency is needed.
+- **[verified]** OpenCode 1.19.6 loads the object form through `server()`, and also calls `setup()` with a context
+  without `event.subscribe` or `agent.list`.
+- **[verified]** Events of a turn with a tool, a skill, a subagent, a 429, a 401 and a permission: see the table in
+  ADR-026. There is no `session.status` busy/idle in a run; `session.created` of a session that started before the
+  plugin is not delivered; `ctx.agent.list()` returns `{ data: [{ id, name, hidden, mode, ... }] }`.
+- **[verified]** Built-in tool names in 2.4.5: edit, glob, grep, question, read, shell, skill, subagent, webfetch,
+  websearch, write, execute. `read` takes `path` and `skill` takes `id`.
+- **[docs]** https://opencode.ai/docs/migrate-v1, https://opencode.ai/docs/build/plugins/migrate-v1,
+  https://opencode.ai/docs/build/plugins/server, https://opencode.ai/docs/providers (2026-12-05).
+

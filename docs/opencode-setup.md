@@ -33,7 +33,7 @@ Notes (verified on OpenCode 1.19.6, see `research.md` §1):
 
 - **Restart OpenCode after each sync.** OpenCode does not hot-reload this file, and it doesn't call `/v1/models`: the catalog is the `models` map in the config. Reopening `/models` is not enough.
 - `enabled_providers` is **replaced**, not merged. If your global config restricts providers, the generated file includes your list plus `free-accounts`, `fam-claude` and `fam-openai` (the ones that have models). If you change your list, run "Sync now" again (`POST /api/opencode/sync`).
-- Format: V1 (`provider`) for OpenCode 1.x, V2 (`providers`) for 2.x. Detected with `opencode --version`, or forced with `FAM_OPENCODE_FORMAT`.
+- Format: V1 (`provider`) for OpenCode 1.x, V2 (`providers`) for 2.x. Detected with `opencode --version`, or forced with `FAM_OPENCODE_FORMAT`. OpenCode 2 also reads the V1 format (checked with 2.4.5), so when the version cannot be detected (for example inside Docker) V1 is a safe choice for both.
 - If `opencode run` hangs right after `init`, try `--pure`. In Phase 0 the hang was caused by an external plugin.
 
 ## 4. Limit errors in the TUI

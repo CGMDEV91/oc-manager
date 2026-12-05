@@ -189,11 +189,12 @@ def _write_if_changed(path: Path, text: str) -> None:
 
 
 def write_config(settings: Settings, path: Path, cfg: dict) -> None:
-    """The plugin entry is only written when its files are in place. v2 plugin loading is not verified yet."""
-    if settings.office_plugin and "provider" in cfg:
+    """The plugin entry is only written when its files are in place: `plugin` for OpenCode 1, `plugins` for 2.
+    The same plugin file serves both (ADR-026)."""
+    if settings.office_plugin:
         try:
             install_plugin(settings, path)
-            cfg["plugin"] = [PLUGIN_ENTRY]
+            cfg["plugins" if "providers" in cfg else "plugin"] = [PLUGIN_ENTRY]
         except OSError as exc:
             log(logger, logging.WARNING, "office_plugin_not_written", error=f"{type(exc).__name__}: {exc}")
     atomic_write_json(path, cfg)

@@ -4,10 +4,14 @@
 // Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill/provider/model
 // names, token counts and an error code leave OpenCode: never prompts, titles, arguments, output, paths, messages or keys.
 //
-// Safety (docs/research.md 5.3): only the `event` hook is used, nothing here throws, nothing is printed and no hook
-// ever waits for the network. If the server is down, events are dropped.
+// Safety (docs/research.md 5.3): only events are read (no hooks that change anything), nothing here throws, nothing is
+// printed and nothing ever waits for the network. If the server is down, events are dropped.
 //
-// OpenCode treats every export of a plugin module as a plugin: keep exactly one export.
+// One default export serves both OpenCode lines (docs/decisions.md ADR-026):
+//  - OpenCode 1 (1.18.29 and newer) calls `server()` and its `event` hook.
+//  - OpenCode 2 reads `id` and calls `setup(ctx)`, whose events come from `ctx.event.subscribe()`.
+// OpenCode 1.19.6 also calls `setup` with a context that has no event stream: then it does nothing.
+// OpenCode 1 treats every export of a plugin module as a plugin: keep exactly one export.
 import { readFileSync } from 'node:fs'
 
 const FLUSH_MS = 150
@@ -50,14 +54,21 @@ const remember = (map, key, value) => {
   if (map.size > MEMORY) map.delete(map.keys().next().value)
 }
 
-export default async function famOffice(input, options) {
-  try {
-    if ((process.env.FAM_OFFICE || '').toLowerCase() === 'off') return {}
-    const token = process.env.FAM_API_TOKEN
-    const url = options?.url ?? JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8')).url
-    // The token only ever goes to this computer.
-    if (!token || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) return {}
+// Where to report, or nothing when switched off, without a token or for another computer.
+function target(options) {
+  if ((process.env.FAM_OFFICE || '').toLowerCase() === 'off') return null
+  const token = process.env.FAM_API_TOKEN
+  const url = options?.url ?? JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8')).url
+  // The token only ever goes to this computer.
+  if (!token || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) return null
+  return { token, url }
+}
 
+// The office side, shared by both OpenCode lines: a queue of small events sent in order, with a breaker.
+// `agents()` gives the names of the agents this OpenCode can use.
+function office({ token, url }, options, agents) {
+
+  {
     const src = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
     const queue = []
     const sessions = new Map()  // id -> { agent, parent, busyAt }
@@ -79,13 +90,11 @@ export default async function famOffice(input, options) {
 
     // The names of the agents this OpenCode can use (built-in and custom), so the Office can offer a look for each.
     // Asked after the first event, never while the plugin loads: OpenCode is not ready to answer then.
-    let listed = false, first = true
+    let listed = false
     const listAgents = async () => {
       listed = true
       try {
-        const { data } = await input.client.app.agents()
-        // Of each agent, only the name is read: it also carries its prompt and description.
-        const names = [...new Set(data.filter((a) => !a.hidden).map((a) => agentName(a.name)).filter(Boolean))]
+        const names = [...new Set((await agents()).map(agentName).filter(Boolean))]
         if (names.length) await post(new URL('./agents', url), { v: 1, agents: names.slice(0, MAX_AGENTS) })
       } catch {
         listed = false  // tried again with the next new session
@@ -138,7 +147,8 @@ export default async function famOffice(input, options) {
       else schedule(FLUSH_MS)
     }
 
-    setInterval(() => { for (const sid of active) emit('ping', sid) }, options?.pingMs ?? PING_MS).unref?.()
+    const pinger = setInterval(() => { for (const sid of active) emit('ping', sid) }, options?.pingMs ?? PING_MS)
+    pinger.unref?.()
 
     const session = (sid) => {
       const state = sessions.get(sid) ?? {}
@@ -160,39 +170,42 @@ export default async function famOffice(input, options) {
       emit('idle', sid)
     }
 
-    // Model and tokens of a session. Every step of a turn is its own message, updated several times: the total is
-    // the sum of the latest figures of each one, since this OpenCode process started.
-    const usage = (info) => {
-      const sid = id(info.sessionID), message = id(info.id)
-      if (!sid || !message) return
-      const state = session(sid)
-      const t = info.tokens ?? {}
-      const now = [count(t.input) + count(t.cache?.write), count(t.output), count(t.reasoning), count(t.cache?.read)]
-      const before = messages.get(message) ?? [0, 0, 0, 0]
-      remember(messages, message, now)
-      state.tokens = (state.tokens ?? [0, 0, 0, 0]).map((total, i) => total + now[i] - before[i])
-      const [input, output, reasoning, cached] = state.tokens
-      const extra = { provider: named(info.providerID, PROVIDER), model: named(info.modelID, MODEL), tokens: { input, output, reasoning, cached } }
+    // Tokens as OpenCode counts them: [input + cache writes, output, reasoning, cache reads].
+    const figures = (t = {}) => [count(t.input) + count(t.cache?.write), count(t.output), count(t.reasoning), count(t.cache?.read)]
+    // Model and tokens of a session, sent only when they change.
+    const report = (sid, state, provider, model) => {
+      const [input, output, reasoning, cached] = state.tokens ?? [0, 0, 0, 0]
+      const extra = { provider: named(provider, PROVIDER), model: named(model, MODEL), tokens: { input, output, reasoning, cached } }
       const key = JSON.stringify(extra)
       if (key === state.usage) return
       state.usage = key
       emit('usage', sid, extra)
     }
 
-    const toolPart = (part) => {
-      const sid = id(part.sessionID), call = part.callID, phase = part.state?.status
+    // OpenCode 1: every step of a turn is its own message, updated several times. The total is the sum of the latest
+    // figures of each one, since this OpenCode process started.
+    const usage = (info) => {
+      const sid = id(info.sessionID), message = id(info.id)
+      if (!sid || !message) return
+      const state = session(sid)
+      const now = figures(info.tokens)
+      const before = messages.get(message) ?? [0, 0, 0, 0]
+      remember(messages, message, now)
+      state.tokens = (state.tokens ?? [0, 0, 0, 0]).map((total, i) => total + now[i] - before[i])
+      report(sid, state, info.providerID, info.modelID)
+    }
+
+    // A tool call that runs (`skill` is the name of the skill, or undefined) and, when `finished`, ends.
+    const toolCall = (sid, call, name, skill, finished) => {
       if (!sid || typeof call !== 'string' || done.has(call)) return
-      const finished = phase === 'completed' || phase === 'error'
-      if (phase !== 'running' && !finished) return
       // An aborted turn closes its tools after going idle: that is not new work.
       if (sessions.get(sid)?.over) { tools.delete(call); remember(done, call, true); return }
       let kind = tools.get(call)
       if (!kind) {
-        kind = part.tool === 'skill' ? 'skill' : 'tool'
+        kind = name === 'skill' ? 'skill' : 'tool'
         remember(tools, call, kind)
-        // Of all the arguments, only the skill's name is ever read.
-        if (kind === 'skill') emit('skill.start', sid, { skill: named(part.state?.input?.name, SKILL) })
-        else emit('tool.start', sid, { tool: named(part.tool, TOOL) })
+        if (kind === 'skill') emit('skill.start', sid, { skill: named(skill, SKILL) })
+        else emit('tool.start', sid, { tool: named(name, TOOL) })
       }
       if (finished) {
         tools.delete(call)
@@ -201,23 +214,37 @@ export default async function famOffice(input, options) {
       }
     }
 
+    const toolPart = (part) => {
+      const phase = part.state?.status
+      const finished = phase === 'completed' || phase === 'error'
+      if (phase !== 'running' && !finished) return
+      // Of all the arguments, only the skill's name is ever read.
+      toolCall(id(part.sessionID), part.callID, part.tool, part.tool === 'skill' ? part.state?.input?.name : undefined, finished)
+    }
+
+    const started = (own, parent, agent) => {
+      const state = session(own)
+      state.parent = parent
+      state.agent = agent ?? state.agent
+      state.started = true
+      emit('session.start', own)
+    }
+    const ended = (own) => {
+      emit('session.end', own)
+      sessions.delete(own)
+    }
+
     const handle = ({ type, properties: p = {} }) => {
       const sid = id(p.sessionID)
       switch (type) {
         case 'session.created': {
           const own = id(p.info?.id)
-          if (!own) return
-          const state = session(own)
-          state.parent = id(p.info.parentID)
-          state.agent = agentName(p.info.agent) ?? state.agent
-          emit('session.start', own)
+          if (own) started(own, id(p.info.parentID), agentName(p.info.agent))
           return
         }
         case 'session.deleted': {
           const own = id(p.info?.id) ?? sid
-          if (!own) return
-          emit('session.end', own)
-          sessions.delete(own)
+          if (own) ended(own)
           return
         }
         case 'message.updated': {
@@ -264,16 +291,140 @@ export default async function famOffice(input, options) {
       }
     }
 
-    return {
-      event: async ({ event } = {}) => {
-        try {
-          if (!listed && (first || event.type === 'session.created')) listAgents()  // not awaited; never rejects
-          first = false
-          handle(event)
-        } catch { /* never reaches OpenCode */ }
-      },
+    // OpenCode 2. Its events carry `data`. A turn is an "execution"; tools are announced with their name, then
+    // called, then succeed or fail. Of errors only `status` is read; of tool input only a skill's id.
+    const tool2 = new Map()  // call id -> tool name, until it is called
+    const handle2 = ({ type, data: d = {} }) => {
+      const sid = id(d.sessionID)
+      if (!sid) return
+      // A session already running when OpenCode started has no "created" event here.
+      if (type !== 'session.created' && type !== 'session.deleted' && !sessions.get(sid)?.started) started(sid, undefined, undefined)
+      const state = session(sid)
+      switch (type) {
+        case 'session.created':
+          if (!state.started) started(sid, id(d.parentID), agentName(d.agent))
+          return
+        case 'session.deleted':
+          ended(sid)
+          return
+        case 'session.agent.selected':
+          state.agent = agentName(d.agent) ?? state.agent  // sent with the next event
+          return
+        case 'session.execution.started':
+          state.busyAt = undefined  // a new turn is always said, even right after an error
+          busy(sid)
+          return
+        case 'session.step.started':
+          state.agent = agentName(d.agent) ?? state.agent
+          state.provider = d.model?.providerID
+          state.model = d.model?.id
+          busy(sid)
+          return
+        case 'session.usage.updated':
+          // The totals of the session.
+          state.tokens = figures(d.tokens)
+          report(sid, state, state.provider, state.model)
+          return
+        case 'session.execution.succeeded':
+        case 'session.execution.interrupted':
+          idle(sid)
+          return
+        case 'session.execution.failed':
+          emit('error', sid, { code: status(d.error?.status) })
+          return
+        case 'session.retry.scheduled':
+          state.busyAt = undefined
+          emit('error', sid, { code: status(d.error?.status), retry: true })
+          return
+        case 'session.tool.input.started':
+          if (typeof d.id === 'string') remember(tool2, d.id, d.name)
+          return
+        case 'session.tool.called': {
+          const name = tool2.get(d.id)
+          tool2.delete(d.id)
+          toolCall(sid, d.id, name, name === 'skill' ? d.input?.id : undefined, false)
+          return
+        }
+        case 'session.tool.success':
+        case 'session.tool.failed':
+          toolCall(sid, d.id, undefined, undefined, true)
+          return
+        case 'permission.asked':
+          emit('wait.permission', sid)
+          return
+        case 'permission.replied':
+          emit('wait.done', sid)
+          return
+      }
     }
+    // Questions are forms in OpenCode 2, and their session is inside.
+    const form2 = ({ type, data: d = {} }) => {
+      const sid = id(type === 'form.created' ? d.form?.sessionID : d.sessionID)
+      if (sid) emit(type === 'form.created' ? 'wait.question' : 'wait.done', sid)
+    }
+
+    let first = true
+    const guard = (fn) => (event) => {
+      try {
+        if (!listed && (first || event.type === 'session.created')) listAgents()  // not awaited; never rejects
+        first = false
+        fn(event)
+      } catch { /* never reaches OpenCode */ }
+    }
+    return {
+      v1: guard(handle),
+      v2: guard((event) => (event.type?.startsWith('form.') ? form2(event) : handle2(event))),
+      stop: () => clearInterval(pinger),
+    }
+  }
+}
+
+// Only one of the two lines reports from this process, whichever starts first.
+let line = null
+
+// OpenCode 1.
+async function server(input, options) {
+  try {
+    if (line === 2) return {}
+    const to = target(options)
+    if (!to) return {}
+    line = 1
+    // Of each agent, only the name is read: it also carries its prompt and description.
+    const o = office(to, options, async () => (await input.client.app.agents()).data.filter((a) => !a.hidden).map((a) => a.name))
+    return { event: async ({ event } = {}) => o.v1(event) }
   } catch {
     return {}
   }
 }
+
+// OpenCode 2.
+const TYPES = ['session.created', 'session.deleted', 'session.agent.selected', 'session.execution.started',
+  'session.execution.succeeded', 'session.execution.interrupted', 'session.execution.failed', 'session.step.started',
+  'session.usage.updated', 'session.retry.scheduled', 'session.tool.input.started', 'session.tool.called',
+  'session.tool.success', 'session.tool.failed', 'permission.asked', 'permission.replied', 'form.created',
+  'form.replied', 'form.cancelled']
+
+function setup(ctx) {
+  try {
+    if (line === 1 || typeof ctx?.event?.subscribe !== 'function') return undefined
+    const to = target(ctx.options)
+    if (!to) return undefined
+    line = 2
+    const o = office(to, ctx.options, async () => {
+      const listed = await ctx.agent.list()
+      // Of each agent, only the id is read (its name is for display and it also carries its prompt).
+      return (Array.isArray(listed) ? listed : listed?.data ?? []).filter((a) => !a.hidden).map((a) => a.id)
+    })
+    const stop = new AbortController()
+    ;(async () => {
+      try {
+        for await (const event of ctx.event.subscribe({ types: TYPES, signal: stop.signal })) o.v2(event)
+      } catch { /* the stream ended: OpenCode is closing or the plugin is unloading */ }
+    })()
+    return () => { stop.abort(); o.stop(); line = null }
+  } catch {
+    return undefined
+  }
+}
+
+export default { id: 'fam-office', setup, server }
