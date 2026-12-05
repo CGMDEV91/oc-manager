@@ -180,6 +180,17 @@ class Look(BaseModel):
                        "tie", "scarf", "flower", "wizard", "halo"]
 
 
+class Decor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item: Literal["plant", "lamp", "crates", "cup", "star", "shield", "statue"]
+    x: int = Field(ge=0, le=14)
+    y: int = Field(ge=0, le=9)
+
+
+SceneId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")]
+
+
 class Prefs(BaseModel):
     """What the user chose in the Office tab. The only part of the Office that is stored."""
     model_config = ConfigDict(extra="forbid")
@@ -187,6 +198,7 @@ class Prefs(BaseModel):
     scene: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")] = "office"
     looks: dict[AgentName, Look] = Field(default_factory=dict, max_length=50)
     pet: bool = True
+    decor: dict[SceneId, Annotated[list[Decor], Field(max_length=6)]] = Field(default_factory=dict, max_length=20)
 
 
 @router.get("/prefs")

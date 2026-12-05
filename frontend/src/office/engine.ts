@@ -107,7 +107,9 @@ export class OfficeEngine {
 
   /** Switches room with a wipe: the characters keep their sessions and re-enter by the door. */
   setScene(scene: Scene) {
-    if (scene.id === (this.pendingScene ?? this.scene).id) return
+    const now = this.pendingScene ?? this.scene
+    // The same room with other things in it counts as a change.
+    if (scene.id === now.id && JSON.stringify(scene.furniture) === JSON.stringify(now.furniture)) return
     if (this.reduced || !this.running) { this.pendingScene = null; return this.swapScene(scene) }
     this.pendingScene = scene
     this.wipe = { from: 0, to: 1, start: performance.now() }

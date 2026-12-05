@@ -6,6 +6,8 @@ import { Card, Page } from '../components/ui'
 import Achievements, { demoProgress, levelOf, topLevel, useProgress } from '../office/Achievements'
 import { isUnlocked } from '../office/unlocks'
 import { PHASES, type Phase } from '../office/daylight'
+import { decorate } from '../office/decor'
+import Decorate from '../office/Decorate'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
@@ -60,6 +62,7 @@ const FALLBACK_AGENTS = ['build', 'plan', 'general', 'explore', 'review']
 /** OpenCode may report its agents while the page is already open. */
 const AGENTS_REFRESH_MS = 10_000
 
+const NOTHING: never[] = []
 const STATUS: Record<StreamStatus, string> = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }
 
 export default function Office() {
@@ -102,6 +105,12 @@ export default function Office() {
   }, [sound.on])
   // The demo shows made-up levels; what can be chosen always follows the real ones.
   const shownProgress = mode === 'demo' && progress.real ? demoProgress(progress.real) : progress.real
+  // Until the progress is known no trophy is hidden.
+  const unlocked = progress.real ? new Set(progress.real.achievements.filter((a) => a.unlocked_at).map((a) => a.id)) : undefined
+  const scene = sceneById(prefs.scene)
+  const room = decorate(scene, prefs.decor[scene.id] ?? [], unlocked)
+  const furnished = useRef(room)
+  furnished.current = room
 
   const refreshAgents = () => { loadAgents().then(setReported, () => undefined) }
   useEffect(() => {
@@ -117,8 +126,8 @@ export default function Office() {
     if (!e) return
     e.looks = prefs.looks
     e.showPet = prefs.pet
-    e.setScene(sceneById(prefs.scene))
-  }, [prefs, generation, mode])
+    e.setScene(furnished.current)
+  }, [prefs, progress.real, generation, mode])
 
   /** Applies at once and saves a moment later, so clicking through colours sends one request. */
   const change = (next: Prefs) => {
@@ -143,7 +152,7 @@ export default function Office() {
 
   useEffect(() => {
     const mq = reducedQuery()
-    const e = new OfficeEngine(sceneById(latest.current.scene), { reducedMotion: !!mq?.matches, looks: latest.current.looks })
+    const e = new OfficeEngine(furnished.current, { reducedMotion: !!mq?.matches, looks: latest.current.looks })
     engine.current = e
     setSessions(new Map())
     setSelected(null)
@@ -244,6 +253,8 @@ export default function Office() {
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
       <Achievements demo={mode === 'demo'} progress={progress} />
       {loaded && <LookEditor agents={agents} levelFor={(agent) => levelOf(progress.real, agent)?.level ?? 1} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
+      {loaded && <Decorate scene={scene} saved={prefs.decor[scene.id] ?? NOTHING} unlocked={unlocked ?? new Set()}
+        onApply={(list) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list } })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">

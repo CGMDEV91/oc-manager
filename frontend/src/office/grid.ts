@@ -1,6 +1,6 @@
 import type { Dir, Pt, Scene } from './types'
 
-const BLOCKING = new Set(['desk', 'cabinet', 'counter', 'coffee', 'plant', 'table', 'shelf', 'fireplace', 'console', 'tent', 'campfire', 'surfboard'])
+const BLOCKING = new Set(['desk', 'cabinet', 'counter', 'coffee', 'plant', 'table', 'shelf', 'fireplace', 'console', 'tent', 'campfire', 'surfboard', 'decor'])
 export const key = (p: Pt) => `${p.x},${p.y}`
 export const same = (a: Pt, b: Pt) => a.x === b.x && a.y === b.y
 export const DIRS: [Dir, number, number][] = [['up', 0, -1], ['down', 0, 1], ['left', -1, 0], ['right', 1, 0]]

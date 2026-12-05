@@ -119,6 +119,43 @@ function paintWalls(ctx: Ctx, s: Scene) {
   }))
 }
 
+/** Things the user places, one tile each. */
+function paintDecor(ctx: Ctx, item: string, x: number, y: number) {
+  const fill = (c: string, dx: number, dy: number, w: number, h: number) => { ctx.fillStyle = c; ctx.fillRect(x + dx, y + dy, w, h) }
+  const stand = () => rect(ctx, x + 3, y + 11, 10, 5, '#7a5236')
+  switch (item) {
+    case 'plant':
+      rect(ctx, x + 4, y + 9, 8, 7, '#c8643c')
+      fill('#4caf68', 7, 3, 2, 6); fill('#4caf68', 4, 6, 3, 2); fill('#4caf68', 9, 5, 3, 2)
+      rect(ctx, x + 5, y, 6, 5, '#e07aa8'); fill('#ffd23f', 7, 2, 2, 1)
+      break
+    case 'lamp':
+      rect(ctx, x + 3, y - 4, 10, 8, '#ffe08a')
+      fill(OUT, 7, 4, 2, 10); fill(OUT, 4, 14, 8, 2)
+      break
+    case 'crates':
+      rect(ctx, x + 1, y + 7, 14, 9, '#a9753f'); fill('#7a5236', 2, 11, 12, 1)
+      rect(ctx, x + 4, y, 9, 8, '#c79a62'); fill('#7a5236', 5, 3, 7, 1)
+      break
+    case 'cup':
+      stand()
+      rect(ctx, x + 4, y, 8, 7, '#f2c14e'); fill('#f2c14e', 7, 7, 2, 4); fill(OUT, 2, 1, 2, 3); fill(OUT, 12, 1, 2, 3); fill('#fff3c4', 6, 1, 1, 4)
+      break
+    case 'star':
+      stand()
+      rect(ctx, x + 6, y, 4, 11, '#d5dbe8'); rect(ctx, x + 2, y + 3, 12, 4, '#d5dbe8'); fill('#d5dbe8', 6, 4, 4, 2); fill('#ffffff', 7, 2, 1, 3)
+      break
+    case 'shield':
+      stand()
+      rect(ctx, x + 3, y, 10, 8, '#d9524f'); rect(ctx, x + 5, y + 7, 6, 4, '#d9524f'); fill('#f4f1e8', 7, 2, 2, 7); fill('#f4f1e8', 5, 4, 6, 2)
+      break
+    case 'statue':
+      stand()
+      rect(ctx, x + 5, y - 4, 6, 6, '#b8c0b4'); rect(ctx, x + 4, y + 2, 8, 6, '#b8c0b4'); fill(OUT, 5, 8, 2, 3); fill(OUT, 9, 8, 2, 3); fill('#b8c0b4', 2, 1, 2, 4); fill('#b8c0b4', 12, -2, 2, 4)
+      break
+  }
+}
+
 function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
   const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE
   switch (f.kind) {
@@ -233,6 +270,9 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       for (const [bx, by, bw, bh] of blob) rect(ctx, x + bx, y + by, bw, bh, leaf, dark)
       break
     }
+    case 'decor':
+      paintDecor(ctx, f.item ?? '', x, y)
+      break
     case 'parasol': {
       // The pole is behind the right end of its desk.
       const stripe = f.variant ? '#4d7fd8' : '#e5484d'
