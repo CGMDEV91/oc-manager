@@ -233,3 +233,68 @@ Result **[verified]**: `opencode run --pure -m free-accounts/gemini-flash-person
 - 1–3 `thought_signature`s were re-injected per turn.
 - `usage` was logged on every turn, e.g. `prompt 9633 / completion 19 / cached 6077`.
 - `~/.config/opencode/opencode.json` was **not modified** (SHA-256 checksum matches).
+
+---
+
+## 5. OpenCode plugins and events (Office tab, Phase 0)
+
+Checked on **2026-12-05** with OpenCode **1.19.6** (WSL CLI, `opencode run`).
+
+**Method.**
+- A scripted OpenAI-compatible **stub** answers on `127.0.0.1` with tool calls. No real model and no real key are
+  used, at zero cost.
+- A **probe plugin** records event types and **field names only** (no values).
+- XDG config/data/state point to a temp directory, so the user's global config and sessions are not touched
+  (the checksum of `~/.config/opencode/opencode.json` is unchanged).
+
+### 5.1 Loading [verified]
+
+- An `OPENCODE_CONFIG` file **can declare plugins** with the key **`plugin`** (1.x). All three forms load:
+  - a relative file, `"./plugins/probe-file.js"`;
+  - a relative directory with a `package.json`, `"./plugins/probe-dir"`;
+  - a file auto-discovered in `<config dir>/opencode/plugin/`.
+- Relative entries resolve from the config file that contains them.
+- Runtime: **Bun**, with global `fetch`. Plugin input keys: `client, project, worktree, directory,
+  experimental_workspace, serverUrl, $`.
+- The first run after adding a new plugin was slow, and two cold runs hit the 25–60 s timeout. After that, 4 of 4 runs
+  each **with no plugin, an empty plugin and three probe plugins** all finished in 2–4 s. Plugins do not cause the
+  intermittent hang already noted in §1.
+
+### 5.2 Events seen at runtime [verified]
+
+| Behaviour | Events (1.19.6) |
+|---|---|
+| New conversation | `session.created` (`info` has `id`, `parentID`, `agent`, `title`, `directory`, ...), then `chat.message` hook (`agent`) |
+| Working | `session.status` `{status:{type:"busy"}}` many times per turn |
+| Done | `session.status` `idle`, then `session.idle` |
+| Tool | `message.part.updated` with `part.type:"tool"`, `part.tool`, `part.state.status` = `pending` → `running` (often several) → `completed` / `error`. `state.input` holds the arguments (from `running` on) |
+| Skill | Tool `skill`, argument **`name`** (`state.input.name`) |
+| Subagent | Tool **`task`** (`description, prompt, subagent_type`). The child session is a `session.created` with `parentID`, then its own `busy`/`idle`. `task.state.metadata` has `parentSessionId, sessionId` |
+| Permission | **`permission.asked`** `{id, sessionID, permission, patterns, metadata, always, tool}`, then **`permission.replied`** `{sessionID, requestID, reply}`. The `permission.ask` hook was **not** called. `opencode run` auto-rejects |
+| 429 / 500 from the provider | `session.status` `{type:"retry"}` before each retry (5 times, 1 s apart), then **`session.error`** `{error:{name:"APIError", data:{statusCode, message, isRetryable, responseHeaders, responseBody, metadata}}}` |
+| Speed | A whole run with read + bash + skill + subagent took **1.7 s**: events arrive milliseconds apart |
+
+Not seen in `run` mode: `question.asked` (no `question` tool in `run`), `permission.updated` (the 1.x typings name).
+`MessageAbortedError` was not reproduced.
+
+### 5.3 Failure behaviour [verified]
+
+- **A hook that throws is not isolated.**
+  - A throwing `tool.execute.before` makes **every tool call fail** ("Read notes.txt failed").
+  - A throwing `event` hook prints a stack trace into the terminal output.
+  - → The Office plugin uses **only the `event` hook**, with the whole body in `try/catch`, and never throws.
+- A `fetch` to a closed port without awaiting it (timeout 500 ms) adds no time: 3.06 s against 3.02 s without a plugin
+  (mean of 3 runs).
+
+### 5.4 Decisions for the Office plugin
+
+- Hooks: `event` only. Tools, skills and subagents come from `message.part.updated` tool parts.
+- Skill name: `part.state.input.name`, and only that key.
+- Subagent: `session.created` with `parentID`.
+- Agent: `session.created.info.agent`, then the `agent` of user messages (`message.updated` role `user`).
+- Errors:
+  - `session.error` → `APIError.data.statusCode`, else `ERR`.
+  - `session.status retry` → `error` with the first 4xx/5xx number found **locally** in `status.message`, else
+    `ERR`. Only the number leaves. The `busy` between retries does not clear the bubble before its minimum time.
+- Loading: a `"plugin"` entry in **our own** generated config, as a relative directory
+  (`./plugins/fam-office`), next to the config file. This works the same for the WSL file and its Windows copy.

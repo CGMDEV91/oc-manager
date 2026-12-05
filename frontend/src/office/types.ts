@@ -1,0 +1,65 @@
+/** Office tab: shared types. The event contract mirrors docs/pixel-office-plan.md §1 (OfficeEvent v1). */
+
+export const SCREEN_W = 240
+export const SCREEN_H = 160
+export const TILE = 16
+
+export type EventType =
+  | 'session.start' | 'session.end' | 'busy' | 'idle' | 'tool.start' | 'tool.end' | 'skill.start' | 'skill.end'
+  | 'wait.permission' | 'wait.question' | 'wait.done' | 'error'
+
+/** One activity change of one OpenCode session. Never carries text written by the user or the model. */
+export type OfficeEvent = {
+  type: EventType
+  session: string
+  ts: number
+  parent?: string
+  agent?: string
+  tool?: string
+  skill?: string
+  /** HTTP status or "ERR". */
+  code?: number | 'ERR'
+  /** The error came from a retry that may still succeed. */
+  retry?: boolean
+}
+
+export type Dir = 'up' | 'down' | 'left' | 'right'
+export type Pt = { x: number; y: number }
+export type ToolCategory = 'reading' | 'writing' | 'running' | 'working'
+
+export const toolCategory = (tool?: string): ToolCategory => {
+  const t = (tool ?? '').toLowerCase()
+  if (/^(read|grep|glob|list|ls|webfetch|websearch|codesearch|lsp)/.test(t)) return 'reading'
+  if (/^(edit|write|patch|multiedit|apply_patch|todowrite)/.test(t)) return 'writing'
+  if (/^(bash|shell|run|exec)/.test(t)) return 'running'
+  return 'working'
+}
+
+export type PointKind = 'pc' | 'drawer' | 'coffee' | 'sofa' | 'plant' | 'chat'
+
+/** A place where one character does something. `at` is the tile it stands or sits on. */
+export type InteractionPoint = {
+  id: string
+  kind: PointKind
+  at: Pt
+  facing: Dir
+  /** Desks: the character that owns this PC. Assigned at runtime. */
+  desk?: number
+  /** Chat: the spot facing this one. */
+  pair?: string
+}
+
+export type FurnitureKind = 'desk' | 'chair' | 'cabinet' | 'coffee' | 'counter' | 'plant' | 'sofa' | 'table' | 'shelf' | 'board' | 'window' | 'rug' | 'door' | 'clock'
+export type Furniture = { kind: FurnitureKind; x: number; y: number; w: number; h: number; variant?: number }
+
+/** A scene is data only: replace the JSON to get another room without touching the logic. */
+export type Scene = {
+  id: string
+  name: string
+  /** One string per row, one character per tile: '#' wall, '.' floor, 's' seat (enter only as a destination). */
+  tiles: string[]
+  palette: { floorA: string; floorB: string; floorLine: string; wallTop: string; wallFace: string; wallLine: string; trim: string }
+  door: Pt
+  furniture: Furniture[]
+  points: InteractionPoint[]
+}

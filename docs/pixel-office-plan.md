@@ -1,6 +1,6 @@
 # Pixel Office: plan
 
-Status: **proposal, waiting for approval. No code written.** Date: 2026-12-05.
+Status: **approved 2026-12-05. Phase 0 done** (results in `research.md` §5). Phase 1 in progress.
 
 A new dashboard tab, **Office**, that shows each OpenCode agent as an original pixel-art character working in a
 small top-down office, with a handheld-console look (240x160, 16x16 tiles). Characters react live to what the agents
@@ -130,12 +130,12 @@ schema again** (`extra="forbid"`, regexes, enums), so a buggy or old plugin cann
 |---|---|
 | `session.created` (`info.parentID?`) | `session.start` (+`parent`) |
 | `session.deleted` | `session.end` |
-| `chat.message` hook `input.agent` | sets `agent` for that session (sent with the next event) |
+| `session.created.info.agent`, `message.updated` (role user) `info.agent` | sets `agent` for that session (sent with the next event) |
 | `session.status` busy | `busy` |
 | `session.status` idle, `session.idle` | `idle` |
 | `session.status` retry | `error` with `code` = the first 3-digit HTTP status found **locally** in the retry message, else `ERR`. Only the number leaves |
-| `tool.execute.before` / `message.part.updated` tool `running` | `tool.start` (`tool`); for `tool == "skill"` → `skill.start` with `skill` = `args.id ?? args.name` if it matches the regex |
-| `tool.execute.after` / tool part `completed` or `error` | `tool.end` / `skill.end` |
+| `message.part.updated` tool part `running` (first time per `callID`) | `tool.start` (`tool`); for `tool == "skill"` → `skill.start` with `skill` = `state.input.name` if it matches the regex. **No `tool.execute.*` hooks**: a throwing hook breaks the tool (research §5.3) |
+| tool part `completed` or `error` | `tool.end` / `skill.end` |
 | `permission.asked`, `permission.updated` (alias) | `wait.permission` |
 | `permission.replied` | `wait.done` |
 | `question.asked` / `question.replied` / `question.rejected` | `wait.question` / `wait.done` |

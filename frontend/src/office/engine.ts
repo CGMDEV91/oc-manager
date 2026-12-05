@@ -1,0 +1,137 @@
+/**
+ * Fixed-step loop around the World and the renderer.
+ * - 60 Hz simulation, at most 5 steps per frame: after a stall the backlog is dropped, never replayed.
+ * - Stops while the tab is hidden; on return it carries on from the current state (no fast-forward).
+ * - Honours prefers-reduced-motion (no wandering or walking, instant text, no wipes).
+ */
+import type { Look } from './art/sprites'
+import { DialogQueue } from './dialog'
+import { paintRoom, render } from './render'
+import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene } from './types'
+import { World } from './world'
+
+const DT = 1000 / 60
+const WIPE_MS = 500
+
+export type EngineOptions = { seed?: number; reducedMotion?: boolean; looks?: Record<string, Look> }
+
+export class OfficeEngine {
+  world: World
+  debug = false
+  looks: Record<string, Look>
+  private scene: Scene
+  private ctx: CanvasRenderingContext2D | null = null
+  private room: HTMLCanvasElement | OffscreenCanvas | null = null
+  private raf = 0
+  private last = 0
+  private acc = 0
+  private running = false
+  private reduced: boolean
+  readonly dialog = new DialogQueue()
+  private wipe = { from: 1, to: 0, start: 0 }
+  private pendingScene: Scene | null = null
+  private readonly onVisibility = () => (document.hidden ? this.pause() : this.resume())
+
+  constructor(scene: Scene, opts: EngineOptions = {}) {
+    this.scene = scene
+    this.reduced = !!opts.reducedMotion
+    this.looks = opts.looks ?? {}
+    this.world = this.makeWorld(scene, opts.seed)
+  }
+
+  private makeWorld(scene: Scene, seed?: number) {
+    return new World(scene, { seed: seed ?? Date.now(), reducedMotion: this.reduced, narrate: (t) => this.say(t) })
+  }
+
+  attach(canvas: HTMLCanvasElement) {
+    canvas.width = SCREEN_W
+    canvas.height = SCREEN_H
+    this.ctx = canvas.getContext('2d')
+    this.paintRoom()
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.wipe = { from: this.reduced ? 0 : 1, to: 0, start: performance.now() }
+    if (!document.hidden) this.resume()
+  }
+
+  detach() {
+    this.pause()
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.ctx = null
+  }
+
+  setReducedMotion(on: boolean) {
+    this.reduced = on
+    this.world.reducedMotion = on
+  }
+
+  apply(ev: OfficeEvent) { this.world.apply(ev) }
+
+  /** Switches room with a wipe: the characters keep their sessions and re-enter by the door. */
+  setScene(scene: Scene) {
+    if (scene.id === this.scene.id) return
+    if (this.reduced) return this.swapScene(scene)
+    this.pendingScene = scene
+    this.wipe = { from: 0, to: 1, start: performance.now() }
+  }
+
+  private swapScene(scene: Scene) {
+    const old = this.world
+    this.scene = scene
+    this.world = this.makeWorld(scene)
+    for (const c of old.chars.values()) {
+      const n = this.world.spawn(c.id, c.agent, c.parent)
+      n.act = { ...c.act }
+    }
+    this.paintRoom()
+  }
+
+  private paintRoom() {
+    if (!this.ctx) return
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SCREEN_W, SCREEN_H) : Object.assign(document.createElement('canvas'), { width: SCREEN_W, height: SCREEN_H })
+    const ctx = cv.getContext('2d') as CanvasRenderingContext2D | null
+    if (!ctx) return
+    paintRoom(ctx, this.scene)
+    this.room = cv
+  }
+
+  private say(text: string) { this.dialog.push(text) }
+
+  private pause() {
+    this.running = false
+    cancelAnimationFrame(this.raf)
+  }
+
+  private resume() {
+    if (this.running || !this.ctx) return
+    this.running = true
+    this.last = performance.now()
+    this.acc = 0
+    this.raf = requestAnimationFrame(this.frame)
+  }
+
+  private frame = (now: number) => {
+    if (!this.running) return
+    this.acc += Math.min(now - this.last, 250)
+    this.last = now
+    let steps = 0
+    while (this.acc >= DT && steps < 5) { this.world.tick(DT); this.acc -= DT; steps++ }
+    if (steps === 5) this.acc = 0
+    this.dialog.update(now, this.reduced)
+    const wipe = this.wipeAmount(now)
+    if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
+      debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
+    })
+    this.raf = requestAnimationFrame(this.frame)
+  }
+
+  private wipeAmount(now: number) {
+    const k = Math.min(1, (now - this.wipe.start) / WIPE_MS)
+    const v = this.wipe.from + (this.wipe.to - this.wipe.from) * k
+    if (k >= 1 && this.pendingScene && this.wipe.to === 1) {
+      this.swapScene(this.pendingScene)
+      this.pendingScene = null
+      this.wipe = { from: 1, to: 0, start: now }
+    }
+    return v
+  }
+}

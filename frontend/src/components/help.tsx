@@ -92,6 +92,19 @@ export const HELP = {
       <p>Choose which kinds you get in <a className="link" href="#settings">Settings &gt; Notifications</a>.</p>
     </>
   ),
+  office: (
+    <>
+      <p>One character per OpenCode session (subagents too), with its look chosen by agent name. They react to what the agent is doing:</p>
+      <ul>
+        <li><b>At the PC</b>: working. Typing while it writes, reading the screen while it reads code, typing fast while it runs a command.</li>
+        <li><b>At the drawer</b>: using a skill, then back to the PC.</li>
+        <li><b>Yellow “!”</b>: waiting for your permission. <b>Yellow “?”</b>: waiting for your answer.</li>
+        <li><b>Red bubble</b>: only the error code (429, 500...), or ERR without one. It goes away when the agent works again.</li>
+        <li><b>Done</b>: a break (coffee, plants, sofa, a chat), then it walks around now and then. Real work always interrupts the break.</li>
+      </ul>
+      <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. This first version uses simulated events.</p>
+    </>
+  ),
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>

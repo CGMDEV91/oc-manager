@@ -6,6 +6,7 @@ import Errors from './pages/Errors'
 import Login from './pages/Login'
 import Models from './pages/Models'
 import Notifications from './pages/Notifications'
+import Office from './pages/Office'
 import Settings from './pages/Settings'
 import Summary from './pages/Summary'
 import Usage from './pages/Usage'
@@ -17,6 +18,7 @@ const PAGES = {
   errors: { label: 'Errors', icon: 'alert', component: Errors },
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
+  office: { label: 'Office', icon: 'office', component: Office },
   notifications: { label: 'Notifications', icon: 'bell', component: Notifications },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
 } satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element }>

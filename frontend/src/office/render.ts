@@ -1,0 +1,360 @@
+/**
+ * Canvas renderer, 240x160. Everything is drawn here with flat colours and 1-px dark outlines (original art).
+ * The static room is painted once into an offscreen layer; characters, screens, steam, bubbles and the dialog box
+ * are drawn every frame.
+ */
+import { ADVANCE, drawText, textWidth, wrap } from './art/font'
+import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
+import type { Character, World } from './world'
+
+type Ctx = CanvasRenderingContext2D
+const OUT = '#1d1628'
+
+export type Dialog = { text: string; shown: number; visible: boolean }
+export type RenderOpts = { debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
+
+function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
+  if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
+  else { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h) }
+}
+const px = (ctx: Ctx, x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1) }
+
+// ------------------------------------------------------------------ static room
+function paintFloor(ctx: Ctx, s: Scene) {
+  const p = s.palette
+  s.tiles.forEach((row, ty) => [...row].forEach((ch, tx) => {
+    const x = tx * TILE, y = ty * TILE
+    if (ch === '#') return
+    for (let r = 0; r < 4; r++) {
+      const plank = ty * 4 + r
+      ctx.fillStyle = plank % 2 ? p.floorB : p.floorA
+      ctx.fillRect(x, y + r * 4, TILE, 4)
+      ctx.fillStyle = p.floorLine
+      ctx.fillRect(x, y + r * 4 + 3, TILE, 1)
+      const seam = (plank * 7 + tx * 16) % 32
+      if (seam < 16) ctx.fillRect(x + seam, y + r * 4, 1, 3)
+    }
+  }))
+}
+
+function paintWalls(ctx: Ctx, s: Scene) {
+  const p = s.palette
+  s.tiles.forEach((row, ty) => [...row].forEach((ch, tx) => {
+    if (ch !== '#') return
+    const x = tx * TILE, y = ty * TILE
+    const below = s.tiles[ty + 1]?.[tx]
+    ctx.fillStyle = below === '#' ? p.wallTop : p.wallFace
+    ctx.fillRect(x, y, TILE, TILE)
+    if (below !== '#') {
+      ctx.fillStyle = p.wallLine
+      for (let i = 0; i < TILE; i += 8) ctx.fillRect(x + i, y, 1, TILE - 3)
+      ctx.fillStyle = p.trim
+      ctx.fillRect(x, y + TILE - 3, TILE, 3)
+    } else {
+      ctx.fillStyle = p.trim
+      ctx.fillRect(x, y + TILE - 6, TILE, 1)
+    }
+  }))
+}
+
+function paintFurniture(ctx: Ctx, f: Furniture) {
+  const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE
+  switch (f.kind) {
+    case 'window': {
+      rect(ctx, x + 2, y + 7, w - 4, 20, '#a8d8f2')
+      ctx.fillStyle = '#d8f0fc'; ctx.fillRect(x + 3, y + 8, w - 6, 5)
+      ctx.fillStyle = OUT; ctx.fillRect(x + w / 2, y + 7, 1, 20); ctx.fillRect(x + 2, y + 17, w - 4, 1)
+      for (let i = 0; i < 5; i++) px(ctx, x + 6 + i, y + 22 - i, '#ffffff')
+      ctx.fillStyle = '#e9e2d4'; ctx.fillRect(x + 1, y + 27, w - 2, 2)
+      break
+    }
+    case 'clock':
+      rect(ctx, x + 3, y + 9, 10, 10, '#f4f1e8')
+      ctx.fillStyle = OUT; ctx.fillRect(x + 8, y + 11, 1, 4); ctx.fillRect(x + 8, y + 14, 3, 1)
+      break
+    case 'board': {
+      rect(ctx, x + 2, y + 6, w - 4, 20, '#eef1f6', '#8d96a8')
+      const marks = ['#4d7fd8', '#d9524f', '#4caf68']
+      marks.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + 6 + i * 12, y + 10 + (i % 2) * 6, 9, 1); ctx.fillRect(x + 6 + i * 12, y + 13 + (i % 2) * 6, 6, 1) })
+      ctx.fillStyle = '#8d96a8'; ctx.fillRect(x + 8, y + 26, w - 16, 2)
+      break
+    }
+    case 'rug': {
+      rect(ctx, x + 1, y + 1, w - 2, h - 2, '#b4566c', '#7c3448')
+      ctx.fillStyle = '#d77d8f'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8)
+      ctx.fillStyle = '#b4566c'; for (let i = x + 6; i < x + w - 6; i += 4) ctx.fillRect(i, y + h / 2 - 1, 2, 2)
+      break
+    }
+    case 'door':
+      rect(ctx, x + 1, y + 4, 14, 11, '#5e4b3b', '#3a2c22')
+      ctx.fillStyle = '#7a6450'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 3, y + 7 + i * 3, 10, 1)
+      break
+    case 'desk': {
+      rect(ctx, x, y, w, h, '#a86f45')
+      ctx.fillStyle = '#c58a5b'; ctx.fillRect(x + 1, y + 1, w - 2, 2)
+      ctx.fillStyle = '#7a4c2e'; ctx.fillRect(x + 1, y + 11, w - 2, 4)
+      ctx.fillStyle = OUT; ctx.fillRect(x + 1, y + 10, w - 2, 1)
+      // monitor (screen drawn per frame) and keyboard, papers, mug
+      rect(ctx, x + 2, y + 1, 12, 9, '#2e3446')
+      ctx.fillStyle = '#2e3446'; ctx.fillRect(x + 7, y + 9, 2, 1)
+      rect(ctx, x + 16, y + 6, 10, 4, '#d9dbe3')
+      ctx.fillStyle = '#b9bdc9'; ctx.fillRect(x + 18, y + 7, 6, 1)
+      rect(ctx, x + 27, y + 3, 4, 5, '#f4f1e8')
+      break
+    }
+    case 'chair':
+      rect(ctx, x + 3, y + 5, 10, 7, '#56607a')
+      rect(ctx, x + 2, y + 11, 12, 5, '#3d4660')
+      break
+    case 'cabinet':
+      rect(ctx, x + 1, y + 0, 14, 16, '#7f938d')
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = OUT; ctx.fillRect(x + 2, y + 5 + i * 5, 12, 1)
+        ctx.fillStyle = '#c9d4d0'; ctx.fillRect(x + 6, y + 2 + i * 5, 4, 1)
+      }
+      break
+    case 'shelf': {
+      rect(ctx, x + 1, y, 14, 16, '#7a5236')
+      const books = ['#d9524f', '#4d7fd8', '#e2a63a', '#4caf68', '#9b64c8']
+      for (let row = 0; row < 2; row++) {
+        ctx.fillStyle = OUT; ctx.fillRect(x + 2, y + 7 + row * 7, 12, 1)
+        books.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + 3 + i * 2, y + 2 + row * 7, 2, 5 - ((i + row) % 2)) })
+      }
+      break
+    }
+    case 'counter':
+      rect(ctx, x, y, w, h, '#8b7d6b')
+      ctx.fillStyle = '#d8d2c4'; ctx.fillRect(x + 1, y + 1, w - 2, 5)
+      ctx.fillStyle = OUT; ctx.fillRect(x + 1, y + 6, w - 2, 1)
+      ctx.fillStyle = '#6f6455'; ctx.fillRect(x + w / 2, y + 7, 1, 8)
+      break
+    case 'coffee':
+      rect(ctx, x + 3, y - 2, 10, 12, '#3b3b46')
+      ctx.fillStyle = '#e5484d'; ctx.fillRect(x + 10, y, 1, 1)
+      rect(ctx, x + 5, y + 4, 6, 5, '#22222a')
+      rect(ctx, x + 6, y + 6, 4, 3, '#f4f1e8')
+      break
+    case 'table':
+      rect(ctx, x + 1, y + 2, 14, 9, '#c79a62')
+      ctx.fillStyle = '#e0b47c'; ctx.fillRect(x + 2, y + 3, 12, 2)
+      ctx.fillStyle = OUT; ctx.fillRect(x + 7, y + 11, 2, 4); ctx.fillRect(x + 4, y + 14, 8, 1)
+      break
+    case 'plant': {
+      const leaf = f.variant ? '#5bb36a' : '#3f9a4f', dark = f.variant ? '#3d8a4a' : '#2d7a3d'
+      rect(ctx, x + 4, y + 9, 8, 7, '#c0643f')
+      ctx.fillStyle = '#e08a5e'; ctx.fillRect(x + 5, y + 10, 6, 1)
+      const blob = f.variant
+        ? [[7, -4, 2, 13], [4, -1, 3, 9], [9, 0, 3, 9], [2, 3, 3, 6], [11, 3, 3, 6]]
+        : [[3, 1, 10, 8], [5, -1, 6, 3], [2, 3, 2, 4], [12, 3, 2, 4]]
+      for (const [bx, by, bw, bh] of blob) rect(ctx, x + bx, y + by, bw, bh, leaf, dark)
+      break
+    }
+    case 'sofa':
+      rect(ctx, x, y + 1, w, 7, '#2f7c78')
+      rect(ctx, x + 1, y + 6, w - 2, 7, '#4fb0aa')
+      ctx.fillStyle = '#3d9690'; ctx.fillRect(x + w / 2, y + 7, 1, 5)
+      rect(ctx, x, y + 3, 4, 11, '#2f7c78'); rect(ctx, x + w - 4, y + 3, 4, 11, '#2f7c78')
+      ctx.fillStyle = '#245f5c'; ctx.fillRect(x + 1, y + 13, w - 2, 2)
+      break
+  }
+}
+
+/** Paint order: floor, rugs and mats, walls and wall decor, then furniture from back to front. */
+export function paintRoom(ctx: Ctx, scene: Scene) {
+  ctx.clearRect(0, 0, SCREEN_W, SCREEN_H)
+  paintFloor(ctx, scene)
+  const flat = scene.furniture.filter((f) => f.kind === 'rug' || f.kind === 'door')
+  const wall = scene.furniture.filter((f) => f.kind === 'window' || f.kind === 'clock' || f.kind === 'board')
+  flat.forEach((f) => paintFurniture(ctx, f))
+  paintWalls(ctx, scene)
+  wall.forEach((f) => paintFurniture(ctx, f))
+  scene.furniture.filter((f) => !flat.includes(f) && !wall.includes(f)).sort((a, b) => a.y - b.y).forEach((f) => paintFurniture(ctx, f))
+}
+
+// ------------------------------------------------------------------ dynamic parts
+function drawProps(ctx: Ctx, w: World, t: number) {
+  for (const p of w.scene.points) {
+    const holder = w.holderOf(p.id)
+    const user = holder ? w.chars.get(holder) : [...w.chars.values()].find((c) => c.desk === p.id)
+    const using = !!user && user.job?.point === p.id && user.job.stage === 'act'
+    if (p.kind === 'pc') {
+      const sx = p.at.x * TILE + 3, sy = (p.at.y - 1) * TILE + 2
+      const pose = user ? w.pose(user) : 'stand'
+      const on = using && pose.startsWith('sit') && pose !== 'sit-idle'
+      ctx.fillStyle = on ? '#5fd0c4' : user && !user.act.ended ? '#3a4a6a' : '#262c3e'
+      ctx.fillRect(sx, sy, 10, 7)
+      if (on) {
+        ctx.fillStyle = '#d9fff9'
+        const lines = pose === 'sit-read' ? 3 : 2 + (Math.floor(t / 150) % 3)
+        for (let i = 0; i < lines; i++) ctx.fillRect(sx + 1, sy + 1 + i * 2, 3 + ((i * 5 + Math.floor(t / 400)) % 6), 1)
+      }
+      if (user?.act.error && !on) { ctx.fillStyle = '#e5484d'; ctx.fillRect(sx + 4, sy + 3, 2, 1) }
+    }
+    if (!using) continue
+    if (p.kind === 'drawer') {
+      rect(ctx, p.at.x * TILE + 2, (p.at.y - 1) * TILE + 10, 12, 4, '#9fb2ac')
+      ctx.fillStyle = '#f4f1e8'; ctx.fillRect(p.at.x * TILE + 4 + (Math.floor(t / 200) % 3), (p.at.y - 1) * TILE + 9, 3, 2)
+    }
+    if (p.kind === 'coffee' && user!.job!.pose === 'coffee-prep') {
+      const sx = p.at.x * TILE + 7, sy = (p.at.y - 1) * TILE - 4
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'
+      for (let i = 0; i < 3; i++) ctx.fillRect(sx + ((i + Math.floor(t / 250)) % 2), sy - i * 3 - (Math.floor(t / 125) % 3), 1, 2)
+    }
+  }
+}
+
+function frameFor(w: World, c: Character, t: number): { frame: string; flip: boolean; dy: number; dx: number; seated: boolean } {
+  const pose = w.pose(c)
+  const flip = c.dir === 'right'
+  const side = c.dir === 'left' || c.dir === 'right' ? 'left' : c.dir
+  const blink = (t + (c.id.length * 997)) % 3800 < 130
+  const anim = (ms: number) => Math.floor(c.animT / ms) % 2
+  switch (pose) {
+    case 'walk': return { frame: `walk-${side}-${anim(150)}`, flip, dy: 0, dx: 0, seated: false }
+    case 'sit-type': return { frame: anim(140) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
+    case 'sit-run': return { frame: anim(90) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
+    case 'sit-read': return { frame: 'type-a', flip: false, dy: 3 - (Math.floor(c.animT / 900) % 2), dx: 0, seated: true }
+    case 'sit-idle': return { frame: 'type-a', flip: false, dy: 3, dx: 0, seated: true }
+    case 'sofa': return { frame: blink ? 'sit-front-blink' : 'sit-front', flip: false, dy: 3, dx: 0, seated: false }
+    case 'search': return { frame: 'stand-up', flip: false, dy: 0, dx: anim(200) ? 1 : -1, seated: false }
+    case 'coffee-prep': return { frame: 'stand-up', flip: false, dy: 0, dx: 0, seated: false }
+    case 'drink': return { frame: blink ? 'blink-down' : 'stand-down', flip: false, dy: 0, dx: 0, seated: false }
+    case 'water': return { frame: c.dir === 'up' ? 'stand-up' : c.dir === 'down' ? 'stand-down' : 'stand-left', flip, dy: 0, dx: 0, seated: false }
+    case 'chat': return { frame: 'stand-left', flip, dy: anim(400) ? 0 : -1, dx: 0, seated: false }
+    default: {
+      if (side === 'down') return { frame: blink ? 'blink-down' : 'stand-down', flip: false, dy: 0, dx: 0, seated: false }
+      return { frame: `stand-${side}`, flip, dy: 0, dx: 0, seated: false }
+    }
+  }
+}
+
+function drawCharacter(ctx: Ctx, w: World, c: Character, look: Look, t: number) {
+  const p = w.pixel(c)
+  const f = frameFor(w, c, t)
+  const x = Math.round(p.x) + f.dx, y = Math.round(p.y) - 8 + f.dy
+  const img = frameCanvas(f.frame, look)
+  ctx.globalAlpha = c.alpha
+  if (!f.seated && w.pose(c) !== 'sofa') { ctx.fillStyle = 'rgba(20,12,30,0.22)'; ctx.fillRect(x + 4, y + 22, 8, 2) }
+  if (img) {
+    if (f.flip) { ctx.save(); ctx.scale(-1, 1); ctx.drawImage(img as CanvasImageSource, -x - 16, y); ctx.restore() }
+    else ctx.drawImage(img as CanvasImageSource, x, y)
+  }
+  if (f.seated) {  // the chair back hides the legs
+    rect(ctx, Math.round(p.x) + 2, Math.round(p.y) + 11, 12, 5, '#3d4660')
+  }
+  const pose = w.pose(c)
+  if (pose === 'drink') {
+    const up = Math.floor(c.animT / 1100) % 3 === 0
+    rect(ctx, x + (up ? 6 : 2), y + (up ? 9 : 14), 4, 4, '#f4f1e8')
+    ctx.fillStyle = '#6b3e26'; ctx.fillRect(x + (up ? 7 : 3), y + (up ? 10 : 15), 2, 1)
+  }
+  if (pose === 'water') {
+    const front = c.dir === 'left' ? x - 4 : x + 12
+    rect(ctx, front, y + 13, 7, 5, '#5c9bd1')
+    if (Math.floor(c.animT / 180) % 2) { ctx.fillStyle = '#8fd0ff'; ctx.fillRect(front + (c.dir === 'left' ? -2 : 7), y + 19, 1, 2) }
+  }
+  if (pose === 'chat' && Math.floor((c.animT + (c.id.charCodeAt(0) % 2) * 1200) / 1200) % 2 === 0) {
+    rect(ctx, x + 4, y - 9, 9, 7, '#ffffff')
+    ctx.fillStyle = OUT; for (let i = 0; i < 3; i++) ctx.fillRect(x + 6 + i * 2, y - 6, 1, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+type Box = { x: number; y: number; w: number; h: number }
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1
+
+/** Draws a status bubble over the head; when it would cover another bubble it is lifted above it. */
+function drawBubble(ctx: Ctx, w: World, c: Character, t: number, reduced: boolean, taken: Box[]) {
+  const b = c.bubble
+  if (!b) return
+  const p = w.pixel(c)
+  const seated = w.pose(c).startsWith('sit')
+  const headY = Math.round(p.y) - 8 + (seated ? 3 : 0)
+  const isError = b.kind === 'error'
+  const tw = textWidth(b.text)
+  const bw = Math.max(11, tw + 6), bh = 11
+  const tx = Math.round(p.x) + 8
+  const bob = reduced ? 0 : Math.floor(t / 300) % 2
+  const baseY = Math.max(1, headY - bh - 3 - bob)
+  const clampX = (x: number) => Math.max(1, Math.min(SCREEN_W - bw - 1, x))
+  const centred = clampX(tx - Math.floor(bw / 2))
+  // Try sliding sideways while the tail still fits under the bubble, then lift it above whatever it covers.
+  const slides = [0, -1, 1, -2, 2, -3, 3, -4, 4, -6, 6, -8, 8].map((d) => clampX(centred + d * 2)).filter((x) => tx >= x + 2 && tx <= x + bw - 3)
+  let bx = slides.find((x) => !taken.some((o) => overlaps(o, { x, y: baseY, w: bw, h: bh })))
+  let by = baseY
+  if (bx === undefined) {
+    bx = centred
+    for (let guard = 0; guard < 4; guard++) {
+      const hit = taken.find((o) => overlaps(o, { x: bx!, y: by, w: bw, h: bh }))
+      if (!hit) break
+      by = hit.y - bh - 2
+    }
+    by = Math.max(1, by)
+  }
+  taken.push({ x: bx, y: by, w: bw, h: bh })
+  const tail = by + bh + 3 <= headY + 1
+  const fill = isError ? '#e5484d' : '#ffd23f'
+  rect(ctx, bx, by, bw, bh, fill)
+  ctx.fillStyle = OUT; ctx.fillRect(bx, by, 1, 1); ctx.fillRect(bx + bw - 1, by, 1, 1); ctx.fillRect(bx, by + bh - 1, 1, 1); ctx.fillRect(bx + bw - 1, by + bh - 1, 1, 1)
+  if (tail) {
+    ctx.fillStyle = OUT; ctx.fillRect(tx - 2, by + bh, 5, 1); ctx.fillRect(tx - 1, by + bh + 1, 3, 1); ctx.fillRect(tx, by + bh + 2, 1, 1)
+    ctx.fillStyle = fill; ctx.fillRect(tx - 1, by + bh - 1, 3, 1); ctx.fillRect(tx, by + bh, 1, 1)
+  } else {
+    // Lifted bubble: a thin stem down to its own character.
+    ctx.fillStyle = OUT; ctx.fillRect(tx, by + bh, 1, Math.max(0, headY - by - bh - 1))
+  }
+  drawText(ctx, b.text, bx + Math.floor((bw - tw) / 2), by + 2, isError ? '#ffffff' : OUT)
+}
+
+function drawDialog(ctx: Ctx, d: Dialog) {
+  if (!d.visible) return
+  // One line in a 14 px box over the bottom wall row; a second line only when the text needs it.
+  const x = 4, w = SCREEN_W - 8
+  const lines = wrap(d.text, Math.floor((w - 18) / ADVANCE)).slice(0, 2)
+  const h = 5 + lines.length * 9, y = SCREEN_H - h - 2
+  ctx.fillStyle = OUT; ctx.fillRect(x, y, w, h)
+  ctx.fillStyle = '#2b2350'; ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+  ctx.fillStyle = '#8f86c9'; ctx.fillRect(x + 2, y + 2, w - 4, 1)
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(x + 4, y + 6, 2, 2)
+  let left = d.shown
+  lines.forEach((line, i) => {
+    const part = line.slice(0, Math.max(0, left))
+    left -= line.length + 1
+    drawText(ctx, part, x + 10, y + 4 + i * 9, '#f4f1ff')
+  })
+}
+
+/** Screen transition: columns close from the edges (0 = open, 1 = black). */
+function drawWipe(ctx: Ctx, amount: number) {
+  if (amount <= 0) return
+  ctx.fillStyle = '#0b0814'
+  const cols = SCREEN_W / TILE
+  for (let i = 0; i < cols; i++) {
+    const order = Math.abs(i - (cols - 1) / 2) / ((cols - 1) / 2)
+    const k = Math.max(0, Math.min(1, amount * 2 - (1 - order)))
+    ctx.fillRect(i * TILE, 0, TILE, Math.round(SCREEN_H * k))
+  }
+}
+
+function drawDebug(ctx: Ctx, w: World) {
+  for (let y = 0; y < w.grid.h; y++) for (let x = 0; x < w.grid.w; x++) {
+    const p = { x, y }
+    if (w.grid.isBlocked(p)) { ctx.fillStyle = 'rgba(229,72,77,0.35)'; ctx.fillRect(x * TILE, y * TILE, TILE, TILE) }
+    else if (w.grid.isSeat(p)) { ctx.fillStyle = 'rgba(77,127,216,0.35)'; ctx.fillRect(x * TILE, y * TILE, TILE, TILE) }
+  }
+  for (const p of w.scene.points) { ctx.strokeStyle = '#ffd23f'; ctx.strokeRect(p.at.x * TILE + 0.5, p.at.y * TILE + 0.5, TILE - 1, TILE - 1) }
+}
+
+export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o: RenderOpts = {}) {
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(room, 0, 0)
+  drawProps(ctx, w, t)
+  const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
+  for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
+  const taken: Box[] = []
+  for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
+  if (o.debug) drawDebug(ctx, w)
+  if (o.dialog) drawDialog(ctx, o.dialog)
+  drawWipe(ctx, o.wipe ?? 0)
+}

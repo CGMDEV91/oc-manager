@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react'
+import { HELP } from '../components/help'
+import { Icon } from '../components/icons'
+import { Select } from '../components/select'
+import { Card, Page } from '../components/ui'
+import { Demo, DEMO_SESSIONS } from '../office/demo'
+import { OfficeEngine } from '../office/engine'
+import officeScene from '../office/scenes/office.json'
+import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent, type Scene } from '../office/types'
+
+const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
+
+/** Integer scale that fits the box: pixels stay sharp (no smoothing, no fractional scaling). */
+function useScale(box: React.RefObject<HTMLDivElement | null>) {
+  const [scale, setScale] = useState(2)
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      const byWidth = Math.floor(el.clientWidth / SCREEN_W)
+      const byHeight = Math.floor((window.innerHeight * 0.68) / SCREEN_H)
+      setScale(Math.max(1, Math.min(byWidth, byHeight)))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [box])
+  return scale
+}
+
+const BUTTONS: { label: string; type: EventType; extra?: Partial<OfficeEvent>; hint: string }[] = [
+  { label: 'Start working', type: 'busy', hint: 'session busy' },
+  { label: 'Read code', type: 'tool.start', extra: { tool: 'read' }, hint: 'tool read' },
+  { label: 'Write code', type: 'tool.start', extra: { tool: 'edit' }, hint: 'tool edit' },
+  { label: 'Run command', type: 'tool.start', extra: { tool: 'bash' }, hint: 'tool bash' },
+  { label: 'Use a skill', type: 'skill.start', extra: { skill: 'git-release' }, hint: 'skill tool' },
+  { label: 'Ask permission', type: 'wait.permission', hint: 'permission.asked' },
+  { label: 'Ask a question', type: 'wait.question', hint: 'question.asked' },
+  { label: 'Answered', type: 'wait.done', hint: 'permission.replied' },
+  { label: 'Retrying 429', type: 'error', extra: { code: 429, retry: true }, hint: 'session.status retry' },
+  { label: 'Error 500', type: 'error', extra: { code: 500 }, hint: 'session.error' },
+  { label: 'Error without code', type: 'error', hint: 'session.error' },
+  { label: 'Done', type: 'idle', hint: 'session idle' },
+  { label: 'Leave', type: 'session.end', hint: 'session deleted' },
+]
+
+export default function Office() {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const engine = useRef<OfficeEngine | null>(null)
+  const demo = useRef<Demo | null>(null)
+  const scale = useScale(box)
+  const [target, setTarget] = useState<string>(DEMO_SESSIONS[0].id)
+  const [random, setRandom] = useState(false)
+  const [debug, setDebug] = useState(false)
+  const [generation, setGeneration] = useState(0)
+
+  useEffect(() => {
+    const mq = reducedQuery()
+    const e = new OfficeEngine(officeScene as Scene, { reducedMotion: !!mq?.matches })
+    engine.current = e
+    const d = new Demo((ev) => e.apply(ev))
+    demo.current = d
+    if (canvas.current) e.attach(canvas.current)
+    d.start()
+    const onMotion = () => e.setReducedMotion(!!mq?.matches)
+    mq?.addEventListener?.('change', onMotion)
+    return () => { d.stop(); e.detach(); mq?.removeEventListener?.('change', onMotion) }
+  }, [generation])
+
+  useEffect(() => { demo.current?.setRandom(random) }, [random, generation])
+  useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation])
+
+  // The agent goes with every event, so a character that left can come back.
+  const agentOf = (id: string) => DEMO_SESSIONS.find((s) => s.id === id)?.agent
+  const fire = (type: EventType, extra?: Partial<OfficeEvent>) => demo.current?.fire(type, target, { agent: agentOf(target), ...extra })
+  const live = DEMO_SESSIONS.map((s) => ({ value: s.id, label: `${s.agent} (${s.id})` }))
+
+  return (
+    <Page title="Office" help={HELP.office}
+      subtitle="Your OpenCode agents at work. This first version runs on simulated events: use the demo controls to trigger each one.">
+      <Card>
+        <div ref={box} className="flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
+          <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
+            width={SCREEN_W} height={SCREEN_H}
+            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: 'pixelated' }} />
+        </div>
+        <div className="muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+          <span><b style={{ color: '#d9a400' }}>!</b> waiting for your permission</span>
+          <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
+          <span><b style={{ color: 'var(--bad)' }}>429</b> error code (ERR when there is none)</span>
+          <span>At the PC: working. At the drawer: using a skill.</span>
+        </div>
+      </Card>
+      <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will in a later phase.">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-56">
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
+            <Select label="Character" value={target} onChange={setTarget} options={live} />
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} /> Random activity</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Show walkable grid</label>
+          <button className="btn btn-sm" onClick={() => { setRandom(false); setGeneration((g) => g + 1) }}><Icon name="refresh" size={13} />Reset</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {BUTTONS.map((b) => (
+            <button key={b.label} className="btn btn-sm" title={b.hint} onClick={() => fire(b.type, b.extra)}>{b.label}</button>
+          ))}
+          <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
+          <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
+        </div>
+      </Card>
+    </Page>
+  )
+}
