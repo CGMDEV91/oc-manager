@@ -7,13 +7,13 @@ const URL_ = 'http://127.0.0.1:8787/office/events'
 const SECRET = 'SECRET refactor /home/someone/project'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function start({ reply = () => new Response('{}'), env = {}, url = URL_, input = {} } = {}) {
+async function start({ reply = () => new Response('{}'), env = {}, url = URL_, input = {}, pingMs } = {}) {
   process.env.FAM_API_TOKEN = 'test-token'
   delete process.env.FAM_OFFICE
   Object.assign(process.env, env)
   const requests = []
   globalThis.fetch = async (target, init) => { requests.push({ target, init, body: JSON.parse(init.body) }); return reply() }
-  const hooks = await mod.default(input, { url })
+  const hooks = await mod.default(input, { url, pingMs })
   const send = async (type, properties) => hooks.event?.({ event: { type, properties } })
   const events = async () => { await sleep(400); return requests.flatMap((r) => r.body.events ?? []) }
   return { hooks, send, events, requests }
@@ -112,12 +112,29 @@ test('adds up the tokens of a session and follows its model, never sending a pat
   await message('msg_1', 10, 2)  // repeated: nothing new
   await message('msg_2', 20, 4)
   await message('msg_3', 1, 1, '/home/someone/model.gguf')
+  await send('message.updated', { info: { id: 'msg_4', sessionID: 'ses_1', role: 'assistant', providerID: 'Example AI - OnPremise', modelID: 'qwen-coder', tokens: {} } })
   const all = await events()
-  assert.deepEqual(all.map((e) => e.type), ['usage', 'usage', 'usage', 'usage'])
+  assert.deepEqual(all.map((e) => e.type), ['usage', 'usage', 'usage', 'usage', 'usage'])
+  assert.deepEqual([all[4].provider, all[4].model], ['Example AI - OnPremise', 'qwen-coder'])
   assert.deepEqual(all[2].tokens, { input: 32, output: 6, reasoning: 0, cached: 6 })
   assert.equal(all[2].model, 'm-one')
   assert.equal(all[3].model, undefined)
   assert.ok(!JSON.stringify(all).includes('someone'))
+})
+
+test('pings only the sessions still working or waiting', async () => {
+  const { send, requests } = await start({ pingMs: 100 })
+  const pings = () => requests.flatMap((r) => r.body.events ?? []).filter((e) => e.type === 'ping').map((e) => e.session)
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
+  await send('permission.asked', { sessionID: 'ses_2' })
+  await sleep(450)
+  assert.ok(pings().includes('ses_1') && pings().includes('ses_2'))
+  await send('session.idle', { sessionID: 'ses_1' })
+  await send('session.deleted', { info: { id: 'ses_2' } })
+  await sleep(300)
+  const after = pings().length
+  await sleep(350)
+  assert.equal(pings().length, after)
 })
 
 test('does nothing when switched off, without a token or for another computer', async () => {

@@ -10,8 +10,9 @@ import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 
-SESSION_TTL_S = 30 * 60
+SESSION_TTL_S = 2 * 60   # unused this long, a session leaves; the plugin pings the ones still working
 MAX_SESSIONS = 100
+BLOCKED_RECHECK_S = 60
 MAX_SOURCES = 200
 RING_SIZE = 500
 QUEUE_SIZE = 100
@@ -54,8 +55,9 @@ class Subscriber:
 
 
 class OfficeHub:
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, blocked=lambda provider, model: False):
         self.clock = clock
+        self.blocked = blocked                    # is the account behind this model out of quota?
         self.boot = secrets.token_hex(4)          # event ids from an earlier run are never replayed
         self.counter = 0
         self.sessions: dict[str, SessionState] = {}
@@ -87,6 +89,10 @@ class OfficeHub:
                 self._publish(event)
             return
         state = self.sessions.get(sid)
+        if kind == "ping":  # still working: nothing changes and nothing is published
+            if state is not None:
+                state.seen = self.clock()
+            return
         if state is None:
             while len(self.sessions) >= MAX_SESSIONS:
                 self._end(min(self.sessions.values(), key=lambda s: s.seen).session)
@@ -130,10 +136,14 @@ class OfficeHub:
         self._publish({"type": "session.end", "session": sid, "ts": state.ts})
 
     def prune(self) -> None:
-        """OpenCode can die without saying goodbye: silent sessions leave after SESSION_TTL_S."""
+        """Idle sessions, and those of an OpenCode that was closed without saying goodbye (no more pings), leave
+        after SESSION_TTL_S, unless they are waiting for a quota to recover."""
         limit = self.clock() - SESSION_TTL_S
-        for sid in [s.session for s in self.sessions.values() if s.seen < limit]:
-            self._end(sid)
+        for state in [s for s in self.sessions.values() if s.seen < limit]:
+            if state.provider and state.model and self.blocked(state.provider, state.model):
+                state.seen = limit + BLOCKED_RECHECK_S  # asked again in a while, not on every event
+            else:
+                self._end(state.session)
 
     # ---------------------------------------------------------------- output
     def snapshot(self) -> dict:

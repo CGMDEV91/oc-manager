@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings
 from app.config import Settings
-from app.database import get_db
+from app.database import get_db, session_scope
 from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
@@ -36,6 +36,8 @@ AgentName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}
 # At most one "/", never first: file paths do not fit.
 ModelId = Annotated[str, StringConstraints(max_length=96,
                                            pattern=r"^[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$")]
+# A provider id is a name the user chose and may have spaces; it never has a slash.
+ProviderId = Annotated[str, StringConstraints(max_length=64, pattern=r"^[\p{L}\p{N}_@-][\p{L}\p{N} _.:@()+&-]*$")]
 Count = Annotated[int, Field(ge=0, le=10**12)]
 
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
@@ -58,7 +60,7 @@ class Event(BaseModel):
     seq: int = Field(ge=0)
     ts: int = Field(ge=0)
     type: Literal["session.start", "session.end", "busy", "idle", "tool.start", "tool.end", "skill.start",
-                  "skill.end", "wait.permission", "wait.question", "wait.done", "error", "usage"]
+                  "skill.end", "wait.permission", "wait.question", "wait.done", "error", "usage", "ping"]
     session: SessionId
     parent: SessionId | None = None
     agent: AgentName | None = None
@@ -66,7 +68,7 @@ class Event(BaseModel):
     skill: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")] | None = None
     code: Annotated[int, Field(ge=100, le=599)] | Literal["ERR"] | None = None
     retry: bool | None = None
-    provider: ModelId | None = None
+    provider: ProviderId | None = None
     model: ModelId | None = None
     tokens: Tokens | None = None
 
@@ -204,13 +206,24 @@ def read_agents(db: Session = Depends(get_db)):
     return {"agents": sorted(name for name, seen in (row.value if row else {}).items() if now - seen < AGENT_TTL_S)}
 
 
+def find_alias(db: Session, settings: Settings, provider: str, model: str) -> ModelAlias | None:
+    alias = db.scalar(select(ModelAlias).join(Account).where(ModelAlias.alias_id == model, Account.deleted_at.is_(None)))
+    return alias if alias is not None and of_alias(settings, alias).provider_id == provider else None
+
+
+def is_blocked(settings: Settings, provider: str, model: str) -> bool:
+    with session_scope() as db:
+        alias = find_alias(db, settings, provider, model)
+        return alias is not None and quota_manager.active_block(db, alias.account_id, alias.upstream_model) is not None
+
+
 @router.get("/model")
-def read_model(provider: ModelId, model: ModelId, db: Session = Depends(get_db),
+def read_model(provider: ProviderId, model: ModelId, db: Session = Depends(get_db),
                settings: Settings = Depends(get_app_settings)):
     """Account and quota behind a model of OpenCode. Every model of this app belongs to exactly one account;
     anything else is unknown, never guessed."""
-    alias = db.scalar(select(ModelAlias).join(Account).where(ModelAlias.alias_id == model, Account.deleted_at.is_(None)))
-    if alias is None or of_alias(settings, alias).provider_id != provider:
+    alias = find_alias(db, settings, provider, model)
+    if alias is None:
         return {"known": False}
     account, now = alias.account, utcnow()
     states = {q.dimension: q for q in db.scalars(select(QuotaState).where(

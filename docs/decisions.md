@@ -239,6 +239,11 @@ with mocked responses.
   `usage` event. Model ids that look like file paths are not sent. The account is not guessed: every model of this
   app belongs to one account, so `GET /api/office/model` resolves it, and reuses the quota windows of the Usage page.
   Model ids and token counts are a deliberate addition to what the Office transmits, still never stored.
+- **Quota as energy.** The bar reads the same windows as the Usage page and shows the tightest known limit (yellow
+  from 80 % used, red from 95 %, grey when unknown). A character only sleeps on a real block (a limit error from the
+  provider), not when our local count reaches a limit. A session leaves after 2 minutes without events (the plugin pings the ones working or waiting every 30 s, so closing
+  OpenCode empties the office). The server keeps it past that while
+  its account is blocked.
 - **Agent names come from OpenCode itself.** After its first event the plugin calls `client.app.agents()` (checked on
   1.19.6: built-in, global custom and hidden internal agents, with a `hidden` flag) and posts only the names of the
   visible ones to `POST /office/agents`. Reading agent files would miss other ways of defining them. Instances of

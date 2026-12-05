@@ -19,12 +19,17 @@ const BREAKER_MS = 30_000
 const BUSY_REPEAT_MS = 10_000
 const MEMORY = 500
 const MAX_AGENTS = 50
+// While a session works or waits for the user, say so now and then: the office drops sessions that go silent.
+const PING_MS = 30_000
+const ACTIVE = new Set(['busy', 'tool.start', 'tool.end', 'skill.start', 'skill.end', 'wait.permission', 'wait.question', 'wait.done'])
 // Sent at once: `opencode run` exits right after these, and the office must not stay "working" or waiting.
 const URGENT = new Set(['idle', 'error', 'wait.permission', 'wait.question', 'wait.done', 'session.end'])
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const TOOL = /^[A-Za-z0-9_.:-]{1,48}$/
 const SKILL = /^[A-Za-z0-9_.:-]{1,64}$/
+// A provider id is a name the user chose and may have spaces; it never has a slash.
+const PROVIDER = /^[\p{L}\p{N}_@-][\p{L}\p{N} _.:@()+&-]{0,63}$/u
 // At most one "/", and never first: a local model may be configured with a file path, which must not leave.
 const MODEL = /^(?=.{1,96}$)[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$/
 
@@ -58,6 +63,7 @@ export default async function famOffice(input, options) {
     const tools = new Map()     // callID -> 'tool' | 'skill', removed when it ends
     const done = new Map()      // callIDs already ended
     const messages = new Map()  // assistant message id -> its token counts
+    const active = new Set()    // sessions working or waiting for the user
     let seq = 0, timer = null, sending = false, failures = 0, openUntil = 0
 
     const post = async (target, body) => {
@@ -112,6 +118,8 @@ export default async function famOffice(input, options) {
     }
 
     const emit = (type, session, extra = {}) => {
+      if (ACTIVE.has(type) || (type === 'error' && extra.retry)) active.add(session)
+      else if (type === 'idle' || type === 'error' || type === 'session.end') active.delete(session)
       if (Date.now() < openUntil) return
       const known = sessions.get(session) ?? {}
       const event = { seq: ++seq, ts: Date.now(), type, session }
@@ -124,6 +132,8 @@ export default async function famOffice(input, options) {
       else if (queue.length >= BATCH) schedule(0)
       else schedule(FLUSH_MS)
     }
+
+    setInterval(() => { for (const sid of active) emit('ping', sid) }, options?.pingMs ?? PING_MS).unref?.()
 
     const session = (sid) => {
       const state = sessions.get(sid) ?? {}
@@ -156,7 +166,7 @@ export default async function famOffice(input, options) {
       remember(messages, message, now)
       state.tokens = (state.tokens ?? [0, 0, 0, 0]).map((total, i) => total + now[i] - before[i])
       const [input, output, reasoning, cached] = state.tokens
-      const extra = { provider: named(info.providerID, MODEL), model: named(info.modelID, MODEL), tokens: { input, output, reasoning, cached } }
+      const extra = { provider: named(info.providerID, PROVIDER), model: named(info.modelID, MODEL), tokens: { input, output, reasoning, cached } }
       const key = JSON.stringify(extra)
       if (key === state.usage) return
       state.usage = key

@@ -12,11 +12,11 @@ export const T = {
   fade: 300, fadeReduced: 150,
 }
 
-export type Intent = 'leave' | 'wait' | 'skill' | 'work' | 'leisure' | 'wander'
+export type Intent = 'leave' | 'wait' | 'skill' | 'work' | 'sleep' | 'leisure' | 'wander'
 const DETOUR = 4
-const PRIO: Record<Intent, number> = { leave: 6, wait: 5, skill: 3, work: 2, leisure: 1, wander: 0 }
+const PRIO: Record<Intent, number> = { leave: 6, wait: 5, skill: 3, work: 2, sleep: 1.5, leisure: 1, wander: 0 }
 
-export type Pose = 'stand' | 'walk' | 'sit-type' | 'sit-read' | 'sit-run' | 'sit-idle' | 'sofa' | 'search' | 'coffee-prep' | 'drink' | 'water' | 'chat'
+export type Pose = 'stand' | 'walk' | 'sit-type' | 'sit-read' | 'sit-run' | 'sit-idle' | 'sleep' | 'sofa' | 'search' | 'coffee-prep' | 'drink' | 'water' | 'chat'
 type Leisure = 'coffee' | 'plant' | 'sofa' | 'chat'
 
 /** What the session is doing, as far as the events tell. Last write wins. */
@@ -28,6 +28,8 @@ export type Activity = {
   error: { code: string; retry: boolean } | null
   skill: { at: number; name?: string; started: boolean } | null
   leisure: boolean
+  /** The account of its model is blocked: nothing to do until it recovers. */
+  asleep: boolean
   ended: boolean
   lastTs: number
 }
@@ -77,7 +79,7 @@ export type Character = {
 
 export type Narrate = (text: string) => void
 
-const newActivity = (): Activity => ({ work: null, workDebt: false, waiting: null, error: null, skill: null, leisure: false, ended: false, lastTs: 0 })
+const newActivity = (): Activity => ({ work: null, workDebt: false, waiting: null, error: null, skill: null, leisure: false, asleep: false, ended: false, lastTs: 0 })
 const LABEL_RE = /[^A-Z0-9_-]/g
 
 export class World {
@@ -115,6 +117,7 @@ export class World {
     if (a.waiting) return 'wait'
     if (a.skill && (a.skill.started || this.now - a.skill.at < T.stale)) return 'skill'
     if (a.work || a.workDebt) return 'work'
+    if (a.asleep) return 'sleep'
     if (a.leisure) return 'leisure'
     return 'wander'
   }
@@ -128,6 +131,14 @@ export class World {
     const j = c.job
     if (!j || j.stage !== 'act') return 'stand'
     return j.pose
+  }
+
+  setAsleep(id: string, asleep: boolean) {
+    const c = this.chars.get(id)
+    if (!c || c.act.asleep === asleep) return
+    c.act.asleep = asleep
+    if (asleep) this.narrate(`${c.label} IS OUT OF QUOTA.`)
+    else { c.act.leisure = false; this.narrate(`${c.label} IS BACK.`) }
   }
 
   // ------------------------------------------------------------------ director: events -> activity
@@ -369,6 +380,11 @@ export class World {
         if (!pc) return this.job('work', null, null, 'stand', { facing: 'down' })  // visitor without a desk works standing
         return this.job('work', pc.at, pc.id, 'sit-type', { facing: pc.facing })
       }
+      case 'sleep': {
+        // At its own desk; without one, where it stands.
+        const pc = c.desk ? this.points.get(c.desk)! : null
+        return this.job('sleep', pc?.at ?? null, pc?.id ?? null, 'sleep', { facing: pc?.facing ?? 'down', minUntil: 0 })
+      }
       case 'leisure':
         return this.planLeisure(c)
       case 'wander':
@@ -454,6 +470,7 @@ export class World {
         j.stage = 'done'  // without a drawer (all taken) the next decision tries again until the request goes stale
         break
       case 'wait':
+      case 'sleep':
         break
       case 'leisure':
         this.runLeisure(c, j)

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
-import { Demo, DEMO_SESSIONS, demoModel } from '../office/demo'
+import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
+import { energyOf } from '../office/energy'
 import { applyInfo, fromSnapshot, loadModel, type Sessions } from '../office/info'
+import { modelKey, useModels } from '../office/useModels'
 import LookEditor from '../office/LookEditor'
 import { DEFAULT_PREFS, loadAgents, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
 import { sceneById, SCENES } from '../office/scenes'
@@ -76,6 +78,8 @@ export default function Office() {
   const agents = [...new Set([...(reported.length ? reported : FALLBACK_AGENTS), ...active])]
   const [sessions, setSessions] = useState<Sessions>(new Map())
   const [selected, setSelected] = useState<string | null>(null)
+  const demoLoad = useCallback((provider: string, model: string) => demo.current!.model(provider, model), [])
+  const models = useModels(sessions, mode === 'demo' ? demoLoad : loadModel)
   const latest = useRef(prefs)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -141,6 +145,10 @@ export default function Office() {
   useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
+  useEffect(() => {
+    engine.current?.setEnergy(new Map([...sessions.values()].map((s) => [s.session, energyOf(models.get(modelKey(s)))])))
+  }, [sessions, models, generation, mode])
+
   const titleOf = (id: string) => engine.current?.world.chars.get(id)?.label ?? sessions.get(id)?.agent.toUpperCase() ?? ''
   const info = selected ? sessions.get(selected) : undefined
   useEffect(() => { if (engine.current) engine.current.selected = info ? selected : null }, [selected, info, generation, mode])
@@ -192,7 +200,7 @@ export default function Office() {
             style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: 'pixelated', cursor: 'pointer' }} />
         </div>
         {info && <Details info={info} title={titleOf(info.session)} parentTitle={info.parent ? titleOf(info.parent) || undefined : undefined}
-          load={mode === 'demo' ? demoModel : loadModel} onClose={() => setSelected(null)} />}
+          model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
         </div>
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (
@@ -205,6 +213,7 @@ export default function Office() {
           <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
           <span><b style={{ color: 'var(--bad)' }}>429</b> error code (ERR when there is none)</span>
           <span>At the PC: working. At the drawer: using a skill.</span>
+          <span>Bar under a character: quota left of its model (grey: unknown). <b>Zzz</b>: out of quota.</span>
           <span>Point at a character to see its name, click it for details; <b style={{ color: '#2fa89c' }}>↳</b> marks a subagent.</span>
         </div>
       </Card>
@@ -225,6 +234,8 @@ export default function Office() {
             <button key={b.label} className="btn btn-sm" title={b.hint} onClick={() => fire(b.type, b.extra)}>{b.label}</button>
           ))}
           <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
+          <button className="btn btn-sm" title="The account of its model is blocked: the character sleeps" onClick={() => { demo.current?.setExhausted(target, true); fire('error', { code: 429 }); fire('idle') }}>Quota used up</button>
+          <button className="btn btn-sm" title="The block is over" onClick={() => demo.current?.setExhausted(target, false)}>Quota recovered</button>
           <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
         </div>
       </Card>}

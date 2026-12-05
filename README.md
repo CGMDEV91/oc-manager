@@ -301,7 +301,7 @@ Prefer light mode? Click the ☀️ button in the top right.
 
 ## 🕹 The Office tab
 
-Each OpenCode session appears as a character; point at it (or tap it) to see its agent name, with a **↳** badge for subagents. Click it (or its button under the room) for its account, model, state, tool or skill, session tokens, quota left and last error code. Models that are not served by this app show "No data" for account and quota: at its PC while it works, at the drawer when it uses a skill, with a yellow **!** when it waits for your permission and a red bubble with the error code when something fails. **Demo** lets you try every behaviour without OpenCode.
+Each OpenCode session appears as a character; point at it (or tap it) to see its agent name, with a **↳** badge for subagents. Click it (or its button under the room) for its account, model, state, tool or skill, session tokens, quota left and last error code. A session leaves the office 2 minutes after it was last used (also if OpenCode is closed). Provider and model are shown for any model; ones that are not served by this app have no account or quota. A small bar under each character is the quota left of its model (the tightest known limit; grey when none is known), and one whose account is blocked by the provider sleeps with **Zzz** until it recovers: at its PC while it works, at the drawer when it uses a skill, with a yellow **!** when it waits for your permission and a red bubble with the error code when something fails. **Demo** lets you try every behaviour without OpenCode.
 
 It works through a small plugin that the app writes next to **its own** OpenCode config (your `opencode.json` is not touched). After installing or updating, restart OpenCode so it loads it.
 

@@ -268,7 +268,10 @@ def test_model_and_tokens_of_a_session(client):
     state = client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]
     assert (state["provider"], state["model"], state["tokens"], state["last_code"]) == ("other", "vendor/m-two", TOKENS, 429)
     assert "error" not in state
-    for bad in ({"model": "/home/someone/model.gguf"}, {"model": "../x"}, {"model": "a b"}, {"model": "a/b/c"},
+    assert post(client, [event(5, "usage", provider="Example AI - OnPremise", model="qwen-coder")]).status_code == 200
+    assert client.get("/api/office/model", params={"provider": "Example AI - OnPremise", "model": "qwen-coder"},
+                      headers=ADMIN).json() == {"known": False}
+    for bad in ({"provider": "a/b"}, {"provider": "C:\\x"}, {"model": "/home/someone/model.gguf"}, {"model": "../x"}, {"model": "a b"}, {"model": "a/b/c"},
                 {"tokens": {**TOKENS, "text": "SECRET"}}, {"tokens": {**TOKENS, "input": -1}}):
         assert post(client, [event(9, "usage", **bad)]).status_code == 422, bad
 
@@ -292,3 +295,31 @@ def test_a_model_of_the_app_leads_to_its_account_and_quota(client):
     assert lookup("free-accounts", "unknown").json() == {"known": False}
     assert KEY_PERSONAL not in lookup("free-accounts", alias).text
     assert lookup("free-accounts", alias, headers=PROXY).status_code == 401
+
+
+def test_a_session_waiting_for_quota_does_not_leave():
+    now, out_of_quota = [0.0], [True]
+    hub = OfficeHub(clock=lambda: now[0], blocked=lambda provider, model: out_of_quota[0] and model == "m")
+    hub.ingest(SRC, [{"seq": 1, "ts": 1, "type": "usage", "session": "a", "provider": "p", "model": "m"},
+                     {"seq": 2, "ts": 2, "type": "busy", "session": "b"}])
+    now[0] = SESSION_TTL_S + 1
+    assert [s["session"] for s in hub.snapshot()["sessions"]] == ["a"]
+    out_of_quota[0] = False
+    now[0] += 61
+    assert hub.snapshot() == {"sessions": []}
+
+
+def test_an_unused_session_leaves_after_two_minutes_and_a_working_one_stays_while_it_pings():
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest(SRC, [{"seq": 1, "ts": 1, "type": "idle", "session": "done"},
+                     {"seq": 2, "ts": 2, "type": "busy", "session": "working"}])
+    for step in range(1, 5):
+        now[0] = step * 30.0
+        hub.ingest(SRC, [{"seq": 2 + step, "ts": 2 + step, "type": "ping", "session": "working"}])
+    now[0] = 121.0
+    assert [(s["session"], s["busy"]) for s in hub.snapshot()["sessions"]] == [("working", True)]
+    now[0] = 241.0   # OpenCode was closed: no more pings
+    assert hub.snapshot() == {"sessions": []}
+    hub.ingest(SRC, [{"seq": 99, "ts": 99, "type": "ping", "session": "gone"}])
+    assert hub.snapshot() == {"sessions": []}

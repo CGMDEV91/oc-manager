@@ -10,28 +10,42 @@ export const DEMO_SESSIONS = [
   { id: 'demo-long', agent: 'documentation-writer' },  // a long name, to see how it is cut
 ] as const
 
-/** One model of each kind: with a known limit, without one, and one that is not of this app. */
+/** One account of each kind: plenty left, nearly used up, unknown limits, and a model that is not of this app. */
 const DEMO_MODELS: Record<string, { provider: string; model: string }> = {
   'demo-build': { provider: 'demo', model: 'demo-pro' },
   'demo-plan': { provider: 'demo', model: 'demo-mini' },
   'demo-review': { provider: 'other', model: 'external-model' },
-  'demo-long': { provider: 'demo', model: 'demo-mini' },
+  'demo-long': { provider: 'demo', model: 'demo-open' },
 }
-
-export function demoModel(provider: string, model: string): Promise<ModelInfo> {
-  if (provider !== 'demo') return Promise.resolve({ known: false })
-  const pro = model === 'demo-pro'
-  return Promise.resolve({
-    known: true, account: pro ? 'Demo account A' : 'Demo account B', upstream_model: model, blocked_until: null,
-    windows: [
-      { dimension: 'rpm', used: 2, limit: pro ? 10 : null, limit_source: pro ? 'configured' : null, percent: pro ? 20 : null, blocked_until: null },
-      { dimension: 'rpd', used: 41, limit: pro ? 50 : null, limit_source: pro ? 'configured' : null, percent: pro ? 82 : null, blocked_until: null },
-    ],
-  })
-}
+/** Requests used of 50 a day; null: the limit is not known. */
+const DEMO_USED: Record<string, number | null> = { 'demo-pro': 41, 'demo-mini': 12, 'demo-open': null }
 
 export class Demo {
   private tokens = new Map<string, number>()
+  private exhausted = new Set<string>()
+
+  /** Blocks or frees the model of a session, so every session sharing it follows. */
+  setExhausted(session: string, on: boolean) {
+    const { model } = DEMO_MODELS[session] ?? DEMO_MODELS['demo-plan']
+    if (on) this.exhausted.add(model)
+    else this.exhausted.delete(model)
+    this.usage(session)
+    if (!on) this.fire('busy', session), this.fire('idle', session)
+  }
+
+  model(provider: string, model: string): Promise<ModelInfo> {
+    if (provider !== 'demo') return Promise.resolve({ known: false })
+    const used = DEMO_USED[model]
+    const until = this.exhausted.has(model) ? new Date(Date.now() + 3_600_000).toISOString() : null
+    const limit = used === null ? null : 50
+    return Promise.resolve({
+      known: true, account: `Demo account ${model.slice(5)}`, upstream_model: model, blocked_until: until,
+      windows: [
+        { dimension: 'rpm', used: 2, limit: null, limit_source: null, percent: null, blocked_until: null },
+        { dimension: 'rpd', used: used ?? 7, limit, limit_source: limit ? 'configured' : null, percent: limit ? (used! * 100) / limit : null, blocked_until: until },
+      ],
+    })
+  }
   private seq = Date.now()
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private randomTimers = new Map<string, ReturnType<typeof setTimeout>>()

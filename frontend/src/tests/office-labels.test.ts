@@ -13,7 +13,7 @@ describe('office name tags', () => {
 
   it('sits under the character, over it near the bottom, and never leaves the screen', () => {
     const tag = placeLabel({ x: 96, y: 64 }, 'PLAN', false)
-    expect(tag.y).toBe(81)
+    expect(tag.y).toBe(85)
     expect(Math.abs(tag.x + tag.w / 2 - 104)).toBeLessThanOrEqual(1)
     expect(placeLabel({ x: 96, y: 64 }, 'PLAN', true).w).toBeGreaterThan(tag.w)
     expect(placeLabel({ x: 96, y: 144 }, 'PLAN', false).y).toBe(127)

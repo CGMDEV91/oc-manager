@@ -5,6 +5,7 @@
  */
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { UNKNOWN, type Energy } from './energy'
 import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import type { Character, World } from './world'
@@ -13,7 +14,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -346,6 +347,8 @@ function frameFor(w: World, c: Character, t: number): { frame: string; flip: boo
     case 'sit-run': return { frame: anim(90) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
     case 'sit-read': return { frame: 'type-a', flip: false, dy: 3 - (Math.floor(c.animT / 900) % 2), dx: 0, seated: true }
     case 'sit-idle': return { frame: 'type-a', flip: false, dy: 3, dx: 0, seated: true }
+    // Slumped over the desk, breathing slowly. Without a desk it dozes on its feet.
+    case 'sleep': return c.desk ? { frame: 'type-a', flip: false, dy: 5 + (Math.floor(t / 1200) % 2), dx: 0, seated: true } : { frame: 'blink-down', flip: false, dy: 0, dx: 0, seated: false }
     case 'sofa': return { frame: blink ? 'sit-front-blink' : 'sit-front', flip: false, dy: 5, dx: 0, seated: false }
     case 'search': return { frame: 'stand-up', flip: false, dy: 0, dx: anim(200) ? 1 : -1, seated: false }
     case 'coffee-prep': return { frame: 'stand-up', flip: false, dy: 0, dx: 0, seated: false }
@@ -393,6 +396,27 @@ function drawCharacter(ctx: Ctx, w: World, c: Character, look: Look, t: number) 
 
 type Box = { x: number; y: number; w: number; h: number }
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1
+
+const ENERGY_COLOUR = { unknown: '#8d8a99', ok: '#4caf68', low: '#ffd23f', critical: '#e5484d' }
+
+/** A small bar under each character. Grey when the quota is unknown: no level is made up. */
+function drawEnergy(ctx: Ctx, w: World, c: Character, energy: Energy) {
+  const p = w.pixel(c)
+  const x = Math.round(p.x) + 2, y = Math.round(p.y) + 16
+  ctx.globalAlpha = c.alpha
+  ctx.fillStyle = OUT; ctx.fillRect(x, y, 12, 4)
+  const fill = energy.left === null ? 10 : energy.left === 0 ? 0 : Math.max(1, Math.round(energy.left * 10))
+  ctx.fillStyle = '#4a4658'; ctx.fillRect(x + 1, y + 1, 10, 2)
+  ctx.fillStyle = ENERGY_COLOUR[energy.level]; ctx.fillRect(x + 1, y + 1, fill, 2)
+  ctx.globalAlpha = 1
+}
+
+/** "Zzz" rising beside the head, clear of the status bubble above it. */
+function drawZzz(ctx: Ctx, w: World, c: Character, t: number, reduced: boolean) {
+  const p = w.pixel(c)
+  const step = reduced ? 2 : Math.floor(t / 500) % 3
+  for (let i = 0; i <= step; i++) drawText(ctx, i === 2 ? 'Z' : 'z', Math.round(p.x) + 12 + i * 4, Math.round(p.y) - 4 - i * 5, '#e8e4ff')
+}
 
 /** Name tag of the character under the pointer, or of the selected one. Returns where it is, so that bubbles stay off it. */
 function drawLabel(ctx: Ctx, w: World, chars: Character[], { pointer, selected }: RenderOpts): Label[] {
@@ -498,6 +522,10 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
+  for (const c of chars) {
+    drawEnergy(ctx, w, c, o.energy?.get(c.id) ?? UNKNOWN)
+    if (w.pose(c) === 'sleep') drawZzz(ctx, w, c, t, !!o.reducedMotion)
+  }
   const taken: Box[] = drawLabel(ctx, w, chars, o)
   for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
   if (o.debug) drawDebug(ctx, w)
