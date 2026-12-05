@@ -226,10 +226,33 @@ def test_preferences_are_saved_and_validated(client, settings):
     saved = {"scene": "night", "looks": {"build": LOOK}}
     assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == saved
     for bad in ({"scene": "../x"}, {"looks": {"Bad Name": LOOK}}, {"looks": {"build": {**LOOK, "top": "red"}}},
-                {"looks": {"build": {**LOOK, "accessory": "crown"}}}, {"extra": 1},
+                {"looks": {"build": {**LOOK, "accessory": "wings"}}}, {"extra": 1},
                 {"looks": {f"a{i}": LOOK for i in range(51)}}):
         assert client.put("/api/office/prefs", json=bad, headers=ADMIN).status_code == 422, bad
     assert client.get("/api/office/prefs").status_code == 401
     assert client.put("/api/office/prefs", json=saved, headers=PROXY).status_code == 401
     with TestClient(create_app(settings)) as restarted:
         assert restarted.get("/api/office/prefs", headers=ADMIN).json() == saved
+
+
+def test_the_plugin_reports_agent_names_and_nothing_else(client):
+    def report(agents, headers=PROXY, **extra):
+        return client.post("/office/agents", json={"v": 1, "agents": agents, **extra}, headers=headers)
+
+    assert client.get("/api/office/agents", headers=ADMIN).json() == {"agents": []}
+    assert report(["build", "architect"]).json() == {"accepted": 2}
+    assert report(["build", "tester"]).status_code == 200   # another project: names add up
+    assert client.get("/api/office/agents", headers=ADMIN).json() == {"agents": ["architect", "build", "tester"]}
+    for bad in (report(["SECRET text"]), report([]), report(["a"], prompt="SECRET"), report([f"a{i}" for i in range(51)])):
+        assert bad.status_code == 422 and bad.json() == {"detail": "Invalid agent list"}
+    assert report(["x"], headers={}).status_code == 401
+    assert report(["x"], headers=ADMIN).status_code == 401
+    assert client.get("/api/office/agents").status_code == 401
+    assert client.get("/api/office/agents", headers=PROXY).status_code == 401
+
+
+def test_agents_no_longer_reported_are_forgotten(client, monkeypatch):
+    client.post("/office/agents", json={"v": 1, "agents": ["old"]}, headers=PROXY)
+    later = time.time() + 31 * 24 * 3600
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert client.get("/api/office/agents", headers=ADMIN).json() == {"agents": []}

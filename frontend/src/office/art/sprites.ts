@@ -147,7 +147,49 @@ export const FRAMES: Record<string, string[]> = {
 
 /** Overlays on the head, drawn above a frame: `<hair style or accessory>-<down|up|left>`. Rows start at the top. */
 const E = '................'
+/** Only the hair of a head, repainted as skin. */
+const shaved = (head: string[]) => head.map((r) => [...r].map((c) => (c === 'h' || c === 'w' ? 's' : c === 'H' ? 'S' : '.')).join(''))
+
 const LAYERS: Record<string, string[]> = {
+  'bald-down': shaved(HEAD_DOWN),
+  'bald-up': shaved(HEAD_UP),
+  'bald-left': shaved(HEAD_LEFT),
+  'mohawk-down': shaved(HEAD_DOWN).map((r, i) => (i < 4 ? r.slice(0, 6) + 'ohho' + r.slice(10) : r)),
+  'mohawk-up': shaved(HEAD_UP).map((r, i) => (i < 7 ? r.slice(0, 6) + 'ohho' + r.slice(10) : r)),
+  'mohawk-left': shaved(HEAD_LEFT).map((r, i) => [r.slice(0, 5) + 'ooooo' + r.slice(10), r.slice(0, 5) + 'hhhhho' + r.slice(11), r.slice(0, 7) + 'hhhho' + r.slice(12)][i] ?? r),
+  'bob-down': [E, E, E, '..oh........ho..', '..ohh......hho..', '..ohh......hho..', '..ohh......hho..', '..ohHo....oHho..', '..oooo....oooo..'],
+  'bob-up': [E, E, E, '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohHHHHHHHHho..', '..oooooooooooo..'],
+  'bob-left': [E, E, E, '.......hhhhhho..', '.......hhhhhho..', '........hhhhho..', '........hhhhho..', '........hHHHho..', '........oooooo..'],
+  'ponytail-down': [E, E, '............oo..', '............ohho', '............ohho', '............ohho', '.............oHo', '.............oo.'],
+  'ponytail-up': [E, E, E, E, '......oaao......', '......ohho......', '.....ohhhho.....', '.....ohhhho.....', '......ohho......', '......oHHo......', '.......oo.......'],
+  'ponytail-left': [E, E, '...........oo...', '..........oahho.', '...........ohhho', '............ohho', '............ohho', '............oHo.', '.............o..'],
+  'bun-down': ['......ohho......', '.....ohhhho.....', '......oHHo......'],
+  'bun-up': ['......ohho......', '.....ohhhho.....', '.....ohhhho.....', '......oHHo......'],
+  'bun-left': ['.........ohho...', '........ohhhho..', '.........oHHo...'],
+  'curly-down': ['...oo.oooo.oo...', '..ohhohhhhohho..', '.ohhhhhhhhhhhho.', '.ohHhhhHhhhhHho.', '.ohho......ohho.', '.oHho......ohHo.', '..oo........oo..'],
+  'curly-up': ['...oo.oooo.oo...', '..ohhohhhhohho..', '.ohhhhhhhhhhhho.', '.ohHhhhHhhhhHho.', '.ohhhhHhhhHhhho.', '.ohHhhhhHhhhHho.', '..ohHHhHHhHHho..', '...oooooooooo...'],
+  'curly-left': ['...oo.oooo.oo...', '..ohhohhhhohho..', '..ohhhhhhhhhhho.', '..ohhhHhhhHhhho.', '.......hhhhhhho.', '........hHhhHho.', '........ohHHHo..', '.........oooo...'],
+  'sunglasses-down': [E, E, E, E, E, '...oooooooooo...', '....ooo..ooo....'],
+  'sunglasses-up': [],
+  'sunglasses-left': [E, E, E, E, E, '..oooooooo......', '..oooo..........'],
+  'beanie-down': ['.....oooooo.....', '....oaaaaaao....', '...oaaaaaaaao...', '...oaaaaaaaao...', '...oAAAAAAAAo...'],
+  'beanie-up': ['.....oooooo.....', '....oaaaaaao....', '...oaaaaaaaao...', '...oaaaaaaaao...', '...oaaaaaaaao...', '...oAAAAAAAAo...'],
+  'beanie-left': ['.....ooooo......', '....oaaaaao.....', '...oaaaaaaao....', '...oaaaaaaao....', '...oAAAAAAAo....'],
+  'crown-down': ['....o..oo..o....', '....aooaaooa....', '....aaaaaaaa....', '....AAAAAAAA....'],
+  'crown-up': ['....o..oo..o....', '....aooaaooa....', '....aaaaaaaa....', '....AAAAAAAA....'],
+  'crown-left': ['....o..o..o.....', '....aooaooa.....', '....aaaaaaa.....', '....AAAAAAA.....'],
+  'bow-down': ['.........oo..oo.', '.........oaooao.', '.........oaAAao.', '.........oaooao.', '..........o..o..'],
+  'bow-up': ['.oo..oo.........', '.oaooao.........', '.oaAAao.........', '.oaooao.........', '..o..o..........'],
+  'bow-left': ['.......oo..oo...', '.......oaooao...', '.......oaAAao...', '.......oaooao...', '........o..o....'],
+  'beard-down': [E, E, E, E, E, E, '....h......h....', '....hhhoohhh....', '.....hhhhhh.....', '......HHHH......'],
+  'beard-up': [],
+  'beard-left': [E, E, E, E, E, E, '.......h........', '...oohhh........', '....hhhh........', '.....HH.........'],
+  'tie-down': [E, E, E, E, E, E, E, E, E, E, '......wAAw......', '.......aa.......', '.......aa.......', '......aaaa......', '.......aa.......'],
+  'tie-up': [],
+  'tie-left': [E, E, E, E, E, E, E, E, E, E, '.....wa.........', '.....a..........', '.....a..........', '.....a..........'],
+  'scarf-down': [E, E, E, E, E, E, E, E, E, '....oaaaaaao....', '....oAAAAAAo....', '........oaao....', '........oaao....', '........oAAo....'],
+  'scarf-up': [E, E, E, E, E, E, E, E, E, '....oaaaaaao....', '....oAAAAAAo....'],
+  'scarf-left': [E, E, E, E, E, E, E, E, E, '.....oaaaao.....', '.....oAAAAo.....', '.....oaao.......', '.....oAAo.......'],
   'long-down': [E, E, E, E, '..oh........ho..', '..ohh......hho..', '..ohh......hho..', '..ohh......hho..', '..ohHo....oHho..', '..ohHo....oHho..', '..oooo....oooo..'],
   'long-up': [E, E, E, E, '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohHhhhhhhHho..', '..ohHHHHHHHHho..', '..oooooooooooo..'],
   'long-left': [E, E, E, E, '........hhhho...', '........hhhhho..', '........hhhhho..', '........hhhhho..', '.........hHhho..', '.........hHHho..', '.........ooooo..'],
@@ -171,8 +213,8 @@ export const DEFAULT_SHEET: Sheet = { id: 'default', frames: FRAMES, layers: LAY
 export const facingOf = (frame: string): 'down' | 'up' | 'left' =>
   frame.startsWith('type') || frame.includes('-up') ? 'up' : frame.includes('-left') ? 'left' : 'down'
 
-export const HAIR_STYLES = ['short', 'long', 'spiky'] as const
-export const ACCESSORIES = ['none', 'glasses', 'cap', 'headphones'] as const
+export const HAIR_STYLES = ['short', 'long', 'spiky', 'bob', 'ponytail', 'bun', 'curly', 'mohawk', 'bald'] as const
+export const ACCESSORIES = ['none', 'glasses', 'cap', 'headphones', 'sunglasses', 'beanie', 'crown', 'bow', 'beard', 'tie', 'scarf'] as const
 
 export type Look = {
   skin: string; hair: string; top: string; pants: string; shoes: string; accent: string
@@ -195,7 +237,7 @@ export function defaultLook(agent: string): Look {
   const h = hash(agent)
   const pick = <T,>(list: T[], shift: number) => list[(h >>> shift) % list.length]
   return { skin: pick(LOOK_OPTIONS.skin, 0), hair: pick(LOOK_OPTIONS.hair, 5), top: pick(LOOK_OPTIONS.top, 10), pants: pick(LOOK_OPTIONS.pants, 15), shoes: pick(LOOK_OPTIONS.shoes, 20),
-    accent: pick(LOOK_OPTIONS.accent, 3), hairStyle: pick([...HAIR_STYLES], 7), accessory: pick([...ACCESSORIES], 12) }
+    accent: pick(LOOK_OPTIONS.accent, 3), hairStyle: pick(HAIR_STYLES.slice(0, 3), 7), accessory: pick(ACCESSORIES.slice(0, 4), 12) }
 }
 
 export function shade(hex: string, f = 0.72) {

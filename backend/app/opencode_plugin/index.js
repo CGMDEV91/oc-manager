@@ -1,7 +1,7 @@
 // OpenCode plugin of OpenCode Accounts Manager: tells the local Office tab what each session is doing.
 // This file is copied next to the app's own OpenCode config by "sync". Do not edit the copy.
 //
-// Privacy: every outgoing event is built field by field. Only states, opaque ids, agent/tool/skill names and an
+// Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill names and an
 // error code leave OpenCode: never prompts, titles, arguments, output, paths, messages or keys.
 //
 // Safety (docs/research.md 5.3): only the `event` hook is used, nothing here throws, nothing is printed and no hook
@@ -18,6 +18,7 @@ const BREAKER_FAILURES = 3
 const BREAKER_MS = 30_000
 const BUSY_REPEAT_MS = 10_000
 const MEMORY = 500
+const MAX_AGENTS = 50
 // Sent at once: `opencode run` exits right after these, and the office must not stay "working" or waiting.
 const URGENT = new Set(['idle', 'error', 'wait.permission', 'wait.question', 'wait.done', 'session.end'])
 
@@ -40,7 +41,7 @@ const remember = (map, key, value) => {
   if (map.size > MEMORY) map.delete(map.keys().next().value)
 }
 
-export default async function famOffice(_input, options) {
+export default async function famOffice(input, options) {
   try {
     if ((process.env.FAM_OFFICE || '').toLowerCase() === 'off') return {}
     const token = process.env.FAM_API_TOKEN
@@ -55,6 +56,31 @@ export default async function famOffice(_input, options) {
     const done = new Map()      // callIDs already ended
     let seq = 0, timer = null, sending = false, failures = 0, openUntil = 0
 
+    const post = async (target, body) => {
+      const res = await fetch(target, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      await res.arrayBuffer()
+      if (!res.ok) throw new Error()
+    }
+
+    // The names of the agents this OpenCode can use (built-in and custom), so the Office can offer a look for each.
+    // Asked after the first event, never while the plugin loads: OpenCode is not ready to answer then.
+    let listed = false, first = true
+    const listAgents = async () => {
+      listed = true
+      try {
+        const { data } = await input.client.app.agents()
+        // Of each agent, only the name is read: it also carries its prompt and description.
+        const names = [...new Set(data.filter((a) => !a.hidden).map((a) => agentName(a.name)).filter(Boolean))]
+        if (names.length) await post(new URL('./agents', url), { v: 1, agents: names.slice(0, MAX_AGENTS) })
+      } catch {
+        listed = false  // tried again with the next new session
+      }
+    }
+
     const flush = async () => {
       clearTimeout(timer)
       timer = null
@@ -63,13 +89,7 @@ export default async function famOffice(_input, options) {
       sending = true  // one request at a time: the server drops events that arrive out of order
       try {
         const events = queue.splice(0, BATCH)
-        const res = await fetch(url, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
-          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ v: 1, src, events }),
-        })
-        await res.arrayBuffer()
-        if (!res.ok) throw new Error()
+        await post(url, { v: 1, src, events })
         failures = 0
       } catch {
         if (++failures >= BREAKER_FAILURES) { openUntil = Date.now() + BREAKER_MS; queue.length = 0 }
@@ -203,8 +223,12 @@ export default async function famOffice(_input, options) {
     }
 
     return {
-      event: async (input) => {
-        try { handle(input.event) } catch { /* never reaches OpenCode */ }
+      event: async ({ event } = {}) => {
+        try {
+          if (!listed && (first || event.type === 'session.created')) listAgents()  // not awaited; never rejects
+          first = false
+          handle(event)
+        } catch { /* never reaches OpenCode */ }
       },
     }
   } catch {

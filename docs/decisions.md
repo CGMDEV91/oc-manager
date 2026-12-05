@@ -233,7 +233,11 @@ with mocked responses.
   is write-only; `GET /api/office/stream` uses the dashboard session. No new dependency and no CSP change.
 - **Privacy by schema.** Only states, opaque ids, agent, tool and skill names and an error code. The plugin builds
   each event field by field and the server rejects anything else without echoing or logging it.
-- **Nothing about activity is stored.** The hub is in memory; only the room and the looks are saved.
+- **Nothing about activity is stored.** The hub is in memory; only the room, the looks and the agent names are saved.
+- **Agent names come from OpenCode itself.** After its first event the plugin calls `client.app.agents()` (checked on
+  1.19.6: built-in, global custom and hidden internal agents, with a `hidden` flag) and posts only the names of the
+  visible ones to `POST /office/agents`. Reading agent files would miss other ways of defining them. Instances of
+  different projects add up; a name not reported for 30 days is forgotten.
 - **The plugin must not be noticed.** Only the `event` hook (research 5.3: a throwing tool hook breaks the tool),
   never awaiting the network, a bounded queue and a circuit breaker.
 - **Loaded from our own config.** `sync` copies the plugin next to the generated OpenCode config and names it there

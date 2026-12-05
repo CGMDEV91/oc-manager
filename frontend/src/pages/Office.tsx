@@ -6,7 +6,7 @@ import { Card, Page } from '../components/ui'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import { OfficeEngine } from '../office/engine'
 import LookEditor from '../office/LookEditor'
-import { DEFAULT_PREFS, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
+import { DEFAULT_PREFS, loadAgents, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
 import { sceneById, SCENES } from '../office/scenes'
 import { connectOffice, type StreamStatus } from '../office/stream'
 import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
@@ -46,6 +46,9 @@ const BUTTONS: { label: string; type: EventType; extra?: Partial<OfficeEvent>; h
   { label: 'Leave', type: 'session.end', hint: 'session deleted' },
 ]
 
+/** Offered until OpenCode has reported its own agents (the demo ones are always there). */
+const FALLBACK_AGENTS = ['build', 'plan', 'general', 'explore', 'review']
+
 const STATUS: Record<StreamStatus, string> = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }
 
 export default function Office() {
@@ -64,10 +67,14 @@ export default function Office() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
   const [loaded, setLoaded] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [agents, setAgents] = useState<string[]>(['build', 'plan', 'general', 'explore', 'review'])
+  const [reported, setReported] = useState<string[]>([])
+  const [active, setActive] = useState<string[]>([])
+  const agents = [...new Set([...(reported.length ? reported : FALLBACK_AGENTS), ...active])]
   const latest = useRef(prefs)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  const refreshAgents = () => { loadAgents().then(setReported, () => undefined) }
+  useEffect(refreshAgents, [])
   useEffect(() => {
     loadPrefs().then((p) => { latest.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
   }, [])
@@ -94,7 +101,7 @@ export default function Office() {
     clearTimeout(saving.current)
     savePrefs(latest.current).catch(() => undefined)
   }, [])
-  const seen = (names: (string | undefined)[]) => setAgents((old) => {
+  const seen = (names: (string | undefined)[]) => setActive((old) => {
     const fresh = names.filter((n): n is string => !!n && !old.includes(n))
     return fresh.length ? [...old, ...new Set(fresh)] : old
   })
@@ -156,7 +163,7 @@ export default function Office() {
         </div>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
-      {loaded && <LookEditor agents={agents} looks={prefs.looks} onChange={(looks) => change({ ...latest.current, looks })} />}
+      {loaded && <LookEditor agents={agents} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">

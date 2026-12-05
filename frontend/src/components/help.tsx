@@ -102,7 +102,8 @@ export const HELP = {
         <li><b>Red bubble</b>: only the error code (429, 500...), or ERR without one. It goes away when the agent works again.</li>
         <li><b>Done</b>: a break (coffee, plants, sofa, a chat), then it walks around now and then. Real work always interrupts the break.</li>
       </ul>
-      <p>Pick the room with <b>Scene</b>, and give each agent its own look in <b>Characters</b>. Both are saved on this server.</p>
+      <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
+      <p>The list has the agents OpenCode reports, your own ones too. One added to a single project appears after you use OpenCode there.</p>
       <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>
   ),

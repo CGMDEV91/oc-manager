@@ -7,4 +7,6 @@ export const DEFAULT_PREFS: Prefs = { scene: 'office', looks: {} }
 
 export const loadPrefs = (): Promise<Prefs> =>
   api('/office/prefs').then((p) => ({ scene: p?.scene ?? DEFAULT_PREFS.scene, looks: p?.looks ?? {} }))
+/** Names of the agents that OpenCode reported, built-in and custom. */
+export const loadAgents = (): Promise<string[]> => api('/office/agents').then((r) => r?.agents ?? [])
 export const savePrefs = (prefs: Prefs) => api('/office/prefs', 'PUT', prefs)

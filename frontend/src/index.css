@@ -74,6 +74,10 @@ body {
     position: relative; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .9rem .95rem;
     backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: var(--shadow);
   }
+  /* hue bar of the colour picker */
+  .hue-range { appearance: none; height: 14px; border-radius: 7px; cursor: pointer; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  .hue-range::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #000; }
+  .hue-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #000; }
   .card-hover { transition: border-color .2s, transform .2s; }
   .card-hover:hover { border-color: var(--border-strong); transform: translateY(-1px); }
   .card-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; color: var(--ink); }

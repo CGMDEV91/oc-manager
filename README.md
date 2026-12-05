@@ -315,14 +315,16 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 </div>
 
 <details>
-<summary>Night shift room and character editor</summary>
+<summary>Night shift room and Customize panel</summary>
 
 <img src="docs/images/office-night.png" alt="Night shift room with two characters working" width="900">
-<img src="docs/images/office-characters.png" alt="Character editor: hair, accessory and colours per agent" width="900">
+<img src="docs/images/office-characters.png" alt="Customize panel: hair, accessory and colours per agent" width="900">
 
 </details>
 
-**Make it yours:** pick the room with **Scene** (office, night shift or rooftop garden) and give each agent name its own skin, hair, clothes and accessory in **Characters**. Both are saved on your server.
+**Make it yours:** pick the room with **Scene** (office, night shift or rooftop garden) and open **Customize** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
+
+**Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 
 **Your own art:** a character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`: 16x24 frames written as text, plus hair and accessory layers). A sheet with the same frame and layer names replaces the art without code changes; `validateSheet` reports what is missing. Rooms are JSON files in `frontend/src/office/scenes/`.
 

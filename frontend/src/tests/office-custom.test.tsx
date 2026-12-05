@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SHEET, defaultLook, facingOf, layersOf, validateSheet, type Sheet } from '../office/art/sprites'
+import { hexToHsv, hsvToHex } from '../office/ColourPicker'
 import { Grid } from '../office/grid'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
@@ -87,20 +88,45 @@ describe('office preferences', () => {
     const writes: any[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'PUT') writes.push(JSON.parse(String(init.body)))
-      return new Response(JSON.stringify(url.endsWith('/prefs') ? saved : { sessions: [] }))
+      return new Response(JSON.stringify(url.endsWith('/prefs') ? saved : url.endsWith('/agents') ? { agents: ['architect', 'build'] } : { sessions: [] }))
     }))
     HTMLCanvasElement.prototype.getContext = () => null
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
+    expect(screen.queryByRole('combobox', { name: 'Accessory' })).toBeNull()  // collapsed by default
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
+    expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()  // custom agent reported by OpenCode
+    fireEvent.click(screen.getByRole('option', { name: 'build' }))
     expect(screen.getByRole('combobox', { name: 'Accessory' }).textContent).toContain('Cap')
+    const apply = screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement
+    expect(apply.disabled).toBe(true)
     fireEvent.click(screen.getByRole('radio', { name: 'Top 3' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hair: custom colour' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hair hex value' }), { target: { value: '#12AB9F' } })
+    await new Promise((r) => setTimeout(r, 600))
+    expect(writes).toHaveLength(0)  // nothing is saved before Apply
     fireEvent.click(screen.getByRole('combobox', { name: 'Scene' }))
     fireEvent.click(screen.getByRole('option', { name: 'Rooftop garden' }))
     await waitFor(() => expect(writes).toHaveLength(1), { timeout: 3000 })
-    expect(writes[0].scene).toBe('garden')
-    expect(writes[0].looks.build).toMatchObject({ top: '#4caf68', accessory: 'cap' })
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
+    expect(writes[0]).toMatchObject({ scene: 'garden', looks: saved.looks })  // the draft stays out
+    fireEvent.click(apply)
     await waitFor(() => expect(writes).toHaveLength(2), { timeout: 3000 })
-    expect(writes[1].looks).toEqual({})
+    expect(writes[1].scene).toBe('garden')
+    expect(writes[1].looks.build).toMatchObject({ top: '#4caf68', hair: '#12ab9f', accessory: 'cap' })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(apply.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
+    fireEvent.click(apply)
+    await waitFor(() => expect(writes).toHaveLength(3), { timeout: 3000 })
+    expect(writes[2].looks).toEqual({})
+  })
+})
+
+describe('office colour picker', () => {
+  it('converts both ways without drifting', () => {
+    for (const hex of ['#000000', '#ffffff', '#d9524f', '#4d7fd8', '#4caf68', '#12ab9f', '#808080'])
+      expect(hsvToHex(hexToHsv(hex))).toBe(hex)
   })
 })

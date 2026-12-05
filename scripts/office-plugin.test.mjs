@@ -7,15 +7,15 @@ const URL_ = 'http://127.0.0.1:8787/office/events'
 const SECRET = 'SECRET refactor /home/someone/project'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function start({ reply = () => new Response('{}'), env = {}, url = URL_ } = {}) {
+async function start({ reply = () => new Response('{}'), env = {}, url = URL_, input = {} } = {}) {
   process.env.FAM_API_TOKEN = 'test-token'
   delete process.env.FAM_OFFICE
   Object.assign(process.env, env)
   const requests = []
   globalThis.fetch = async (target, init) => { requests.push({ target, init, body: JSON.parse(init.body) }); return reply() }
-  const hooks = await mod.default({}, { url })
+  const hooks = await mod.default(input, { url })
   const send = async (type, properties) => hooks.event?.({ event: { type, properties } })
-  const events = async () => { await sleep(400); return requests.flatMap((r) => r.body.events) }
+  const events = async () => { await sleep(400); return requests.flatMap((r) => r.body.events ?? []) }
   return { hooks, send, events, requests }
 }
 const tool = (status, name, extra = {}) => ({ part: { type: 'tool', sessionID: 'ses_1', callID: `c-${name}`, tool: name, state: { status, ...extra } } })
@@ -86,6 +86,21 @@ test('never throws, never waits for the network and stops trying when the server
     await sleep(200)
   }
   assert.equal(down.requests.length, 3)
+})
+
+test('reports the names of the agents it can use, and only the names', async () => {
+  let asked = 0
+  const agents = [{ name: 'build', native: true }, { name: 'Team/Lead', prompt: SECRET, description: SECRET }, { name: 'title', hidden: true }]
+  const { send, events, requests } = await start({ input: { client: { app: { agents: async () => { asked++; return { data: agents } } } } } })
+  assert.equal(asked, 0)  // not while loading
+  await send('session.created', { info: { id: 'ses_1' } })
+  await send('session.created', { info: { id: 'ses_2' } })
+  await sleep(400)
+  assert.equal(asked, 1)
+  const listing = requests.find((r) => String(r.target) === 'http://127.0.0.1:8787/office/agents')
+  assert.deepEqual(listing.body, { v: 1, agents: ['build', 'team-lead'] })
+  assert.equal(listing.init.headers.authorization, 'Bearer test-token')
+  assert.ok(!JSON.stringify(requests.map((r) => r.body)).includes('SECRET'))
 })
 
 test('does nothing when switched off, without a token or for another computer', async () => {
