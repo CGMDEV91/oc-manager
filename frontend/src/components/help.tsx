@@ -94,7 +94,7 @@ export const HELP = {
   ),
   office: (
     <>
-      <p>One character per OpenCode session (subagents too), with its look chosen by agent name. They react to what the agent is doing:</p>
+      <p>One character per OpenCode session, with its look chosen by agent name. Point at one (or tap it) to see that name; subagents have a turquoise ↳ badge. They react to what the agent is doing:</p>
       <ul>
         <li><b>At the PC</b>: working. Typing while it writes, reading the screen while it reads code, typing fast while it runs a command.</li>
         <li><b>At the drawer</b>: using a skill, then back to the PC.</li>

@@ -135,6 +135,11 @@ export default function Office() {
   useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
+  /** Mouse (or finger) position in room pixels: the canvas is drawn scaled. */
+  const point = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect()
+    if (engine.current && r.width && r.height) engine.current.pointer = { x: ((ev.clientX - r.left) * SCREEN_W) / r.width, y: ((ev.clientY - r.top) * SCREEN_H) / r.height }
+  }
   const agentOf = (id: string) => DEMO_SESSIONS.find((s) => s.id === id)?.agent
   const fire = (type: EventType, extra?: Partial<OfficeEvent>) => demo.current?.fire(type, target, { agent: agentOf(target), ...extra })
   const live = DEMO_SESSIONS.map((s) => ({ value: s.id, label: `${s.agent} (${s.id})` }))
@@ -158,7 +163,9 @@ export default function Office() {
         </div>
         <div ref={box} className="flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
-            width={SCREEN_W} height={SCREEN_H}
+            width={SCREEN_W} height={SCREEN_H} onPointerMove={point} onPointerDown={point}
+            // A finger leaves as soon as it lifts: keep the name until the next tap.
+            onPointerLeave={(ev) => { if (ev.pointerType !== 'touch' && engine.current) engine.current.pointer = null }}
             style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: 'pixelated' }} />
         </div>
         <div className="muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
@@ -166,6 +173,7 @@ export default function Office() {
           <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
           <span><b style={{ color: 'var(--bad)' }}>429</b> error code (ERR when there is none)</span>
           <span>At the PC: working. At the drawer: using a skill.</span>
+          <span>Point at a character to see its name; <b style={{ color: '#2fa89c' }}>↳</b> marks a subagent.</span>
         </div>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}

@@ -6,6 +6,7 @@ export const DEMO_SESSIONS = [
   { id: 'demo-build', agent: 'build' },
   { id: 'demo-plan', agent: 'plan' },
   { id: 'demo-review', agent: 'review' },
+  { id: 'demo-long', agent: 'documentation-writer' },  // a long name, to see how it is cut
 ] as const
 
 export class Demo {

@@ -19,6 +19,8 @@ export class OfficeEngine {
   world: World
   debug = false
   looks: Record<string, Look>
+  /** Where the mouse is, in room pixels: that character shows its name. */
+  pointer: { x: number; y: number } | null = null
   private scene: Scene
   private ctx: CanvasRenderingContext2D | null = null
   private room: HTMLCanvasElement | OffscreenCanvas | null = null
@@ -121,7 +123,7 @@ export class OfficeEngine {
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
+      pointer: this.pointer, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
     })
     this.raf = requestAnimationFrame(this.frame)
   }

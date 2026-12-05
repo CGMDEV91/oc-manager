@@ -5,6 +5,7 @@
  */
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import type { Character, World } from './world'
 
@@ -12,7 +13,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
+export type RenderOpts = { pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -393,6 +394,23 @@ function drawCharacter(ctx: Ctx, w: World, c: Character, look: Look, t: number) 
 type Box = { x: number; y: number; w: number; h: number }
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1
 
+/** Name tag of the character under the pointer, if any. Returns where it is, so that bubbles stay off it. */
+function drawLabel(ctx: Ctx, w: World, chars: Character[], pointer: RenderOpts['pointer']): Label[] {
+  if (!pointer) return []
+  const id = characterAt(chars.map((c) => ({ id: c.id, pos: w.pixel(c) })), pointer)
+  const c = id ? w.chars.get(id) : undefined
+  if (!c) return []
+  const sub = !!c.parent
+  const l = placeLabel(w.pixel(c), c.label, sub)
+  ctx.fillStyle = 'rgba(29,22,40,0.9)'; ctx.fillRect(l.x, l.y, l.w, l.h)
+  if (sub) {  // subagent badge: a small "child of" arrow
+    ctx.fillStyle = '#5fd0c4'; ctx.fillRect(l.x, l.y, BADGE_W + 1, l.h)
+    ctx.fillStyle = OUT; ctx.fillRect(l.x + 2, l.y + 2, 1, 4); ctx.fillRect(l.x + 3, l.y + 5, 3, 1); ctx.fillRect(l.x + 4, l.y + 4, 1, 3)
+  }
+  drawText(ctx, c.label, l.x + 2 + (sub ? BADGE_W : 0), l.y + 1, sub ? '#a8f0e8' : '#f4f1ff')
+  return [l]
+}
+
 /** Draws a status bubble over the head; when it would cover another bubble it is lifted above it. */
 function drawBubble(ctx: Ctx, w: World, c: Character, t: number, reduced: boolean, taken: Box[]) {
   const b = c.bubble
@@ -481,7 +499,7 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
-  const taken: Box[] = []
+  const taken: Box[] = drawLabel(ctx, w, chars, o.pointer)
   for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
   if (o.debug) drawDebug(ctx, w)
   if (o.dialog) drawDialog(ctx, o.dialog)
