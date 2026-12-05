@@ -9,7 +9,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy.orm import Session
 
+from app.database import get_db
+from app.models import AppSetting
 from app.security import sessions
 from app.security.auth import SESSION_COOKIE, require_admin, require_proxy_token
 
@@ -80,6 +83,52 @@ async def ingest(request: Request):
         # Fixed text on purpose: field names and values of a bad body may carry user text.
         return JSONResponse(status_code=422, content={"detail": "Invalid event batch"})
     return {"accepted": request.app.state.office.ingest(batch.src, [e.model_dump() for e in batch.events])}
+
+
+PREFS_KEY = "office_prefs"
+Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]
+AgentName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
+
+
+class Look(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    skin: Colour
+    hair: Colour
+    top: Colour
+    pants: Colour
+    shoes: Colour
+    accent: Colour
+    hairStyle: Literal["short", "long", "spiky"]
+    accessory: Literal["none", "glasses", "cap", "headphones"]
+
+
+class Prefs(BaseModel):
+    """What the user chose in the Office tab. The only part of the Office that is stored."""
+    model_config = ConfigDict(extra="forbid")
+
+    scene: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")] = "office"
+    looks: dict[AgentName, Look] = Field(default_factory=dict, max_length=50)
+
+
+@router.get("/prefs")
+def read_prefs(db: Session = Depends(get_db)):
+    row = db.get(AppSetting, PREFS_KEY)
+    try:
+        return Prefs.model_validate(row.value if row else {}).model_dump()
+    except ValidationError:   # written by another version: start over rather than break the page
+        return Prefs().model_dump()
+
+
+@router.put("/prefs")
+def write_prefs(prefs: Prefs, db: Session = Depends(get_db)):
+    row = db.get(AppSetting, PREFS_KEY)
+    if row is None:
+        row = AppSetting(key=PREFS_KEY, value={})
+        db.add(row)
+    row.value = prefs.model_dump()
+    db.flush()
+    return row.value
 
 
 @router.get("/state")

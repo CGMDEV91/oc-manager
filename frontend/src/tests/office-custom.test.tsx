@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SHEET, defaultLook, facingOf, layersOf, validateSheet, type Sheet } from '../office/art/sprites'
+import { Grid } from '../office/grid'
+import { SCENES } from '../office/scenes'
+import { World } from '../office/world'
+import Office from '../pages/Office'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('office scenes', () => {
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: complete, and every point can be reached from the door', (_, scene) => {
+    const grid = new Grid(scene)
+    expect(scene.tiles.map((r) => r.length)).toEqual(Array(10).fill(15))
+    const count = (kind: string) => scene.points.filter((p) => p.kind === kind).length
+    expect([count('pc'), count('drawer'), count('coffee'), count('sofa'), count('chat')]).toEqual([6, 1, 1, 2, 2])
+    expect(count('plant')).toBeGreaterThanOrEqual(1)
+    for (const p of scene.points) {
+      expect(grid.isBlocked(p.at), `${p.id} is blocked`).toBe(false)
+      expect(grid.path(scene.door, p.at, () => false), `${p.id} unreachable`).not.toBeNull()
+    }
+    for (const p of scene.points.filter((x) => x.kind === 'pc'))
+      expect(scene.furniture.some((f) => f.kind === 'desk' && f.x === p.at.x && f.y === p.at.y - 1), `${p.id} has no desk`).toBe(true)
+  })
+
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: six busy agents all reach their PC', (_, scene) => {
+    const w = new World(scene, { seed: 4 })
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    ids.forEach((id, i) => { w.apply({ type: 'session.start', session: id, ts: i, agent: id }); w.apply({ type: 'busy', session: id, ts: i + 10 }) })
+    for (let t = 0; t < 40_000; t += 1000 / 60) w.tick(1000 / 60)
+    for (const id of ids) {
+      const c = w.chars.get(id)!
+      expect(c.pos, id).toEqual(w.point(c.desk!)!.at)
+    }
+  })
+})
+
+describe('office scenes under load', () => {
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: random activity never stacks or traps characters', (_, scene) => {
+    for (let seed = 1; seed <= 600; seed++) {
+      const w = new World(scene, { seed })
+      const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+      let ts = 0
+      const send = (type: Parameters<World['apply']>[0]['type'], session: string) => w.apply({ type, session, ts: ++ts, code: 500, tool: 'read' })
+      const run = (ms: number) => {
+        for (let t = 0; t < ms; t += 1000 / 60) {
+          w.tick(1000 / 60)
+          const at = [...w.chars.values()].map((c) => `${c.pos.x},${c.pos.y}`)
+          if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two characters on one tile`)
+        }
+      }
+      ids.forEach((id) => send('session.start', id))
+      const types = ['busy', 'idle', 'skill.start', 'idle', 'tool.start', 'wait.permission', 'wait.done', 'error'] as const
+      for (let step = 0; step < 48; step++) { send(types[(step * 5 + seed) % types.length], ids[(step * seed) % 6]); run(600) }
+      ids.forEach((id) => { send('wait.done', id); send('busy', id) })
+      run(30_000)
+      for (const id of ids) expect(w.chars.get(id)!.pos, `seed ${seed}: ${id}`).toEqual(w.point(w.chars.get(id)!.desk!)!.at)
+    }
+  }, 30_000)
+})
+
+describe('office looks and sheets', () => {
+  it('draws hair and accessory over the body, facing the right way', () => {
+    const look = { ...defaultLook('build'), hairStyle: 'long' as const, accessory: 'cap' as const }
+    expect(layersOf('type-a', look)).toEqual([DEFAULT_SHEET.frames['type-a'], DEFAULT_SHEET.layers['long-up'], DEFAULT_SHEET.layers['cap-up']])
+    expect(layersOf('stand-down', { ...look, hairStyle: 'short', accessory: 'none' })).toHaveLength(1)
+    expect([facingOf('walk-left-1'), facingOf('sit-front'), facingOf('walk-up-0')]).toEqual(['left', 'down', 'up'])
+  })
+
+  it('accepts another sheet with the same names, with no code change', () => {
+    // Plain data, as it would come from a JSON file: the same names, different pixels.
+    const other: Sheet = JSON.parse(JSON.stringify({ ...DEFAULT_SHEET, id: 'robots' }))
+    other.frames['stand-down'] = other.frames['stand-down'].map((r) => r.replace(/h/g, 't'))
+    expect(validateSheet(other)).toEqual([])
+    expect(layersOf('stand-down', defaultLook('x'), other)[0]).toBe(other.frames['stand-down'])
+    delete other.frames['type-a']
+    other.layers['cap-down'] = ['bad']
+    expect(validateSheet(other).join()).toContain('type-a: missing')
+    expect(validateSheet(other).join()).toContain('cap-down row 0')
+  })
+})
+
+describe('office preferences', () => {
+  it('loads the saved scene and look, and saves changes', async () => {
+    const saved = { scene: 'night', looks: { build: { ...defaultLook('build'), accessory: 'cap' } } }
+    const writes: any[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') writes.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(url.endsWith('/prefs') ? saved : { sessions: [] }))
+    }))
+    HTMLCanvasElement.prototype.getContext = () => null
+    render(<Office />)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
+    expect(screen.getByRole('combobox', { name: 'Accessory' }).textContent).toContain('Cap')
+    fireEvent.click(screen.getByRole('radio', { name: 'Top 3' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Scene' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Rooftop garden' }))
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 3000 })
+    expect(writes[0].scene).toBe('garden')
+    expect(writes[0].looks.build).toMatchObject({ top: '#4caf68', accessory: 'cap' })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 3000 })
+    expect(writes[1].looks).toEqual({})
+  })
+})

@@ -102,6 +102,7 @@ export const HELP = {
         <li><b>Red bubble</b>: only the error code (429, 500...), or ERR without one. It goes away when the agent works again.</li>
         <li><b>Done</b>: a break (coffee, plants, sofa, a chat), then it walks around now and then. Real work always interrupts the break.</li>
       </ul>
+      <p>Pick the room with <b>Scene</b>, and give each agent its own look in <b>Characters</b>. Both are saved on this server.</p>
       <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>
   ),

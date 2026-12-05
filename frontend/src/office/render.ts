@@ -26,6 +26,13 @@ function paintFloor(ctx: Ctx, s: Scene) {
   s.tiles.forEach((row, ty) => [...row].forEach((ch, tx) => {
     const x = tx * TILE, y = ty * TILE
     if (ch === '#') return
+    if (p.floorStyle === 'tiles') {
+      ctx.fillStyle = (tx + ty) % 2 ? p.floorB : p.floorA
+      ctx.fillRect(x, y, TILE, TILE)
+      ctx.fillStyle = p.floorLine
+      ctx.fillRect(x, y + TILE - 1, TILE, 1); ctx.fillRect(x + TILE - 1, y, 1, TILE)
+      return
+    }
     for (let r = 0; r < 4; r++) {
       const plank = ty * 4 + r
       ctx.fillStyle = plank % 2 ? p.floorB : p.floorA
@@ -46,6 +53,16 @@ function paintWalls(ctx: Ctx, s: Scene) {
     const below = s.tiles[ty + 1]?.[tx]
     ctx.fillStyle = below === '#' ? p.wallTop : p.wallFace
     ctx.fillRect(x, y, TILE, TILE)
+    if (p.wallStyle === 'sky') {
+      // Open air: clouds above and a brick parapet along the edge.
+      if (below === '#') { if (tx % 5 === 1 || tx % 5 === 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y + 7, TILE, 4); ctx.fillRect(x + (tx % 5 === 1 ? 7 : 0), y + 4, 9, 3) } }
+      else {
+        ctx.fillStyle = p.trim; ctx.fillRect(x, y + 6, TILE, 10)
+        ctx.fillStyle = '#a9735a'; ctx.fillRect(x, y + 6, TILE, 2)
+        ctx.fillStyle = OUT; ctx.fillRect(x, y + 5, TILE, 1); ctx.fillRect(x + ((tx % 2) * 8), y + 8, 1, 4); ctx.fillRect(x + 4, y + 12, 1, 4); ctx.fillRect(x, y + 12, TILE, 1)
+      }
+      return
+    }
     if (below !== '#') {
       ctx.fillStyle = p.wallLine
       for (let i = 0; i < TILE; i += 8) ctx.fillRect(x + i, y, 1, TILE - 3)
@@ -58,12 +75,13 @@ function paintWalls(ctx: Ctx, s: Scene) {
   }))
 }
 
-function paintFurniture(ctx: Ctx, f: Furniture) {
+function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
   const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE
   switch (f.kind) {
     case 'window': {
-      rect(ctx, x + 2, y + 7, w - 4, 20, '#a8d8f2')
-      ctx.fillStyle = '#d8f0fc'; ctx.fillRect(x + 3, y + 8, w - 6, 5)
+      rect(ctx, x + 2, y + 7, w - 4, 20, pal.sky ?? '#a8d8f2')
+      ctx.fillStyle = pal.skyLight ?? '#d8f0fc'; ctx.fillRect(x + 3, y + 8, w - 6, 5)
+      if (pal.stars) [[5, 10], [11, 14], [20, 9], [25, 21], [8, 22]].forEach(([sx, sy]) => px(ctx, x + sx, y + sy, '#ffe9a8'))
       ctx.fillStyle = OUT; ctx.fillRect(x + w / 2, y + 7, 1, 20); ctx.fillRect(x + 2, y + 17, w - 4, 1)
       for (let i = 0; i < 5; i++) px(ctx, x + 6 + i, y + 22 - i, '#ffffff')
       ctx.fillStyle = '#e9e2d4'; ctx.fillRect(x + 1, y + 27, w - 2, 2)
@@ -166,10 +184,10 @@ export function paintRoom(ctx: Ctx, scene: Scene) {
   paintFloor(ctx, scene)
   const flat = scene.furniture.filter((f) => f.kind === 'rug' || f.kind === 'door')
   const wall = scene.furniture.filter((f) => f.kind === 'window' || f.kind === 'clock' || f.kind === 'board')
-  flat.forEach((f) => paintFurniture(ctx, f))
+  flat.forEach((f) => paintFurniture(ctx, f, scene.palette))
   paintWalls(ctx, scene)
-  wall.forEach((f) => paintFurniture(ctx, f))
-  scene.furniture.filter((f) => !flat.includes(f) && !wall.includes(f)).sort((a, b) => a.y - b.y).forEach((f) => paintFurniture(ctx, f))
+  wall.forEach((f) => paintFurniture(ctx, f, scene.palette))
+  scene.furniture.filter((f) => !flat.includes(f) && !wall.includes(f)).sort((a, b) => a.y - b.y).forEach((f) => paintFurniture(ctx, f, scene.palette))
 }
 
 // ------------------------------------------------------------------ dynamic parts

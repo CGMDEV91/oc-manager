@@ -71,7 +71,13 @@ export type Scene = {
   name: string
   /** One string per row, one character per tile: '#' wall, '.' floor, 's' seat (enter only as a destination). */
   tiles: string[]
-  palette: { floorA: string; floorB: string; floorLine: string; wallTop: string; wallFace: string; wallLine: string; trim: string }
+  palette: {
+    floorA: string; floorB: string; floorLine: string; wallTop: string; wallFace: string; wallLine: string; trim: string
+    /** Window colours. */
+    sky?: string; skyLight?: string; stars?: boolean
+    floorStyle?: 'planks' | 'tiles'
+    wallStyle?: 'panels' | 'sky'
+  }
   door: Pt
   furniture: Furniture[]
   points: InteractionPoint[]

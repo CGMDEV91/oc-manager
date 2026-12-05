@@ -6,6 +6,7 @@ import time
 
 import httpx
 import uvicorn
+from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.office_hub import MAX_SESSIONS, QUEUE_SIZE, SESSION_TTL_S, OfficeHub
@@ -214,3 +215,21 @@ def test_a_config_whose_plugin_cannot_be_written_does_not_name_it(client, settin
     blocked.write_text("not a folder")
     assert client.post("/api/opencode/sync", headers=ADMIN).json()["ok"]
     assert "plugin" not in json.loads(settings.opencode_config_path.read_text())
+
+
+LOOK = {"skin": "#f4cfa8", "hair": "#2c2333", "top": "#d9524f", "pants": "#3b405e", "shoes": "#3a2a2a",
+        "accent": "#ffd23f", "hairStyle": "long", "accessory": "cap"}
+
+
+def test_preferences_are_saved_and_validated(client, settings):
+    assert client.get("/api/office/prefs", headers=ADMIN).json() == {"scene": "office", "looks": {}}
+    saved = {"scene": "night", "looks": {"build": LOOK}}
+    assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == saved
+    for bad in ({"scene": "../x"}, {"looks": {"Bad Name": LOOK}}, {"looks": {"build": {**LOOK, "top": "red"}}},
+                {"looks": {"build": {**LOOK, "accessory": "crown"}}}, {"extra": 1},
+                {"looks": {f"a{i}": LOOK for i in range(51)}}):
+        assert client.put("/api/office/prefs", json=bad, headers=ADMIN).status_code == 422, bad
+    assert client.get("/api/office/prefs").status_code == 401
+    assert client.put("/api/office/prefs", json=saved, headers=PROXY).status_code == 401
+    with TestClient(create_app(settings)) as restarted:
+        assert restarted.get("/api/office/prefs", headers=ADMIN).json() == saved

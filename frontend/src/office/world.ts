@@ -13,6 +13,7 @@ export const T = {
 }
 
 export type Intent = 'leave' | 'wait' | 'skill' | 'work' | 'leisure' | 'wander'
+const DETOUR = 4
 const PRIO: Record<Intent, number> = { leave: 6, wait: 5, skill: 3, work: 2, leisure: 1, wander: 0 }
 
 export type Pose = 'stand' | 'walk' | 'sit-type' | 'sit-read' | 'sit-run' | 'sit-idle' | 'sofa' | 'search' | 'coffee-prep' | 'drink' | 'water' | 'chat'
@@ -64,6 +65,8 @@ export type Character = {
   path: Pt[] | null
   blockedFor: number
   blockedTries: number
+  /** After stepping aside: does not walk again before this time, so the other one can get through. */
+  holdUntil: number
   act: Activity
   job: Job | null
   bubble: Bubble | null
@@ -238,19 +241,19 @@ export class World {
     return same ? `${base} ${same + 1}` : base
   }
 
-  spawn(id: string, agent: string, parent?: string): Character {
+  spawn(id: string, agent: string, parent?: string, quiet = false): Character {
     const door = this.scene.door
     const start = this.occ.has(key(door)) ? this.nearestFree(door) ?? door : door
     const c: Character = {
       id, agent, label: '', parent, desk: null, look: hash(agent), pos: start, next: null, stepT: 0, dir: 'up', path: null,
-      blockedFor: 0, blockedTries: 0, act: newActivity(), job: null, bubble: null, alpha: 0, removed: false, animT: 0,
+      blockedFor: 0, blockedTries: 0, holdUntil: 0, act: newActivity(), job: null, bubble: null, alpha: 0, removed: false, animT: 0,
     }
     c.label = this.labelFor(agent, id)
     c.desk = this.pickDesk(c)
     this.chars.set(id, c)
     this.occ.set(key(start), id)
     const p = parent ? this.chars.get(parent) : undefined
-    this.narrate(p ? `${c.label} JOINED TO HELP ${p.label}.` : `${c.label} JOINED.`)
+    if (!quiet) this.narrate(p ? `${c.label} JOINED TO HELP ${p.label}.` : `${c.label} JOINED.`)
     return c
   }
 
@@ -508,10 +511,12 @@ export class World {
       c.alpha = 0
       return this.arrive(c, j)
     }
+    if (this.now < c.holdUntil) return
     if (!c.path || !c.path.length) {
-      c.path = this.grid.path(c.pos, target, (p) => this.occ.has(key(p)) && this.occ.get(key(p)) !== c.id && !same(p, target))
-        ?? this.grid.path(c.pos, target)
-      if (!c.path) return this.stuck(c, j, dt)
+      const direct = this.grid.path(c.pos, target)
+      if (!direct) return this.stuck(c, j, dt)
+      const around = this.grid.path(c.pos, target, (p) => this.occ.has(key(p)) && this.occ.get(key(p)) !== c.id && !same(p, target))
+      c.path = around && (around.length <= direct.length + DETOUR || this.takesTheLongWay(c, direct)) ? around : direct
     }
     const next = c.path[0]
     const who = this.occ.get(key(next))
@@ -523,6 +528,23 @@ export class World {
     c.next = next
     c.stepT = 0
     this.occ.set(key(next), c.id)
+  }
+
+  /** A long detour is for walking around someone who stays put. When the other one is walking too, only the lower
+   *  priority of the two takes it: if both did, they would meet again on the other side and circle forever. */
+  private takesTheLongWay(c: Character, direct: Pt[]) {
+    for (const p of direct) {
+      const id = this.occ.get(key(p))
+      const other = id && id !== c.id ? this.chars.get(id) : undefined
+      if (!other) continue
+      return other.job?.stage !== 'walk' || this.yieldsTo(c, other)
+    }
+    return false
+  }
+
+  private yieldsTo(c: Character, other: Character) {
+    const mine = c.job ? PRIO[c.job.intent] : 0, theirs = other.job ? PRIO[other.job.intent] : 0
+    return mine < theirs || (mine === theirs && c.id > other.id)
   }
 
   private stuck(c: Character, j: Job, dt: number) {
@@ -546,6 +568,8 @@ export class World {
     if (!other) return
     // The target itself is taken by someone standing still: wait, or give up after a while.
     if (j.target && same(j.target, other.pos) && !other.next) {
+      // Someone only standing around on the spot this character has booked moves out of the way.
+      if (j.point && this.holders.get(j.point) === c.id && other.job?.point !== j.point) this.sidestep(other, c)
       if (c.blockedTries >= 10) {
         if (j.intent === 'leave') return this.arrive(c, j)  // the door is taken: fade out where it stands
         j.stage = 'done'
@@ -553,16 +577,18 @@ export class World {
       return
     }
     if (c.blockedTries < 3) return
-    const mine = PRIO[j.intent], theirs = other.job ? PRIO[other.job.intent] : 0
-    const yieldFirst = mine < theirs || (mine === theirs && c.id > other.id)
-    if (yieldFirst || c.blockedTries >= 6) this.sidestep(c, other)
+    if (this.yieldsTo(c, other) || c.blockedTries >= 6) this.sidestep(c, other)
   }
 
   private sidestep(c: Character, other: Character) {
     const free = DIRS.map(([, dx, dy]) => ({ x: c.pos.x + dx, y: c.pos.y + dy }))
       .filter((p) => this.grid.isFloor(p) && !this.occ.has(key(p)) && !(other.next && same(p, other.next)) && !(other.path?.[0] && same(p, other.path[0])))
     if (!free.length) return
-    const p = this.rng.pick(free)
+    // Preferably somewhere that is not on the other one's way.
+    const route = other.job?.target ? this.grid.path(other.pos, other.job.target) ?? [] : []
+    const clear = free.filter((p) => !route.some((r) => same(r, p)))
+    const p = this.rng.pick(clear.length ? clear : free)
+    c.holdUntil = this.now + this.rng.int(600, 1600)
     c.dir = dirTo(c.pos, p)
     c.next = p
     c.stepT = 0

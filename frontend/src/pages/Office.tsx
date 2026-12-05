@@ -5,9 +5,11 @@ import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import { OfficeEngine } from '../office/engine'
-import officeScene from '../office/scenes/office.json'
+import LookEditor from '../office/LookEditor'
+import { DEFAULT_PREFS, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
+import { sceneById, SCENES } from '../office/scenes'
 import { connectOffice, type StreamStatus } from '../office/stream'
-import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent, type Scene } from '../office/types'
+import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
 
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
 
@@ -59,10 +61,47 @@ export default function Office() {
   const [mode, setMode] = useState<'live' | 'demo'>('live')
   const [status, setStatus] = useState<StreamStatus>('connecting')
   const [count, setCount] = useState(0)
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
+  const [loaded, setLoaded] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [agents, setAgents] = useState<string[]>(['build', 'plan', 'general', 'explore', 'review'])
+  const latest = useRef(prefs)
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  useEffect(() => {
+    loadPrefs().then((p) => { latest.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
+  }, [])
+  useEffect(() => {
+    const e = engine.current
+    if (!e) return
+    e.looks = prefs.looks
+    e.setScene(sceneById(prefs.scene))
+  }, [prefs, generation, mode])
+
+  /** Applies at once and saves a moment later, so clicking through colours sends one request. */
+  const change = (next: Prefs) => {
+    latest.current = next
+    setPrefs(next)
+    clearTimeout(saving.current)
+    saving.current = setTimeout(() => {
+      saving.current = undefined
+      savePrefs(latest.current).then(() => setSaveError(''), () => setSaveError('Could not save your choice. It applies until you reload.'))
+    }, 400)
+  }
+  // Leaving the page must not lose the last change.
+  useEffect(() => () => {
+    if (saving.current === undefined) return
+    clearTimeout(saving.current)
+    savePrefs(latest.current).catch(() => undefined)
+  }, [])
+  const seen = (names: (string | undefined)[]) => setAgents((old) => {
+    const fresh = names.filter((n): n is string => !!n && !old.includes(n))
+    return fresh.length ? [...old, ...new Set(fresh)] : old
+  })
 
   useEffect(() => {
     const mq = reducedQuery()
-    const e = new OfficeEngine(officeScene as Scene, { reducedMotion: !!mq?.matches })
+    const e = new OfficeEngine(sceneById(latest.current.scene), { reducedMotion: !!mq?.matches, looks: latest.current.looks })
     engine.current = e
     const d = mode === 'demo' ? new Demo((ev) => e.apply(ev)) : null
     demo.current = d
@@ -70,8 +109,8 @@ export default function Office() {
     d?.start()
     const ids = new Set<string>()
     const disconnect = mode === 'live' ? connectOffice({
-      snapshot: (sessions) => { ids.clear(); sessions.forEach((s) => ids.add(s.session)); setCount(ids.size); e.sync(sessions) },
-      event: (ev) => { if (ev.type === 'session.end') ids.delete(ev.session); else ids.add(ev.session); setCount(ids.size); e.apply(ev) },
+      snapshot: (sessions) => { ids.clear(); sessions.forEach((s) => ids.add(s.session)); setCount(ids.size); seen(sessions.map((s) => s.agent)); e.sync(sessions) },
+      event: (ev) => { if (ev.type === 'session.end') ids.delete(ev.session); else ids.add(ev.session); setCount(ids.size); seen([ev.agent]); e.apply(ev) },
       status: setStatus,
     }) : null
     const onMotion = () => e.setReducedMotion(!!mq?.matches)
@@ -94,6 +133,10 @@ export default function Office() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <button className={`btn btn-sm ${mode === 'live' ? 'btn-primary' : ''}`} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
           <button className={`btn btn-sm ${mode === 'demo' ? 'btn-primary' : ''}`} aria-pressed={mode === 'demo'} onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
+          <div className="ml-2 w-48">
+            <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
+              options={SCENES.map((s) => ({ value: s.id, label: s.name }))} />
+          </div>
           {mode === 'live' && (
             <span role="status" className="muted ml-auto text-xs">
               {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}
@@ -112,6 +155,8 @@ export default function Office() {
           <span>At the PC: working. At the drawer: using a skill.</span>
         </div>
       </Card>
+      {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
+      {loaded && <LookEditor agents={agents} looks={prefs.looks} onChange={(looks) => change({ ...latest.current, looks })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">

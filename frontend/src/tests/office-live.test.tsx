@@ -27,7 +27,7 @@ const last = () => FakeSource.all[FakeSource.all.length - 1]
 beforeEach(() => {
   FakeSource.all = []
   vi.stubGlobal('EventSource', FakeSource)
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"sessions":[]}')))
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"sessions":[]}')))  // also answers the preferences request
   HTMLCanvasElement.prototype.getContext = () => null
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })

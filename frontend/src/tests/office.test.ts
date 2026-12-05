@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultLook, FRAMES, validateFrames } from '../office/art/sprites'
+import { defaultLook, FRAMES, validateSheet } from '../office/art/sprites'
 import { hasGlyph } from '../office/art/font'
 import { DialogQueue, HIDE_AFTER_MS, HOLD_MS } from '../office/dialog'
 import { Grid, key } from '../office/grid'
@@ -230,7 +230,7 @@ describe('office characters', () => {
 
 describe('office art and dialog', () => {
   it('every sprite frame is 16x24 and uses only known palette slots', () => {
-    expect(validateFrames()).toEqual([])
+    expect(validateSheet()).toEqual([])
     const used = ['stand-down', 'blink-down', 'stand-up', 'stand-left', 'type-a', 'type-b', 'sit-front', 'sit-front-blink']
     for (const side of ['down', 'up', 'left']) for (const n of [0, 1]) used.push(`walk-${side}-${n}`)
     for (const name of used) expect(FRAMES).toHaveProperty(name)

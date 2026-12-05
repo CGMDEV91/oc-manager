@@ -69,8 +69,8 @@ export class OfficeEngine {
 
   /** Switches room with a wipe: the characters keep their sessions and re-enter by the door. */
   setScene(scene: Scene) {
-    if (scene.id === this.scene.id) return
-    if (this.reduced) return this.swapScene(scene)
+    if (scene.id === (this.pendingScene ?? this.scene).id) return
+    if (this.reduced || !this.running) { this.pendingScene = null; return this.swapScene(scene) }
     this.pendingScene = scene
     this.wipe = { from: 0, to: 1, start: performance.now() }
   }
@@ -80,7 +80,8 @@ export class OfficeEngine {
     this.scene = scene
     this.world = this.makeWorld(scene)
     for (const c of old.chars.values()) {
-      const n = this.world.spawn(c.id, c.agent, c.parent)
+      if (c.act.ended) continue
+      const n = this.world.spawn(c.id, c.agent, c.parent, true)
       n.act = { ...c.act }
     }
     this.paintRoom()
