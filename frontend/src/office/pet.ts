@@ -5,7 +5,7 @@ import { makeRng, type Rng } from './rng'
 import type { Pt, Scene } from './types'
 
 export type PetMood = 'sleep' | 'sit' | 'walk' | 'cheer'
-export const PET_T = { step: 320, cheer: 2400, rest: 2500, drowsy: 6000 }
+export const PET_T = { step: 320, cheer: 2400, rest: 2500, drowsy: 6000, love: 2000 }
 
 /** o outline, c coat, b belly, l leaf, e eye. 12 wide, drawn facing left. */
 export const PET_FRAMES: Record<'sit' | 'walk' | 'sleep' | 'cheer', string[]> = {
@@ -66,6 +66,7 @@ export class Pet {
   private until = 0
   private quietSince = -Infinity
   private cheerUntil = 0
+  private lovedUntil = 0
   private now = 0
   private readonly grid: Grid
   private readonly spots: Pt[]
@@ -81,6 +82,19 @@ export class Pet {
   }
 
   cheer() { this.cheerUntil = this.now + PET_T.cheer }
+
+  /** Petted: hearts for a moment. */
+  love() { this.lovedUntil = this.now + PET_T.love; this.cheer() }
+  get loved() { return this.now < this.lovedUntil }
+
+  /** Goes to keep company next to somebody (one who waits for you). */
+  visit(at: Pt) {
+    if (this.reducedMotion || this.next || this.path.length) return
+    const near = this.spots.filter((s) => Math.abs(s.x - at.x) + Math.abs(s.y - at.y) <= 2)
+    if (!near.length || near.some((s) => same(s, this.pos))) return
+    this.path = this.grid.path(this.pos, near[0]) ?? []
+    this.until = this.now + PET_T.rest
+  }
 
   /** Room pixels of its tile, interpolated during a step. */
   pixel() {

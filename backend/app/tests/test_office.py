@@ -224,8 +224,9 @@ LOOK = {"skin": "#f4cfa8", "hair": "#2c2333", "top": "#d9524f", "pants": "#3b405
 
 
 def test_preferences_are_saved_and_validated(client, settings):
-    assert client.get("/api/office/prefs", headers=ADMIN).json() == {"scene": "office", "looks": {}, "pet": True, "decor": {}, "removed": {}}
-    saved = {"scene": "night", "looks": {"build": LOOK}, "pet": False,
+    assert client.get("/api/office/prefs", headers=ADMIN).json() == {"scene": "office", "looks": {}, "pet": True, "petKind": "critter",
+                                                                    "petName": "", "decor": {}, "removed": {}}
+    saved = {"scene": "night", "looks": {"build": LOOK}, "pet": False, "petKind": "cat", "petName": "Pixel",
              "decor": {"night": [{"item": "cup", "x": 5, "y": 3}, {"item": "pine", "x": 0, "y": 5}]},
              "removed": {"night": ["plant:0:5", "window:2:0"]}}
     assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == saved
@@ -233,7 +234,7 @@ def test_preferences_are_saved_and_validated(client, settings):
                 {"looks": {"build": {**LOOK, "accessory": "wings"}}}, {"extra": 1},
                 {"decor": {"night": [{"item": "tank", "x": 1, "y": 1}]}}, {"decor": {"night": [{"item": "cup", "x": 99, "y": 1}]}},
                 {"decor": {"night": [{"item": "cup", "x": 1, "y": 1}] * 13}}, {"removed": {"night": ["../x"]}},
-                {"looks": {f"a{i}": LOOK for i in range(51)}}):
+                {"looks": {f"a{i}": LOOK for i in range(51)}}, {"petKind": "dragon"}, {"petName": "<b>"}):
         assert client.put("/api/office/prefs", json=bad, headers=ADMIN).status_code == 422, bad
     assert client.get("/api/office/prefs").status_code == 401
     assert client.put("/api/office/prefs", json=saved, headers=PROXY).status_code == 401

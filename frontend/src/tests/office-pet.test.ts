@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { ANTIC_T, Antics } from '../office/antics'
 import { Grid } from '../office/grid'
+import { PET_ART } from '../office/petArt'
 import { Pet, PET_COLOURS, PET_FRAMES, PET_T } from '../office/pet'
 import { SCENES } from '../office/scenes'
 
@@ -42,5 +44,58 @@ describe('office pet', () => {
     const start = { ...pet.pos }
     run(pet, 20_000, true)
     expect(pet.pos).toEqual(start)
+  })
+})
+
+describe('other pets', () => {
+  it.each(Object.entries(PET_ART))('%s has frames of one size with known colours', (_, art) => {
+    for (const rows of Object.values(art.frames)) {
+      expect(rows).toHaveLength(9)
+      for (const row of rows) {
+        expect(row).toHaveLength(12)
+        for (const ch of row) if (ch !== '.') expect(art.colours[ch]).toBeTruthy()
+      }
+    }
+  })
+})
+
+describe('funny moments', () => {
+  const ev = (type: any, extra = {}) => ({ type, session: 's', ts: 1, ...extra })
+
+  it('three errors in a short time set the monitor on fire, then it is put out', () => {
+    const a = new Antics()
+    a.event(ev('error', { code: 429, retry: true }))
+    expect(a.of('s').moment?.kind).toBe('grumble')
+    a.event(ev('error', { code: 500, retry: true }))
+    a.event(ev('error', { code: 500, retry: true }))
+    expect(a.of('s').moment?.kind).toBe('fire')
+    expect(a.burning()).toBe(true)
+    a.tick(ANTIC_T.fire)
+    expect(a.of('s').moment).toBeUndefined()
+  })
+
+  it('a long turn piles up cups and sweat, a finished one is celebrated, waiting gets a wave', () => {
+    const a = new Antics()
+    a.event(ev('busy'))
+    expect(a.of('s')).toMatchObject({ cups: 0, sweat: false })
+    a.age('s', 11 * 60_000)
+    expect(a.of('s')).toMatchObject({ cups: 3, sweat: true })
+    a.event(ev('wait.permission'))
+    a.tick(ANTIC_T.wave)
+    expect(a.of('s')).toMatchObject({ wave: true, cups: 0 })
+    a.event(ev('idle'))
+    expect(a.of('s')).toMatchObject({ moment: { kind: 'celebrate' }, wave: false })
+  })
+
+  it('a long command shows progress, and a calm office shows nothing', () => {
+    const a = new Antics()
+    a.event(ev('tool.start', { tool: 'bash' }))
+    a.tick(ANTIC_T.progress)
+    expect(a.of('s').progress).toBe(true)
+    a.calm = true
+    expect(a.of('s').progress).toBe(false)
+    a.calm = false
+    a.event(ev('session.end'))
+    expect(a.of('s').progress).toBe(false)
   })
 })

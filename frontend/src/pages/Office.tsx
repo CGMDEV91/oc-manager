@@ -7,6 +7,7 @@ import Achievements, { demoProgress, levelOf, topLevel, useProgress } from '../o
 import { isUnlocked } from '../office/unlocks'
 import { PHASES } from '../office/daylight'
 import { api } from '../services/api'
+import { PET_KINDS, type PetKind } from '../office/petArt'
 import { loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
@@ -134,6 +135,8 @@ export default function Office() {
     if (!e) return
     e.looks = prefs.looks
     e.showPet = prefs.pet
+    e.petKind = prefs.petKind
+    e.petName = prefs.petName
     e.setScene(furnished.current)
   }, [prefs, progress.real, generation, mode])
 
@@ -190,6 +193,7 @@ export default function Office() {
     e.phase = view.time === 'now' ? null : view.time
     e.timeZone = timeZone
     e.activity = view.words
+    e.antics.calm = view.calm
   }, [view, timeZone, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
@@ -215,6 +219,7 @@ export default function Office() {
   }
   const pick = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const at = point(ev)
+    if (at && engine.current?.stroke(at)) return
     const id = at && engine.current?.characterAt(at)
     if (id) setSelected(id)
   }
@@ -242,6 +247,15 @@ export default function Office() {
             onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={prefs.pet} disabled={!loaded}
             onChange={(e) => change({ ...latest.current, pet: e.target.checked })} /> Pet</label>
+          {prefs.pet && <>
+            <div className="w-40">
+              <Select label="Pet kind" value={prefs.petKind} onChange={(v) => change({ ...latest.current, petKind: v as PetKind })} options={PET_KINDS} />
+            </div>
+            <input className="input w-32" aria-label="Pet name" placeholder="Pet name" maxLength={12} value={prefs.petName} disabled={!loaded}
+              onChange={(e) => change({ ...latest.current, petName: e.target.value.replace(/[^A-Za-z0-9 _-]/g, '') })} />
+          </>}
+          <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
+            onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm office</label>
           {mode === 'live' && (
             <span role="status" className="muted ml-auto text-xs">
               {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}
@@ -295,6 +309,8 @@ export default function Office() {
           <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
           <button className="btn btn-sm" title="The account of its model is blocked: the character sleeps" onClick={() => { demo.current?.setExhausted(target, true); fire('error', { code: 429 }); fire('idle') }}>Quota used up</button>
           <button className="btn btn-sm" title="The block is over" onClick={() => demo.current?.setExhausted(target, false)}>Quota recovered</button>
+          <button className="btn btn-sm" title="Three errors in a row: the monitor catches fire" onClick={() => { for (let i = 0; i < 3; i++) fire('error', { code: 500, retry: true }) }}>Monitor fire</button>
+          <button className="btn btn-sm" title="Pretend this turn has been going on for 11 minutes" onClick={() => { fire('busy'); engine.current?.antics.age(target, 11 * 60_000) }}>Long task</button>
           <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
         </div>
       </Card>}

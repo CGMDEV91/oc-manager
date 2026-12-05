@@ -203,6 +203,8 @@ class Prefs(BaseModel):
     scene: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")] = "office"
     looks: dict[AgentName, Look] = Field(default_factory=dict, max_length=50)
     pet: bool = True
+    petKind: Literal["critter", "cat", "dog", "robot"] = "critter"
+    petName: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9 _-]{0,12}$")] = ""
     decor: dict[SceneId, Annotated[list[Decor], Field(max_length=12)]] = Field(default_factory=dict, max_length=20)
     # Things a room came with that were taken away: "<kind>:<x>:<y>".
     removed: dict[SceneId, Annotated[list[RemovedKey], Field(max_length=40)]] = Field(default_factory=dict, max_length=20)

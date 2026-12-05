@@ -1,15 +1,15 @@
-/** How this browser likes to see the room: the light and the activity words. */
+/** How this browser likes to see the room: the light, the activity words and the funny moments. */
 import { PHASES, type Phase } from './daylight'
 
 const KEY = 'fam-office-view'
-export type View = { time: Phase | 'now'; words: boolean }
+export type View = { time: Phase | 'now'; words: boolean; calm: boolean }
 
 export function loadView(): View {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '')
-    return { time: PHASES.some((p) => p.value === v.time) ? v.time : 'now', words: v.words !== false }
+    return { time: PHASES.some((p) => p.value === v.time) ? v.time : 'now', words: v.words !== false, calm: v.calm === true }
   } catch {
-    return { time: 'now', words: true }
+    return { time: 'now', words: true, calm: false }
   }
 }
 export function saveView(v: View) {

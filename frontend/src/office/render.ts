@@ -6,9 +6,12 @@
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
 import { drawGlow, drawShafts, drawSky } from './ambient'
+import type { Antics } from './antics'
+import { drawChatter, drawDeskAntics, drawHeadAntics } from './anticsArt'
+import { PET_ART, type PetKind } from './petArt'
 import type { Light } from './daylight'
 import { UNKNOWN, type Energy } from './energy'
-import { PET_COLOURS, PET_FRAMES, type Pet } from './pet'
+import type { Pet } from './pet'
 import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import { activityOf, type Character, type World } from './world'
@@ -17,7 +20,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null; antics?: Antics; petKind?: PetKind; petName?: string }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -590,15 +593,31 @@ function drawDebug(ctx: Ctx, w: World) {
   for (const p of w.scene.points) { ctx.strokeStyle = '#ffd23f'; ctx.strokeRect(p.at.x * TILE + 0.5, p.at.y * TILE + 0.5, TILE - 1, TILE - 1) }
 }
 
-function drawPet(ctx: Ctx, pet: Pet, t: number, still: boolean) {
+function drawPet(ctx: Ctx, pet: Pet, t: number, o: RenderOpts) {
+  const still = !!o.reducedMotion
+  const art = PET_ART[o.petKind ?? 'critter']
   const at = pet.pixel()
   const hop = pet.mood === 'cheer' && !still ? (Math.floor(t / 160) % 2) * 3 : 0
   const step = pet.mood === 'walk' ? Math.floor(t / 160) % 2 : 0
   const x = Math.round(at.x) + 2, y = Math.round(at.y) + 6 - hop - step
-  PET_FRAMES[pet.mood].forEach((row, dy) => [...row].forEach((ch, dx) => {
-    if (ch !== '.') px(ctx, x + (pet.left ? dx : row.length - 1 - dx), y + dy, PET_COLOURS[ch])
+  art.frames[pet.mood].forEach((row, dy) => [...row].forEach((ch, dx) => {
+    if (ch !== '.') px(ctx, x + (pet.left ? dx : row.length - 1 - dx), y + dy, art.colours[ch])
   }))
   if (pet.mood === 'sleep') drawText(ctx, 'Z', x + 9, y - 2 - (still ? 0 : Math.floor(t / 600) % 3), '#ffffff')
+  if (o.antics?.burning()) drawText(ctx, '!', x + 4, y - 9, '#ffd23f')   // fire!
+  if (pet.loved) {
+    const rise = still ? 2 : Math.floor(t / 120) % 6
+    for (const [dx, dy] of [[0, 0], [8, 3]]) {
+      const hx = x + dx, hy = y - 6 - rise + dy
+      ctx.fillStyle = '#ff5c8a'; ctx.fillRect(hx, hy, 2, 2); ctx.fillRect(hx + 3, hy, 2, 2); ctx.fillRect(hx, hy + 1, 5, 2); ctx.fillRect(hx + 1, hy + 3, 3, 1); ctx.fillRect(hx + 2, hy + 4, 1, 1)
+    }
+  }
+  const over = o.pointer && o.pointer.x >= at.x && o.pointer.x < at.x + TILE && o.pointer.y >= at.y && o.pointer.y < at.y + TILE
+  if (o.petName && over) {
+    const l = placeLabel(at, o.petName.toUpperCase(), false)
+    ctx.fillStyle = 'rgba(29,22,40,0.9)'; ctx.fillRect(l.x, l.y, l.w, l.h)
+    drawText(ctx, o.petName, l.x + 2, l.y + 1, '#f4f1ff')
+  }
 }
 
 /** The coffee taken along after a break: in the hand, or on the desk while seated at the PC. */
@@ -610,6 +629,12 @@ function drawCup(ctx: Ctx, w: World, c: Character) {
   const x = Math.round(at.x) + (seated ? 15 : 12), y = Math.round(at.y) + (seated ? -9 : 4)
   rect(ctx, x, y, 4, 5, '#f4f1e8')
   px(ctx, x + 4, y + 2, OUT)
+}
+
+/** The monitor of the character's own desk. */
+function screenOf(w: World, c: Character) {
+  const desk = w.scene.points.find((p) => p.id === c.desk && p.kind === 'pc')
+  return desk ? { x: desk.at.x * TILE + 3, y: (desk.at.y - 1) * TILE + 2 } : null
 }
 
 /** Screens somebody is working at. */
@@ -640,19 +665,36 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   // The pet goes behind whoever stands further down the room.
   let petDue = !!o.pet
   for (const c of chars) {
-    if (petDue && o.pet!.pixel().y < w.pixel(c).y) { drawPet(ctx, o.pet!, t, !!o.reducedMotion); petDue = false }
+    if (petDue && o.pet!.pixel().y < w.pixel(c).y) { drawPet(ctx, o.pet!, t, o); petDue = false }
     drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
   }
-  if (petDue) drawPet(ctx, o.pet!, t, !!o.reducedMotion)
+  if (petDue) drawPet(ctx, o.pet!, t, o)
   for (const c of chars) drawCup(ctx, w, c)
   // Over the room and its people, under the labels and the dialog, which must stay readable.
   if (o.light?.tint) { ctx.fillStyle = o.light.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }
   if (o.light) drawGlow(ctx, w.scene, o.light, litScreens(w), t)
+  if (o.antics) for (const c of chars) {
+    const screen = screenOf(w, c)
+    if (screen) drawDeskAntics(ctx, o.antics.of(c.id), screen, t, !!o.reducedMotion)
+  }
   for (const c of chars) {
     drawEnergy(ctx, w, c, o.energy?.get(c.id) ?? UNKNOWN)
     if (w.pose(c) === 'sleep') drawZzz(ctx, w, c, t, !!o.reducedMotion)
   }
+  if (o.antics) for (const c of chars) {
+    const p = w.pixel(c), head = { x: Math.round(p.x), y: Math.round(p.y) - 8 }
+    // A real signal is never covered by a joke.
+    if (!c.bubble) {
+      drawHeadAntics(ctx, o.antics.of(c.id), head, t, !!o.reducedMotion)
+      if (!o.antics.calm && w.pose(c) === 'chat') drawChatter(ctx, head, t)
+    } else if (o.antics.of(c.id).wave) drawHeadAntics(ctx, { ...o.antics.of(c.id), moment: undefined, scribble: false, sweat: false }, head, t, !!o.reducedMotion)
+  }
   const taken: Box[] = drawLabel(ctx, w, chars, o)
+  // A burning monitor stays in sight: bubbles move off it.
+  for (const c of chars) {
+    const screen = o.antics?.of(c.id).moment?.kind === 'fire' ? screenOf(w, c) : null
+    if (screen) taken.push({ x: screen.x - 2, y: screen.y - 8, w: 16, h: 16 })
+  }
   for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
   if (o.activity) for (const c of chars) drawActivity(ctx, w, c, taken)
   if (o.debug) drawDebug(ctx, w)

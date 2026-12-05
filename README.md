@@ -311,6 +311,9 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - **Real time:** the light follows the hour of the timezone chosen in Settings. **Light** can fix a part of the day.
 - **Activity words:** READING, EDITING, RUNNING, WEB, DELEGATING or THINKING over each working agent.
+- **While you wait:** a monitor catches fire after several errors and is put out, a grumble on a rate limit, coffee
+  cups in long turns, stars when a turn ends. **Calm office** switches these off.
+- **Pet:** choose a leaf critter, cat, dog or little robot and name it. It visits whoever is waiting for you; click it.
 - **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
 - **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
 

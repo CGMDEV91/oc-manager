@@ -4,12 +4,14 @@
  * - Stops while the tab is hidden; on return it carries on from the current state (no fast-forward).
  * - Honours prefers-reduced-motion (no wandering or walking, instant text, no wipes).
  */
+import { Antics } from './antics'
 import type { Look } from './art/sprites'
 import { clockIn, hourOf, lightAt, type Light, type Phase } from './daylight'
 import { DialogQueue } from './dialog'
 import type { Energy } from './energy'
 import { characterAt } from './labels'
 import { Pet } from './pet'
+import type { PetKind } from './petArt'
 import { paintRoom, render } from './render'
 import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
@@ -28,6 +30,9 @@ export class OfficeEngine {
   timeZone: string | null = null
   /** A word over each working character. */
   activity = true
+  readonly antics = new Antics()
+  petKind: PetKind = 'critter'
+  petName = ''
   private lit: { key: string; at: number; light: Light } | null = null
   showPet = true
   pet: Pet
@@ -93,6 +98,7 @@ export class OfficeEngine {
 
   apply(ev: OfficeEvent) {
     if (ev.type === 'idle' && this.world.chars.get(ev.session)?.act.work) this.pet.cheer()
+    this.antics.event(ev)
     this.world.apply(ev)
   }
   sync(sessions: SessionSnapshot[]) { this.world.sync(sessions) }
@@ -162,14 +168,29 @@ export class OfficeEngine {
     this.acc += Math.min(now - this.last, 250)
     this.last = now
     let steps = 0
-    while (this.acc >= DT && steps < 5) { this.world.tick(DT); this.pet.tick(DT, [...this.world.chars.values()].some((c) => !!c.act.work)); this.acc -= DT; steps++ }
+    while (this.acc >= DT && steps < 5) { this.world.tick(DT); this.petTick(); this.antics.tick(DT); this.acc -= DT; steps++ }
     if (steps === 5) this.acc = 0
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity,
+      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity, antics: this.antics, petKind: this.petKind, petName: this.petName,
     })
     this.raf = requestAnimationFrame(this.frame)
+  }
+
+  private petTick() {
+    const chars = [...this.world.chars.values()]
+    const waiting = chars.find((c) => c.act.waiting && !c.act.ended)
+    if (waiting) this.pet.visit(waiting.pos)
+    this.pet.tick(DT, !!waiting || chars.some((c) => !!c.act.work))
+  }
+
+  /** A click on the pet pets it. */
+  stroke(point: { x: number; y: number }) {
+    const at = this.pet.pixel()
+    const hit = this.showPet && point.x >= at.x && point.x < at.x + 16 && point.y >= at.y && point.y < at.y + 16
+    if (hit) this.pet.love()
+    return hit
   }
 
   /** Read once a second: the light changes slowly. */

@@ -324,3 +324,11 @@ is uppercase only.
   per frame. Rooms painted with stars stay dark. A fixed part of the day and the activity words are remembered per
   browser. The word comes from the state and the tool name only.
 - **Consequences**: in the southern hemisphere the season of the daylight is reversed.
+
+## ADR-030 — Funny moments and a choice of pet
+- **Decision**: a director (`antics.ts`) draws moments on top of the room from the same events: fire and extinguisher
+  after 3 errors within 2 minutes, a grumble on 429, stars after a finished turn, cups and sweat in long turns, a
+  progress bar for long commands, waving after a long wait, picture-only small talk. It never moves a character and
+  real bubbles are drawn above it. "Calm office" switches it off. Pets: critter, cat, dog, robot, with a short name.
+- **Consequences**: the fire stands for repeated turn errors or retries; failed tools are not reported by the plugin.
+  A page opened in the middle of a turn starts counting its length from then.
