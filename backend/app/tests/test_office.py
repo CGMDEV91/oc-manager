@@ -1,0 +1,189 @@
+import json
+import logging
+import socket
+import threading
+import time
+
+import httpx
+import uvicorn
+
+from app.main import create_app
+from app.services.office_hub import MAX_SESSIONS, QUEUE_SIZE, SESSION_TTL_S, OfficeHub
+from app.tests.conftest import ADMIN, API_TOKEN, PROXY
+
+SRC = "0a1b2c3d"
+
+
+def event(seq, kind="busy", session="ses_1", **extra):
+    return {"seq": seq, "ts": 1000 + seq, "type": kind, "session": session, **extra}
+
+
+def post(client, events, headers=PROXY, src=SRC):
+    return client.post("/office/events", json={"v": 1, "src": src, "events": events}, headers=headers)
+
+
+def data_of(message: str) -> dict:
+    return json.loads(message.split("data: ", 1)[1])
+
+
+def test_events_build_the_state(client):
+    r = post(client, [event(1, "session.start", agent="build"), event(2), event(3, "tool.start", tool="read"),
+                      event(4, "wait.permission")])
+    assert r.status_code == 200 and r.json() == {"accepted": 4}
+    state = client.get("/api/office/state", headers=ADMIN).json()["sessions"]
+    assert state == [{"session": "ses_1", "ts": 1004, "busy": True, "agent": "build", "tool": "read",
+                      "wait": "permission"}]
+    post(client, [event(5, "error", code=429, retry=True), event(6, "idle")])
+    state = client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]
+    assert state["busy"] is False and "error" not in state and "wait" not in state
+    post(client, [event(7, "error", code="ERR"), event(8, "idle")])
+    assert client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]["error"]["code"] == "ERR"
+    post(client, [event(9, "session.end")])
+    assert client.get("/api/office/state", headers=ADMIN).json() == {"sessions": []}
+
+
+def test_repeated_and_old_events_are_dropped(client):
+    assert post(client, [event(5), event(6, "idle")]).json() == {"accepted": 2}
+    assert post(client, [event(5), event(6, "idle")]).json() == {"accepted": 0}
+    assert post(client, [event(1)], src="ffffffff").json() == {"accepted": 1}   # another plugin instance
+
+
+def test_only_the_local_token_can_write_and_only_the_dashboard_can_read(client):
+    assert post(client, [event(1)], headers={}).status_code == 401
+    assert post(client, [event(1)], headers=ADMIN).status_code == 401
+    assert client.get("/api/office/state").status_code == 401
+    assert client.get("/api/office/stream").status_code == 401
+    assert client.get("/api/office/state", headers=PROXY).status_code == 401
+    assert client.get("/office/events", headers=PROXY).status_code == 405
+
+
+def test_anything_outside_the_contract_is_rejected_without_being_echoed_or_logged(client, caplog):
+    secret = "please refactor the billing module"
+    bad = [
+        [event(1, prompt=secret)],
+        [event(1, **{secret: 1})],
+        [event(1, "tool.start", tool=secret)],
+        [event(1, "error", code=secret)],
+        [event(1, "error", code=9999)],
+        [event(1, agent=secret)],
+        [event(1, "nonsense")],
+        [event(1, session="../../etc")],
+        [{**event(1), "seq": "1"}],
+        [],
+        [event(i) for i in range(51)],
+    ]
+    caplog.set_level(logging.DEBUG)
+    for events in bad:
+        r = post(client, events)
+        assert r.status_code == 422, events
+        assert r.json() == {"detail": "Invalid event batch"}
+    assert client.post("/office/events", content=secret, headers=PROXY).status_code == 422
+    assert secret not in caplog.text
+    assert client.get("/api/office/state", headers=ADMIN).json() == {"sessions": []}
+
+
+def test_size_and_rate_limits(client):
+    assert client.post("/office/events", content=b"x" * 20_000, headers=PROXY).status_code == 413
+    codes = [post(client, [event(i)]).status_code for i in range(60)]
+    assert 429 in codes and codes[0] == 200
+
+
+def test_silent_and_surplus_sessions_leave():
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest(SRC, [event(1, session="old")])
+    now[0] = SESSION_TTL_S + 1
+    hub.ingest(SRC, [event(2, session="new")])
+    assert [s["session"] for s in hub.snapshot()["sessions"]] == ["new"]
+    for i in range(MAX_SESSIONS + 5):
+        hub.ingest(SRC, [event(10 + i, session=f"s{i}")])
+    assert len(hub.sessions) == MAX_SESSIONS
+
+
+async def read(stream, n):
+    return [await stream.__anext__() for _ in range(n)]
+
+
+async def test_stream_sends_a_snapshot_then_changes_and_replays_what_was_missed():
+    hub = OfficeHub()
+    hub.ingest(SRC, [event(1, agent="build")])
+    stream = hub.stream()
+    retry, snapshot = await read(stream, 2)
+    assert retry == "retry: 3000\n\n"
+    assert "event: snapshot" in snapshot and data_of(snapshot)["sessions"][0]["agent"] == "build"
+    hub.ingest(SRC, [event(2, "tool.start", tool="edit")])
+    delta = (await read(stream, 1))[0]
+    assert "event: office" in delta and data_of(delta)["tool"] == "edit" and "seq" not in data_of(delta)
+    last_id = delta.split("\n")[0].removeprefix("id: ")
+    await stream.aclose()
+    assert not hub.subscribers
+
+    hub.ingest(SRC, [event(3, "idle")])
+    resumed = hub.stream(last_id)
+    _, missed = await read(resumed, 2)
+    assert data_of(missed)["type"] == "idle"
+    await resumed.aclose()
+
+    for stale in ("deadbeef-1", f"{hub.boot}-999", "junk"):   # server restarted, or nonsense
+        again = hub.stream(stale)
+        _, first = await read(again, 2)
+        assert "event: snapshot" in first
+        await again.aclose()
+
+
+async def test_a_slow_reader_gets_a_new_snapshot_instead_of_a_backlog():
+    hub = OfficeHub()
+    stream = hub.stream()
+    await read(stream, 2)
+    for i in range(QUEUE_SIZE + 20):
+        hub.ingest(SRC, [event(i + 1)])
+    message = (await read(stream, 1))[0]
+    assert "event: snapshot" in message
+    await stream.aclose()
+
+
+async def test_stream_heartbeats_and_ends_when_access_is_revoked():
+    hub = OfficeHub()
+    allowed = [True]
+    stream = hub.stream(heartbeat_s=0.01, still_allowed=lambda: allowed[0])
+    await read(stream, 2)
+    assert (await read(stream, 1))[0] == ": ping\n\n"
+    allowed[0] = False
+    assert [m async for m in stream] == []
+    assert not hub.subscribers
+
+
+def test_live_stream_over_http(settings):
+    """A real server: the test client cannot read an endless response."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    settings.allowed_hosts = ["127.0.0.1"]
+    server = uvicorn.Server(uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_config=None,
+                                           access_log=False, timeout_graceful_shutdown=1))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 20
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.02)
+        base = f"http://127.0.0.1:{port}"
+        with httpx.stream("GET", f"{base}/api/office/stream", headers=ADMIN, timeout=10) as r:
+            assert r.status_code == 200
+            assert r.headers["content-type"].startswith("text/event-stream")
+            assert r.headers["x-accel-buffering"] == "no"
+            assert r.headers["x-content-type-options"] == "nosniff"
+            lines = r.iter_lines()
+            while next(lines) != "event: snapshot":
+                pass
+            sent = time.monotonic()
+            httpx.post(f"{base}/office/events", json={"v": 1, "src": SRC, "events": [event(1, agent="plan")]},
+                       headers={"Authorization": f"Bearer {API_TOKEN}"}).raise_for_status()
+            while next(lines) != "event: office":
+                pass
+            assert json.loads(next(lines).removeprefix("data: "))["agent"] == "plan"
+            assert time.monotonic() - sent < 0.2
+    finally:
+        server.should_exit = True
+        thread.join(10)
+    assert not thread.is_alive()

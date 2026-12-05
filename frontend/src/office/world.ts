@@ -4,7 +4,7 @@
  */
 import { DIRS, Grid, dirTo, key, same } from './grid'
 import { hash, makeRng, type Rng } from './rng'
-import { toolCategory, type Dir, type InteractionPoint, type OfficeEvent, type Pt, type Scene, type ToolCategory } from './types'
+import { toolCategory, type Dir, type InteractionPoint, type OfficeEvent, type Pt, type Scene, type SessionSnapshot, type ToolCategory } from './types'
 
 export const T = {
   step: 200, sit: 300, typeMin: 1200, search: 1500, coffeePrep: 2000, coffeeDrink: 2500, plant: 3000, sofa: 6000,
@@ -201,6 +201,28 @@ export class World {
         a.ended = true
         this.narrate(`${name} LEFT.`)
         break
+    }
+  }
+
+  /** Makes the office match a full snapshot: no narration of the past and no replay of finished work.
+   *  Characters stay where they are and re-plan; sessions that are gone walk out. */
+  sync(sessions: SessionSnapshot[]) {
+    const live = new Set(sessions.map((s) => s.session))
+    for (const c of this.chars.values()) if (!live.has(c.id)) c.act.ended = true
+    // Parents first, so a subagent can take a desk near its parent.
+    for (const s of [...sessions].sort((a, b) => Number(!!a.parent) - Number(!!b.parent))) {
+      const c = this.chars.get(s.session) ?? this.spawn(s.session, s.agent ?? 'agent', s.parent)
+      if (s.agent && s.agent !== c.agent) this.rename(c, s.agent)
+      const a = c.act
+      const wasBusy = !!a.work
+      a.ended = false
+      a.lastTs = s.ts
+      a.work = s.busy ? (s.tool ? toolCategory(s.tool) : a.work ?? 'working') : null
+      if (s.busy) { a.workDebt = true; a.leisure = false }
+      else if (wasBusy) a.leisure = true
+      if (!s.skill) a.skill = a.skill?.started ? a.skill : null
+      a.waiting = s.wait ?? null
+      a.error = s.error ? { code: String(s.error.code), retry: s.error.retry } : null
     }
   }
 

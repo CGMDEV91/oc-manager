@@ -1,6 +1,7 @@
 # Pixel Office: plan
 
-Status: **approved 2026-12-05. Phase 0 done** (results in `research.md` §5). Phase 1 in progress.
+Status: **approved 2026-12-05. Phase 0 done** (results in `research.md` §5). Phase 1 done. Phase 2 (backend hub and
+live stream) done, pending review.
 
 A new dashboard tab, **Office**, that shows each OpenCode agent as an original pixel-art character working in a
 small top-down office, with a handheld-console look (240x160, 16x16 tiles). Characters react live to what the agents
@@ -113,6 +114,7 @@ Sent as `{"v": 1, "src": "<instance>", "events": [ ... ]}`:
 | `tool` | `^[A-Za-z0-9_.:-]{1,48}$`, optional | Tool name only (`read`, `edit`, `bash`, `mcp_x_y`). Never arguments |
 | `skill` | `^[A-Za-z0-9_.:-]{1,64}$`, optional | Skill ID only |
 | `code` | int 100–599 or the literal `"ERR"`, optional | Error code. Never a message |
+| `retry` | boolean, optional | The error comes from a retry that may still succeed |
 
 `src` is a random 8-hex ID created when the plugin starts. It is not derived from the user, machine or project.
 

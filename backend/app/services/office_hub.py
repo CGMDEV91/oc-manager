@@ -1,0 +1,197 @@
+"""In-memory state of the Office tab: which OpenCode sessions exist and what each one is doing.
+
+Nothing here is written to the database. A restart empties the office and the next events rebuild it.
+Everything runs on the event loop, so no locks are needed.
+"""
+import asyncio
+import json
+import secrets
+import time
+from collections import OrderedDict, deque
+from dataclasses import dataclass
+
+SESSION_TTL_S = 30 * 60
+MAX_SESSIONS = 100
+MAX_SOURCES = 200
+RING_SIZE = 500
+QUEUE_SIZE = 100
+
+
+@dataclass
+class SessionState:
+    session: str
+    ts: int
+    seen: float
+    parent: str | None = None
+    agent: str | None = None
+    busy: bool = False
+    tool: str | None = None
+    skill: str | None = None
+    wait: str | None = None          # "permission" | "question"
+    error: dict | None = None        # {"code": 429 | "ERR", "retry": bool}
+
+    def public(self) -> dict:
+        data = {"session": self.session, "ts": self.ts, "busy": self.busy}
+        for key in ("parent", "agent", "tool", "skill", "wait", "error"):
+            if (value := getattr(self, key)) is not None:
+                data[key] = value
+        return data
+
+
+def sse(event: str, data: dict, event_id: str | None = None) -> str:
+    head = f"id: {event_id}\n" if event_id else ""
+    return f"{head}event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+class Subscriber:
+    def __init__(self):
+        self.queue: asyncio.Queue[str] = asyncio.Queue(QUEUE_SIZE)
+        self.overflowed = False
+
+
+class OfficeHub:
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.boot = secrets.token_hex(4)          # event ids from an earlier run are never replayed
+        self.counter = 0
+        self.sessions: dict[str, SessionState] = {}
+        self.ring: deque[tuple[int, str]] = deque(maxlen=RING_SIZE)
+        self.subscribers: set[Subscriber] = set()
+        self._last_seq: OrderedDict[str, int] = OrderedDict()
+
+    # ---------------------------------------------------------------- input
+    def ingest(self, src: str, events: list[dict]) -> int:
+        """Applies a validated batch. Repeated or older `seq` values of the same source are dropped."""
+        self.prune()
+        accepted = 0
+        for event in events:
+            seq = event["seq"]
+            if seq <= self._last_seq.get(src, -1):
+                continue
+            self._last_seq[src] = seq
+            self._last_seq.move_to_end(src)
+            while len(self._last_seq) > MAX_SOURCES:
+                self._last_seq.popitem(last=False)
+            self._apply({k: v for k, v in event.items() if k != "seq" and v is not None})
+            accepted += 1
+        return accepted
+
+    def _apply(self, event: dict) -> None:
+        kind, sid = event["type"], event["session"]
+        if kind == "session.end":
+            if self.sessions.pop(sid, None) is not None:
+                self._publish(event)
+            return
+        state = self.sessions.get(sid)
+        if state is None:
+            while len(self.sessions) >= MAX_SESSIONS:
+                self._end(min(self.sessions.values(), key=lambda s: s.seen).session)
+            state = self.sessions[sid] = SessionState(session=sid, ts=event["ts"], seen=self.clock())
+        state.seen = self.clock()
+        state.ts = max(state.ts, event["ts"])
+        state.parent = event.get("parent", state.parent)
+        state.agent = event.get("agent", state.agent)
+        if kind == "busy":
+            state.busy, state.wait = True, None
+            if state.error and not state.error["retry"]:
+                state.error = None
+        elif kind == "idle":
+            state.busy, state.tool, state.skill, state.wait = False, None, None, None
+            if state.error and state.error["retry"]:
+                state.error = None
+        elif kind == "tool.start":
+            state.busy, state.tool, state.error = True, event.get("tool"), None
+        elif kind == "tool.end":
+            state.tool = None
+        elif kind == "skill.start":
+            state.busy, state.skill, state.error = True, event.get("skill"), None
+        elif kind == "skill.end":
+            state.skill = None
+        elif kind in ("wait.permission", "wait.question"):
+            state.wait = kind.split(".")[1]
+        elif kind == "wait.done":
+            state.wait = None
+        elif kind == "error":
+            state.error = {"code": event.get("code", "ERR"), "retry": bool(event.get("retry"))}
+        self._publish(event)
+
+    # ---------------------------------------------------------------- lifetime
+    def _end(self, sid: str) -> None:
+        state = self.sessions.pop(sid)
+        self._publish({"type": "session.end", "session": sid, "ts": state.ts})
+
+    def prune(self) -> None:
+        """OpenCode can die without saying goodbye: silent sessions leave after SESSION_TTL_S."""
+        limit = self.clock() - SESSION_TTL_S
+        for sid in [s.session for s in self.sessions.values() if s.seen < limit]:
+            self._end(sid)
+
+    # ---------------------------------------------------------------- output
+    def snapshot(self) -> dict:
+        self.prune()
+        return {"sessions": [s.public() for s in self.sessions.values()]}
+
+    def _snapshot_message(self) -> str:
+        data = self.snapshot()
+        return sse("snapshot", data, f"{self.boot}-{self.counter}")
+
+    def _publish(self, event: dict) -> None:
+        self.counter += 1
+        message = sse("office", event, f"{self.boot}-{self.counter}")
+        self.ring.append((self.counter, message))
+        for sub in self.subscribers:
+            if sub.overflowed:
+                continue
+            try:
+                sub.queue.put_nowait(message)
+            except asyncio.QueueFull:
+                sub.overflowed = True    # a slow reader gets a fresh snapshot instead of a backlog
+
+    def _replay(self, last_event_id: str) -> list[str] | None:
+        """Messages after `last_event_id`, or None when they are no longer all available."""
+        boot, _, number = last_event_id.partition("-")
+        if boot != self.boot or not number.isdecimal() or int(number) > self.counter:
+            return None
+        after = int(number)
+        if after == self.counter:
+            return []
+        if not self.ring or self.ring[0][0] > after + 1:
+            return None
+        return [message for i, message in self.ring if i > after]
+
+    def subscribe(self, last_event_id: str | None = None) -> tuple[Subscriber, list[str]]:
+        self.prune()
+        replay = self._replay(last_event_id) if last_event_id else None
+        first = [self._snapshot_message()] if replay is None else replay
+        sub = Subscriber()
+        self.subscribers.add(sub)
+        return sub, first
+
+    def unsubscribe(self, sub: Subscriber) -> None:
+        self.subscribers.discard(sub)
+
+    async def stream(self, last_event_id: str | None = None, heartbeat_s: float = 15.0, still_allowed=lambda: True):
+        """Server-sent events for one client. Ends when `still_allowed` turns false (for example after logout)."""
+        sub, first = self.subscribe(last_event_id)
+        try:
+            yield "retry: 3000\n\n"
+            for message in first:
+                yield message
+            checked = self.clock()
+            while True:
+                if sub.overflowed:
+                    sub.queue = asyncio.Queue(QUEUE_SIZE)
+                    sub.overflowed = False
+                    yield self._snapshot_message()
+                try:
+                    message = await asyncio.wait_for(sub.queue.get(), heartbeat_s)
+                except asyncio.TimeoutError:
+                    message = None
+                if message is None or self.clock() - checked >= heartbeat_s:
+                    checked = self.clock()
+                    if not still_allowed():
+                        return
+                    self.prune()
+                yield message if message is not None else ": ping\n\n"
+        finally:
+            self.unsubscribe(sub)

@@ -23,6 +23,19 @@ export type OfficeEvent = {
   retry?: boolean
 }
 
+/** What one session is doing right now, as sent by the server when the stream (re)connects. */
+export type SessionSnapshot = {
+  session: string
+  ts: number
+  busy: boolean
+  parent?: string
+  agent?: string
+  tool?: string
+  skill?: string
+  wait?: 'permission' | 'question'
+  error?: { code: number | 'ERR'; retry: boolean }
+}
+
 export type Dir = 'up' | 'down' | 'left' | 'right'
 export type Pt = { x: number; y: number }
 export type ToolCategory = 'reading' | 'writing' | 'running' | 'working'

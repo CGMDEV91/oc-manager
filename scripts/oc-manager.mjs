@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // oc-manager: everyday commands for OpenCode Accounts Manager. Installed on your PATH by the installer.
 import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -52,6 +53,36 @@ function ensureDirs() {
   const base = env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config')
   for (const d of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(base, 'opencode'),
     path.join(base, 'opencode-accounts-manager')]) fs.mkdirSync(d, { recursive: true })
+}
+
+/** Posts a short scripted turn to the Office tab with the local proxy token, to check the live path. */
+async function officeDemo() {
+  const src = randomBytes(4).toString('hex')
+  let seq = 0
+  const send = async (type, session, extra = {}) => {
+    const res = await fetch(`http://127.0.0.1:${PORT}/office/events`, {
+      method: 'POST', signal: AbortSignal.timeout(5000),
+      headers: { authorization: `Bearer ${env.FAM_API_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ v: 1, src, events: [{ seq: ++seq, ts: Date.now(), type, session, ...extra }] }),
+    })
+    if (!res.ok) throw new Error(`/office/events: HTTP ${res.status}`)
+  }
+  const main = `demo_${src}`, sub = `demo_${src}_sub`
+  const script = [
+    [0, 'session.start', main, { agent: 'build' }], [0, 'busy', main], [500, 'tool.start', main, { tool: 'read' }],
+    [4000, 'skill.start', main, { skill: 'demo-skill' }], [6000, 'session.start', sub, { agent: 'explore', parent: main }],
+    [0, 'busy', sub], [1000, 'tool.start', main, { tool: 'edit' }], [3000, 'wait.permission', main], [4000, 'wait.done', main],
+    [500, 'error', sub, { code: 429, retry: true }], [4000, 'idle', sub], [1000, 'tool.start', main, { tool: 'bash' }],
+    [3000, 'idle', main], [8000, 'session.end', sub], [4000, 'session.end', main],
+  ]
+  console.log(dim(`Open ${DASHBOARD}/#office in Live view. The script takes about 40 seconds.`))
+  for (const [wait, type, session, extra] of script) {
+    await new Promise((r) => setTimeout(r, wait))
+    await send(type, session, extra)
+    console.log(`  ${type}${session === sub ? ' (subagent)' : ''}`)
+  }
+  ok('Done')
+  return 0
 }
 
 const COMMANDS = {
@@ -130,6 +161,12 @@ const COMMANDS = {
       '/tmp/backup.enc', ...rest.slice(1).filter((a) => a === '--replace'))
     compose('up', '-d', '--wait')
     return code
+  }],
+  office: ['Office tab tools  demo  (posts a scripted activity burst)', async () => {
+    if (needsSetup()) return 1
+    if (rest[0] !== 'demo') { fail('Usage: oc-manager office demo'); return 2 }
+    if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
+    return officeDemo()
   }],
   update: ['Pull the latest version and rebuild', () => {
     if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) return 1

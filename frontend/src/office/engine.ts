@@ -7,7 +7,7 @@
 import type { Look } from './art/sprites'
 import { DialogQueue } from './dialog'
 import { paintRoom, render } from './render'
-import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene } from './types'
+import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
 
 const DT = 1000 / 60
@@ -65,6 +65,7 @@ export class OfficeEngine {
   }
 
   apply(ev: OfficeEvent) { this.world.apply(ev) }
+  sync(sessions: SessionSnapshot[]) { this.world.sync(sessions) }
 
   /** Switches room with a wipe: the characters keep their sessions and re-enter by the door. */
   setScene(scene: Scene) {

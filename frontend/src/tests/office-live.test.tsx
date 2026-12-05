@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import officeScene from '../office/scenes/office.json'
+import { BACKOFF_MS, connectOffice } from '../office/stream'
+import type { Scene } from '../office/types'
+import { World } from '../office/world'
+import Office from '../pages/Office'
+
+class FakeSource {
+  static all: FakeSource[] = []
+  readyState = 0
+  closed = false
+  onopen: (() => void) | null = null
+  onerror: (() => void) | null = null
+  private listeners: Record<string, (m: unknown) => void> = {}
+  constructor(public url: string) { FakeSource.all.push(this) }
+  addEventListener(type: string, fn: (m: unknown) => void) { this.listeners[type] = fn }
+  send(type: string, data: unknown) { this.listeners[type]?.({ data: typeof data === 'string' ? data : JSON.stringify(data) }) }
+  open() { this.readyState = 1; this.onopen?.() }
+  fail(readyState: number) { this.readyState = readyState; this.onerror?.() }
+  close() { this.closed = true }
+}
+const last = () => FakeSource.all[FakeSource.all.length - 1]
+
+beforeEach(() => {
+  FakeSource.all = []
+  vi.stubGlobal('EventSource', FakeSource)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"sessions":[]}')))
+  HTMLCanvasElement.prototype.getContext = () => null
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+const handlers = () => ({ snapshot: vi.fn(), event: vi.fn(), status: vi.fn() })
+
+describe('office live stream', () => {
+  it('passes on snapshots and events, and ignores a broken message', () => {
+    const on = handlers()
+    const close = connectOffice(on)
+    expect(last().url).toBe('/api/office/stream')
+    last().open()
+    last().send('snapshot', { sessions: [] })
+    last().send('office', { type: 'busy', session: 'a', ts: 1 })
+    last().send('office', 'not json')
+    expect(on.snapshot).toHaveBeenCalledWith([])
+    expect(on.event).toHaveBeenCalledTimes(1)
+    expect(on.status.mock.calls.map((c) => c[0])).toEqual(['connecting', 'live'])
+    close()
+    expect(last().closed).toBe(true)
+  })
+
+  it('leaves a dropped connection to the browser and reopens a closed one with backoff', async () => {
+    vi.useFakeTimers()
+    const on = handlers()
+    const close = connectOffice(on)
+    last().fail(0)                                      // the browser is already retrying
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(FakeSource.all).toHaveLength(1)
+    for (const [i, wait] of [BACKOFF_MS[0], BACKOFF_MS[1]].entries()) {
+      last().fail(2)
+      await vi.advanceTimersByTimeAsync(wait - 1)
+      expect(FakeSource.all).toHaveLength(i + 1)
+      await vi.advanceTimersByTimeAsync(5)
+      expect(FakeSource.all).toHaveLength(i + 2)
+    }
+    expect(on.status).toHaveBeenLastCalledWith('reconnecting')
+    last().fail(2)
+    close()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(FakeSource.all).toHaveLength(3)
+  })
+
+  it('a snapshot adds, updates and removes characters', () => {
+    const lines: string[] = []
+    const w = new World(officeScene as Scene, { seed: 1, narrate: (t) => lines.push(t) })
+    const run = (ms: number) => { for (let t = 0; t < ms; t += 1000 / 60) w.tick(1000 / 60) }
+    w.apply({ type: 'session.start', session: 'gone', ts: 1, agent: 'plan' })
+    w.apply({ type: 'wait.permission', session: 'gone', ts: 2 })
+    w.sync([
+      { session: 'child', ts: 10, busy: false, parent: 'main', agent: 'general' },
+      { session: 'main', ts: 10, busy: true, tool: 'read', agent: 'build', error: { code: 429, retry: true } },
+    ])
+    const main = w.chars.get('main')!
+    expect(main.act.work).toBe('reading')
+    expect(main.act.error).toEqual({ code: '429', retry: true })
+    expect(w.chars.get('gone')!.act.ended).toBe(true)
+    run(30_000)
+    expect(w.chars.has('gone')).toBe(false)
+    // The server restarted and forgot everything, then the same session shows up again.
+    w.sync([{ session: 'main', ts: 20, busy: false, agent: 'build' }])
+    expect(main.act.work).toBeNull()
+    expect(main.act.error).toBeNull()
+    w.apply({ type: 'busy', session: 'main', ts: 21 })
+    expect(main.act.work).toBe('working')
+    expect(lines.filter((l) => l.includes('JOINED'))).toHaveLength(3)
+  })
+
+  it('the page starts live, counts sessions, and switches to the demo', () => {
+    render(<Office />)
+    expect(screen.getByRole('status').textContent).toBe('Connecting…')
+    expect(screen.queryByText('Demo controls')).toBeNull()
+    act(() => last().open())
+    expect(screen.getByRole('status').textContent).toBe('Live · no activity yet')
+    act(() => last().send('snapshot', { sessions: [{ session: 'a', ts: 1, busy: true }] }))
+    expect(screen.getByRole('status').textContent).toBe('Live · 1 session')
+    fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
+    expect(last().closed).toBe(true)
+    expect(screen.getByText('Demo controls')).toBeTruthy()
+  })
+})

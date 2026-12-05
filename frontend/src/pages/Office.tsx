@@ -6,6 +6,7 @@ import { Card, Page } from '../components/ui'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import { OfficeEngine } from '../office/engine'
 import officeScene from '../office/scenes/office.json'
+import { connectOffice, type StreamStatus } from '../office/stream'
 import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent, type Scene } from '../office/types'
 
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
@@ -43,6 +44,8 @@ const BUTTONS: { label: string; type: EventType; extra?: Partial<OfficeEvent>; h
   { label: 'Leave', type: 'session.end', hint: 'session deleted' },
 ]
 
+const STATUS: Record<StreamStatus, string> = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }
+
 export default function Office() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -53,22 +56,31 @@ export default function Office() {
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
   const [generation, setGeneration] = useState(0)
+  const [mode, setMode] = useState<'live' | 'demo'>('live')
+  const [status, setStatus] = useState<StreamStatus>('connecting')
+  const [count, setCount] = useState(0)
 
   useEffect(() => {
     const mq = reducedQuery()
     const e = new OfficeEngine(officeScene as Scene, { reducedMotion: !!mq?.matches })
     engine.current = e
-    const d = new Demo((ev) => e.apply(ev))
+    const d = mode === 'demo' ? new Demo((ev) => e.apply(ev)) : null
     demo.current = d
     if (canvas.current) e.attach(canvas.current)
-    d.start()
+    d?.start()
+    const ids = new Set<string>()
+    const disconnect = mode === 'live' ? connectOffice({
+      snapshot: (sessions) => { ids.clear(); sessions.forEach((s) => ids.add(s.session)); setCount(ids.size); e.sync(sessions) },
+      event: (ev) => { if (ev.type === 'session.end') ids.delete(ev.session); else ids.add(ev.session); setCount(ids.size); e.apply(ev) },
+      status: setStatus,
+    }) : null
     const onMotion = () => e.setReducedMotion(!!mq?.matches)
     mq?.addEventListener?.('change', onMotion)
-    return () => { d.stop(); e.detach(); mq?.removeEventListener?.('change', onMotion) }
-  }, [generation])
+    return () => { d?.stop(); disconnect?.(); e.detach(); mq?.removeEventListener?.('change', onMotion) }
+  }, [generation, mode])
 
-  useEffect(() => { demo.current?.setRandom(random) }, [random, generation])
-  useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation])
+  useEffect(() => { demo.current?.setRandom(random) }, [random, generation, mode])
+  useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
   const agentOf = (id: string) => DEMO_SESSIONS.find((s) => s.id === id)?.agent
@@ -77,8 +89,17 @@ export default function Office() {
 
   return (
     <Page title="Office" help={HELP.office}
-      subtitle="Your OpenCode agents at work. This first version runs on simulated events: use the demo controls to trigger each one.">
+      subtitle="Your OpenCode agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
       <Card>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <button className={`btn btn-sm ${mode === 'live' ? 'btn-primary' : ''}`} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
+          <button className={`btn btn-sm ${mode === 'demo' ? 'btn-primary' : ''}`} aria-pressed={mode === 'demo'} onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
+          {mode === 'live' && (
+            <span role="status" className="muted ml-auto text-xs">
+              {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}
+            </span>
+          )}
+        </div>
         <div ref={box} className="flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814' }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
             width={SCREEN_W} height={SCREEN_H}
@@ -91,7 +112,7 @@ export default function Office() {
           <span>At the PC: working. At the drawer: using a skill.</span>
         </div>
       </Card>
-      <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will in a later phase.">
+      {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">
             <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
@@ -108,7 +129,7 @@ export default function Office() {
           <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
           <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
         </div>
-      </Card>
+      </Card>}
     </Page>
   )
 }

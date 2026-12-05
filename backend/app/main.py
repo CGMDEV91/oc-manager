@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import accounts, auth, health, models, native, notifications, openai_compat, stats, usage
+from app.api import accounts, auth, health, models, native, notifications, openai_compat, office, stats, usage
 from app.api import settings as settings_api
 from app.config import Settings, get_settings
 from app.database import init_engine, session_scope
@@ -26,6 +26,7 @@ from app.security.rate_limit import LoginLimiter
 from app.security.redaction import register_secret
 from app.services import opencode_sync, background, notification_service, ui_settings
 from app.services.notification_service import WebhookNotifier
+from app.services.office_hub import OfficeHub
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
 
@@ -53,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_migrations(settings.db_url)
         app.state.settings = settings
         app.state.login_limiter = LoginLimiter()
+        app.state.office = OfficeHub()
+        app.state.office_limit = office.RateLimit()
         app.state.setting_defaults = ui_settings.defaults_from(settings)
         with session_scope() as s:
             ui_settings.apply(settings, ui_settings.load(s), app.state.setting_defaults)
@@ -102,7 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return proxy_auth_response()
 
     for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, accounts.router, models.router, usage.router, notifications.router,
-              settings_api.router, auth.router, stats.router):
+              settings_api.router, auth.router, stats.router,
+              office.ingest_router, office.router):
         app.include_router(r)
     return app
 
@@ -111,7 +115,8 @@ def main() -> None:  # pragma: no cover
     import uvicorn
     setup_logging()
     s = get_settings()
-    uvicorn.run(create_app(s), host=s.host, port=s.port, log_config=None, access_log=False)
+    uvicorn.run(create_app(s), host=s.host, port=s.port, log_config=None, access_log=False,
+                timeout_graceful_shutdown=3)  # open office streams must not delay a restart
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -102,7 +102,7 @@ export const HELP = {
         <li><b>Red bubble</b>: only the error code (429, 500...), or ERR without one. It goes away when the agent works again.</li>
         <li><b>Done</b>: a break (coffee, plants, sofa, a chat), then it walks around now and then. Real work always interrupts the break.</li>
       </ul>
-      <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. This first version uses simulated events.</p>
+      <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>
   ),
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
