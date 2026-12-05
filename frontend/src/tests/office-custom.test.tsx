@@ -124,6 +124,27 @@ describe('office preferences', () => {
   })
 })
 
+describe('office agent list', () => {
+  it('picks up agents reported after the page was opened', async () => {
+    let agents: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(
+      url.endsWith('/prefs') ? { scene: 'office', looks: {} } : url.endsWith('/agents') ? { agents } : { sessions: [] }))))
+    HTMLCanvasElement.prototype.getContext = () => null
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<Office />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+      agents = ['architect', 'build']
+      await vi.advanceTimersByTimeAsync(11_000)
+      fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
+      expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()
+      expect(screen.queryByRole('option', { name: 'review' })).toBeNull()  // the generic list is gone
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('office colour picker', () => {
   it('converts both ways without drifting', () => {
     for (const hex of ['#000000', '#ffffff', '#d9524f', '#4d7fd8', '#4caf68', '#12ab9f', '#808080'])

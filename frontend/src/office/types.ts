@@ -63,6 +63,7 @@ export type InteractionPoint = {
 }
 
 export type FurnitureKind = 'desk' | 'chair' | 'cabinet' | 'coffee' | 'counter' | 'plant' | 'sofa' | 'table' | 'shelf' | 'board' | 'window' | 'rug' | 'door' | 'clock'
+  | 'parasol' | 'ball' | 'starfish' | 'surfboard' | 'console' | 'fireplace' | 'tent' | 'campfire'
 export type Furniture = { kind: FurnitureKind; x: number; y: number; w: number; h: number; variant?: number }
 
 /** A scene is data only: replace the JSON to get another room without touching the logic. */
@@ -75,8 +76,13 @@ export type Scene = {
     floorA: string; floorB: string; floorLine: string; wallTop: string; wallFace: string; wallLine: string; trim: string
     /** Window colours. */
     sky?: string; skyLight?: string; stars?: boolean
-    floorStyle?: 'planks' | 'tiles'
-    wallStyle?: 'panels' | 'sky'
+    floorStyle?: 'planks' | 'tiles' | 'sand' | 'grass'
+    wallStyle?: 'panels' | 'sky' | 'sea' | 'space' | 'forest'
+    /** Snow falling behind the windows. */
+    snow?: boolean
+    /** Desk colours: top, highlight, front. */
+    desk?: string[]
+    plants?: 'pot' | 'palm' | 'pine' | 'dome'
   }
   door: Pt
   furniture: Furniture[]

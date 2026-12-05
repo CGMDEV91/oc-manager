@@ -48,6 +48,8 @@ const BUTTONS: { label: string; type: EventType; extra?: Partial<OfficeEvent>; h
 
 /** Offered until OpenCode has reported its own agents (the demo ones are always there). */
 const FALLBACK_AGENTS = ['build', 'plan', 'general', 'explore', 'review']
+/** OpenCode may report its agents while the page is already open. */
+const AGENTS_REFRESH_MS = 10_000
 
 const STATUS: Record<StreamStatus, string> = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }
 
@@ -74,7 +76,11 @@ export default function Office() {
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const refreshAgents = () => { loadAgents().then(setReported, () => undefined) }
-  useEffect(refreshAgents, [])
+  useEffect(() => {
+    refreshAgents()
+    const timer = setInterval(refreshAgents, AGENTS_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [])
   useEffect(() => {
     loadPrefs().then((p) => { latest.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
   }, [])

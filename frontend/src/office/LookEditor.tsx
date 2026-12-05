@@ -42,7 +42,8 @@ export default function LookEditor({ agents, looks, onApply, onOpen }: {
   const agent = chosen || names[0]
   const look = shown[agent] ?? defaultLook(agent)
   const edit = (next: Record<string, Look>) => setDraft(same(next, looks) ? null : next)
-  const set = (change: Partial<Look>) => edit({ ...shown, [agent]: { ...look, ...change } })
+  // Editing pins the agent: the list can grow meanwhile and must not move the selection.
+  const set = (change: Partial<Look>) => { setChosen(agent); edit({ ...shown, [agent]: { ...look, ...change } }) }
   const add = () => {
     const name = typed.trim().toLowerCase()
     if (!AGENT.test(name)) return

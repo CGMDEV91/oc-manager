@@ -322,7 +322,7 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 </details>
 
-**Make it yours:** pick the room with **Scene** (office, night shift or rooftop garden) and open **Customize** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
+**Make it yours:** pick the room with **Scene** (office, night shift, rooftop garden, beach, space station, snow cabin or forest camp) and open **Customize** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
 
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 
