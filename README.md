@@ -323,7 +323,7 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 </details>
 
-**Make it yours:** pick the room with **Scene** (office, night shift, rooftop garden, beach, space station, snow cabin or forest camp) and open **Customize** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
+**Make it yours:** pick the room with **Scene** (office, night shift, rooftop garden, beach, space station, snow cabin or forest camp) and open **Customize agents** to give each agent name its own skin, 9 hair styles, clothes and 10 accessories, with preset colours or any colour from the picker. Nothing changes until you press **Apply**; both choices are saved on your server.
 
 **Achievements:** open the panel under the room to see badges for work done (never for tokens spent). The server counts them also while the page is closed, starting from the update that added them. Demo shows example data.
 
@@ -335,9 +335,9 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 **Office pet:** a little critter sleeps while nobody works, strolls while somebody does and hops when a turn is finished. Untick **Pet** to hide it.
 
-**Decorate:** open **Decorate** to see the current room without agents, on its grid. Take away anything agents do not use (trees, the fireplace, windows, rugs...) and add up to 12 things per room from 30 or so: plants and trees of every room, furniture, fun things, things for the wall and the trophies of your achievements. Locked things (desks, chairs, the drawer, the coffee corner, the sofa, the door) stay. Only places that cannot block anybody are offered, and nothing changes until you press **Apply**; **Restore room** brings back the original.
+**Decorate room:** open **Decorate room** to see the current room without agents, on its grid, with the things to add on the right, one category at a time. Pick one and click a green mark to place it; click it again or press Escape to put it away. Take away anything agents do not use (trees, the fireplace, windows, rugs...) and add up to 12 things per room from 30 or so: plants and trees of every room, furniture, fun things, things for the wall and the trophies of your achievements. Locked things (desks, chairs, the drawer, the coffee corner, the sofa, the door) stay. Only places that cannot block anybody are offered, and nothing changes until you press **Apply**; **Restore room** brings back the original.
 
-**Weekly summary:** a pixel card of the last 7 days (most active agent, tools, turns, top tool and new achievements) that you can download as a PNG. It is made in your browser and never includes accounts, providers or models; names of your own agents and tools only if you tick the box.
+**Weekly summary:** pixel cards of the last 7 days that you can download as PNGs: one for everyone together (most active agent, tools, turns, top tool and new achievements) and one per agent with its own experience, tools, turns, skills, subagents and active days. It is made in your browser and never includes accounts, providers or models; names of your own agents and tools only if you tick the box.
 
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 

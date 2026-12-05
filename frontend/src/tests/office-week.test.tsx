@@ -2,14 +2,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { hasGlyph } from '../office/art/font'
-import { cardData, type Week } from '../office/week'
+import { agentCardData, cardData, type Week } from '../office/week'
 import WeekCard from '../office/WeekCard'
 
 afterEach(cleanup)
 
 const week: Week = {
   from: '2026-01-05', to: '2026-01-11', tools: 10, skills: 1, subagents: 2, turns: 3, active_days: 4,
-  agents: [{ agent: 'secret-client-bot', xp: 40 }],
+  agents: [{ agent: 'secret-client-bot', xp: 40, tools: 8, turns: 3, active_days: 2 }, { agent: 'plan', xp: 5 }],
   favourites: [{ tool: 'acme_get_issue', count: 9 }, { tool: 'read', count: 4 }],
   achievements: ['First steps', 'Delegator', 'Finisher', 'Survived a 429', 'Full house'],
 }
@@ -31,11 +31,24 @@ describe('weekly summary', () => {
     expect(cardData({ ...week, agents: [], favourites: [], achievements: [] }, false)).toMatchObject({ agentName: 'Nobody yet', tool: '-' })
   })
 
-  it('describes the card in words and offers the download', () => {
+  it('makes a card per agent with its own counts, names hidden unless asked', () => {
+    const own = agentCardData(week, week.agents[0], false)
+    expect(own).toMatchObject({ title: 'Agent week', agentName: 'Custom agent', xp: 40, achievements: [] })
+    expect(own.tool).toBeUndefined()
+    expect(Object.fromEntries(own.rows)).toEqual({ Tools: '8', Turns: '3', Skills: '0', Subagents: '0', 'Active days': '2/7' })
+    expect(agentCardData(week, week.agents[1], false).agentName).toBe('plan')
+  })
+
+  it('describes each card in words and offers its download', () => {
     HTMLCanvasElement.prototype.getContext = () => null
     render(<WeekCard week={week} looks={{}} demo={false} />)
     fireEvent.click(screen.getByRole('button', { name: 'Weekly summary' }))
-    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Custom agent, 40 XP')
-    expect(screen.getByRole('button', { name: 'Download PNG' })).toBeTruthy()
+    const cards = screen.getAllByRole('img').map((c) => c.getAttribute('aria-label'))
+    expect(cards).toHaveLength(3)
+    expect(cards[0]).toContain('Most active: Custom agent, 40 XP')
+    expect(cards[1]).toContain('Agent: Custom agent, 40 XP. Tools: 8')
+    expect(cards[2]).toContain('Agent: plan, 5 XP')
+    expect(screen.getByRole('button', { name: 'Download PNG of all agents' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Download PNG of/ })).toHaveLength(3)
   })
 })

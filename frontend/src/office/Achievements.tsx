@@ -24,7 +24,11 @@ export const demoProgress = (real: Progress): Progress => ({
   agents: DEMO_LEVELS,
   week: {
     from: '2026-01-05', to: '2026-01-11', tools: 214, skills: 9, subagents: 12, turns: 47, active_days: 5,
-    agents: [{ agent: 'build', xp: 320 }], favourites: [{ tool: 'read', count: 88 }], achievements: ['First steps', 'Delegator', 'Finisher'],
+    agents: [
+      { agent: 'build', xp: 320, tools: 150, skills: 5, subagents: 10, turns: 30, active_days: 5 },
+      { agent: 'plan', xp: 90, tools: 50, skills: 3, subagents: 2, turns: 7, active_days: 3 },
+      { agent: 'review', xp: 20, tools: 14, skills: 1, subagents: 0, turns: 1, active_days: 1 },
+    ], favourites: [{ tool: 'read', count: 88 }], achievements: ['First steps', 'Delegator', 'Finisher'],
   },
   achievements: real.achievements.map((a) => (DEMO_UNLOCKED.has(a.id)
     ? { ...a, value: a.goal, unlocked_at: 'demo' }

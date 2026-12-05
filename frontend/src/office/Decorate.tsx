@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Select } from '../components/select'
 import {
   available, canPlace, decorate, DECOR_ITEMS, ghostOf, GROUPS, isFixed, itemOf, MAX_DECOR, nameOf, removedKey, spotsFor, thingAt,
-  type Decor, type DecorItem,
+  type Decor, type DecorItem, type Group,
 } from './decor'
 import { paintRoom, paintThing } from './render'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Pt, type Scene } from './types'
@@ -73,12 +73,55 @@ function lock(ctx: CanvasRenderingContext2D, x: number, y: number) {
 /** Things on the wall hang from the top; others start at the tile pointed at. */
 const anchorFor = (it: DecorItem, p: Pt): Pt => (it.place === 'wall' ? { x: p.x, y: 0 } : p)
 
+/** The things that can be put in a room, one category at a time, like an inventory. */
+function Inventory({ group, onGroup, chosen, onChoose, unlocked, palette }: {
+  group: Group; onGroup: (g: Group) => void; chosen: string; onChoose: (id: string) => void; unlocked: Set<string>; palette: Scene['palette']
+}) {
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const move = (ev: React.KeyboardEvent, i: number) => {
+    const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    ev.preventDefault()
+    const next = (i + step + GROUPS.length) % GROUPS.length
+    onGroup(GROUPS[next])
+    tabs.current[next]?.focus()
+  }
+  const free = available(unlocked)
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
+      <div role="tablist" aria-label="Categories" className="tabs flex flex-wrap gap-1">
+        {GROUPS.map((g, i) => (
+          <button key={g} ref={(el) => { tabs.current[i] = el }} type="button" role="tab" id={`decor-tab-${g}`} aria-selected={group === g}
+            aria-controls="decor-items" tabIndex={group === g ? 0 : -1} onClick={() => onGroup(g)} onKeyDown={(ev) => move(ev, i)}>{g}</button>
+        ))}
+      </div>
+      <div id="decor-items" role="tabpanel" aria-labelledby={`decor-tab-${group}`} className="mt-2.5">
+        <div role="group" aria-label={group} className="grid max-h-[380px] grid-cols-3 gap-1.5 overflow-y-auto">
+          {DECOR_ITEMS.filter((i) => i.group === group).map((i) => {
+            const locked = !free.includes(i)
+            return (
+              <button key={i.id} type="button" aria-pressed={chosen === i.id} disabled={locked}
+                title={locked ? 'Earned with an achievement' : chosen === i.id ? `${i.label}: click again or press Escape to put it away` : i.label}
+                onClick={() => onChoose(chosen === i.id ? '' : i.id)}
+                className={`slot ${chosen === i.id ? 'slot-on' : ''}`}>
+                <Thumb it={i} palette={palette} />
+                <span className="text-[11px] leading-tight">{i.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Decorate({ scene, saved, unlocked, onApply }: {
   scene: Scene; saved: Decoration; unlocked: Set<string>; onApply: (d: Decoration) => void
 }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<(Decoration & { scene: string }) | null>(null)
-  const [chosen, setChosen] = useState('pine')
+  const [chosen, setChosen] = useState('')
+  const [group, setGroup] = useState<Group>('Plants')
   const [hover, setHover] = useState<Pt | null>(null)
   const [where, setWhere] = useState('')
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -94,6 +137,14 @@ export default function Decorate({ scene, saved, unlocked, onApply }: {
   const full = base.furniture.filter((f) => f.tag?.startsWith('added:')).length >= MAX_DECOR
   const spots = usable && !full ? spotsFor(base, usable) : []
   const edit = (next: Decoration) => setDraft({ ...next, scene: scene.id })
+
+  // Escape puts the chosen thing away, so a click on the plan only takes things away.
+  useEffect(() => {
+    if (!open || !chosen) return
+    const away = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setChosen('') }
+    window.addEventListener('keydown', away)
+    return () => window.removeEventListener('keydown', away)
+  }, [open, chosen])
 
   useEffect(() => {
     const ctx = open ? canvas.current?.getContext('2d') : null
@@ -132,37 +183,24 @@ export default function Decorate({ scene, saved, unlocked, onApply }: {
       <h2>
         <button type="button" aria-expanded={open} aria-controls="office-decorate" className="card-title flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)}>
           <span aria-hidden className="inline-block transition-transform" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>▸</span>
-          Decorate
+          Decorate room
           {changed && <span className="muted ml-auto text-xs font-normal">Unsaved changes</span>}
         </button>
       </h2>
       {open && <div id="office-decorate" className="mt-3 space-y-3">
         <p className="muted text-xs">
-          <b>{scene.name}</b> without agents. Pick a thing and click a green <b>+</b> to put it there; click anything that is not locked to take it away,
+          <b>{scene.name}</b> without agents. Pick a thing from the categories and click a green <b>+</b> to put it there; click anything that is not locked to take it away,
           what the room came with too. Locked things are the ones agents use. Only places that block nobody are offered. Up to {MAX_DECOR} added things per room.
         </p>
-        {GROUPS.map((group) => (
-          <div key={group}>
-            <div className="eyebrow mb-1.5">{group}</div>
-            <div role="radiogroup" aria-label={group} className="flex flex-wrap gap-2">
-              {DECOR_ITEMS.filter((i) => i.group === group).map((i) => {
-                const locked = !available(unlocked).includes(i)
-                return (
-                  <button key={i.id} type="button" role="radio" aria-checked={chosen === i.id} disabled={locked}
-                    title={locked ? 'Earned with an achievement' : i.label} onClick={() => setChosen(i.id)}
-                    className={`btn btn-sm h-auto flex-col gap-0.5 py-1 ${chosen === i.id ? 'btn-primary' : ''}`}>
-                    <Thumb it={i} palette={scene.palette} />
-                    <span className="text-[11px]">{i.label}</span>
-                  </button>
-                )
-              })}
-            </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-3">
+            <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} role="img" aria-label={`Plan of ${scene.name}: ${removable.length} things that can be taken away, ${spots.length} places for the chosen thing`}
+              className="block w-full max-w-[600px] rounded-xl" style={{ imageRendering: 'pixelated', cursor: 'pointer', background: '#0b0814' }}
+              onPointerMove={(ev) => setHover(tileOf(ev))} onPointerLeave={() => setHover(null)} onClick={(ev) => click(tileOf(ev as unknown as React.PointerEvent<HTMLCanvasElement>))} />
+            <p className="muted text-xs">{added.length} of {MAX_DECOR} added. {full ? 'Take something away to add more.' : usable ? `${spots.length} places for ${usable.label.toLowerCase()}. Click it again or press Escape to put it away.` : 'Nothing chosen: a click on the plan only takes things away.'}</p>
           </div>
-        ))}
-        <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} role="img" aria-label={`Plan of ${scene.name}: ${removable.length} things that can be taken away, ${spots.length} places for the chosen thing`}
-          className="block w-full max-w-[720px] rounded-xl" style={{ imageRendering: 'pixelated', cursor: 'pointer', background: '#0b0814' }}
-          onPointerMove={(ev) => setHover(tileOf(ev))} onPointerLeave={() => setHover(null)} onClick={(ev) => click(tileOf(ev as unknown as React.PointerEvent<HTMLCanvasElement>))} />
-        <p className="muted text-xs">{added.length} of {MAX_DECOR} added. {full ? 'Take something away to add more.' : usable ? `${spots.length} places for ${usable.label.toLowerCase()}.` : ''}</p>
+          <Inventory group={group} onGroup={setGroup} chosen={chosen} onChoose={setChosen} unlocked={unlocked} palette={scene.palette} />
+        </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-48">
             <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Place at</span>

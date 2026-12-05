@@ -398,7 +398,10 @@ def test_the_week_adds_up_the_last_seven_days_only():
     assert "2026-03-10" not in before["days"]       # the stored value is never changed in place
     week = office_progress.week(data, today)
     assert (week["from"], week["tools"], week["turns"], week["active_days"]) == ("2026-03-04", 3, 1, 2)
-    assert week["agents"] == [{"agent": "build", "xp": 6}, {"agent": "plan", "xp": 2}]
+    assert week["agents"] == [
+        {"agent": "build", "xp": 6, "tools": 1, "skills": 0, "subagents": 0, "turns": 1, "active_days": 1},
+        {"agent": "plan", "xp": 2, "tools": 2, "skills": 0, "subagents": 0, "turns": 0, "active_days": 1},
+    ]
     assert week["favourites"] == [{"tool": "grep", "count": 3}]
     assert week["achievements"] == []              # "First steps" was earned eight days ago
     assert office_progress.week(None, today)["tools"] == 0

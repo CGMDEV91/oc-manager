@@ -83,18 +83,22 @@ def week(stored: dict | None, now: datetime) -> dict:
     """The last 7 days (UTC), today included."""
     first = (now - timedelta(days=6)).date().isoformat()
     days = [day for date, day in (stored["days"] if stored else {}).items() if date >= first]
-    agents: dict[str, int] = {}
+    agents: dict[str, dict] = {}
     tools: dict[str, int] = {}
     for day in days:
         for name, counts in day.get("by", {}).items():
-            agents[name] = agents.get(name, 0) + level_of(counts)["xp"]
+            mine = agents.setdefault(name, {"xp": 0, **{counter: 0 for counter in XP}, "active_days": 0})
+            mine["xp"] += level_of(counts)["xp"]
+            for counter in XP:
+                mine[counter] += counts.get(counter, 0)
+            mine["active_days"] += any(counts.get(counter) for counter in XP)
         for name, count in day.get("names", {}).items():
             tools[name] = tools.get(name, 0) + count
     new = {key for key, when in (stored["unlocked"] if stored else {}).items() if when[:10] >= first}
     return {"from": first, "to": now.date().isoformat(),
             **{counter: sum(day.get(counter, 0) for day in days) for counter in XP},
             "active_days": sum(1 for day in days if any(day.get(counter) for counter in XP)),
-            "agents": [{"agent": n, "xp": xp} for n, xp in sorted(agents.items(), key=lambda i: (-i[1], i[0])) if xp],
+            "agents": [{"agent": n, **mine} for n, mine in sorted(agents.items(), key=lambda i: (-i[1]["xp"], i[0])) if mine["xp"]],
             "favourites": [{"tool": n, "count": c} for n, c in sorted(tools.items(), key=lambda i: (-i[1], i[0]))[:10]],
             "achievements": [title for key, title, *_ in ACHIEVEMENTS if key in new]}
 

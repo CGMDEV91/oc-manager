@@ -26,7 +26,7 @@ import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
 
 /** Large enough to read on any screen; beyond this the room only gets blurry-big. */
-const MAX_SCALE = 4
+const MAX_SCALE = 3
 
 /** Integer scale that fits the box: pixels stay sharp (no smoothing, no fractional scaling). */
 function useScale(box: React.RefObject<HTMLDivElement | null>) {

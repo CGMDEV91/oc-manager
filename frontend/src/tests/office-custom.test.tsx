@@ -94,7 +94,7 @@ describe('office preferences', () => {
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     expect(screen.queryByRole('combobox', { name: 'Accessory' })).toBeNull()  // collapsed by default
-    fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Customize agents' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
     expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()  // custom agent reported by OpenCode
     fireEvent.click(screen.getByRole('option', { name: 'build' }))
@@ -133,7 +133,7 @@ describe('office agent list', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       render(<Office />)
-      fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Customize agents' }))
       agents = ['architect', 'build']
       await vi.advanceTimersByTimeAsync(11_000)
       fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))

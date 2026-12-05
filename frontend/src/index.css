@@ -156,6 +156,14 @@ body {
   .seg button { position: relative; padding: .32rem .8rem; border-radius: 9px; font-size: 12.5px; font-weight: 500; color: var(--muted); cursor: pointer; transition: color .15s, background .2s; }
   .seg button:hover { color: var(--ink); }
   .seg button[aria-pressed="true"] { color: var(--ink); background: var(--surface-solid); box-shadow: 0 1px 0 var(--border-strong), 0 4px 14px -8px rgba(0, 0, 0, .6); }
+  .tabs button { padding: .3rem .55rem; border-radius: 9px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; transition: color .15s, background .2s; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface-solid); box-shadow: 0 1px 0 var(--border-strong), 0 4px 14px -8px rgba(0, 0, 0, .6); }
+  .slot { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 76px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-solid); color: var(--ink-2); cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+  .slot:hover:not(:disabled) { border-color: var(--border-strong); color: var(--ink); }
+  .slot:disabled { opacity: .4; cursor: not-allowed; }
+  .slot:focus-visible, .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .slot-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-solid)); color: var(--ink); }
 
   /* usage meter (Claude Code style) */
   .meter { position: relative; height: 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }

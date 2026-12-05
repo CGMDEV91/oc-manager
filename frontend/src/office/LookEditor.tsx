@@ -64,7 +64,7 @@ export default function LookEditor({ agents, looks, onApply, onOpen, levelFor = 
         <button type="button" aria-expanded={open} aria-controls="office-customize" className="card-title flex w-full items-center gap-2 text-left"
           onClick={() => { if (!open) onOpen?.(); setOpen(!open) }}>
           <span aria-hidden className="inline-block transition-transform" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>▸</span>
-          Customize
+          Customize agents
           {draft && <span className="muted ml-auto text-xs font-normal">Unsaved changes</span>}
         </button>
       </h2>

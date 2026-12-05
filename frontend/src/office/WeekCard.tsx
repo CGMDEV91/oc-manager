@@ -1,19 +1,17 @@
-/** Collapsed "Weekly summary" panel: preview of the card and a button that saves it as a picture. */
+/** Collapsed "Weekly summary" panel: a card for the whole week and one per agent, each saved as a picture. */
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './art/sprites'
-import { CARD_H, CARD_SCALE, CARD_W, cardData, drawCard, type Week } from './week'
+import { agentCardData, CARD_H, CARD_SCALE, CARD_W, cardData, cardText, drawCard, type CardData, type Week } from './week'
 
-export default function WeekCard({ week, looks, demo }: { week: Week; looks: Record<string, Look>; demo: boolean }) {
-  const [open, setOpen] = useState(false)
-  const [custom, setCustom] = useState(false)
+/** Agent cards shown at most; the most active first. */
+const MAX_AGENT_CARDS = 8
+
+function Card({ data, looks, file }: { data: CardData; looks: Record<string, Look>; file: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const data = cardData(week, custom)
-
   useEffect(() => {
-    const ctx = open ? canvas.current?.getContext('2d') : null
+    const ctx = canvas.current?.getContext('2d')
     if (ctx) drawCard(ctx, data, looks)
   })
-
   const download = () => {
     const big = document.createElement('canvas')
     big.width = CARD_W * CARD_SCALE
@@ -26,14 +24,26 @@ export default function WeekCard({ week, looks, demo }: { week: Week; looks: Rec
       if (!blob) return
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
-      link.download = `agent-week-${week.to}.png`
+      link.download = file
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     }, 'image/png')
   }
+  return (
+    <figure className="w-full max-w-[360px]">
+      <canvas ref={canvas} width={CARD_W} height={CARD_H} role="img" aria-label={cardText(data)} className="block w-full rounded-xl" style={{ imageRendering: 'pixelated' }} />
+      <figcaption className="mt-2 flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-semibold">{data.tool === undefined ? data.agentName : 'All agents'}</span>
+        <button type="button" className="btn btn-sm" aria-label={`Download PNG of ${data.tool === undefined ? data.agentName : 'all agents'}`} onClick={download}>Download PNG</button>
+      </figcaption>
+    </figure>
+  )
+}
 
-  const text = `My agent week, ${data.range}. Most active: ${data.agentName}, ${data.xp} XP. ${data.rows.map(([k, v]) => `${k}: ${v}`).join(', ')}. Top tool: ${data.tool}.`
-    + (data.achievements.length ? ` New achievements: ${data.achievements.join(', ')}.` : '')
+export default function WeekCard({ week, looks, demo }: { week: Week; looks: Record<string, Look>; demo: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [custom, setCustom] = useState(false)
+  const agents = week.agents.slice(0, MAX_AGENT_CARDS)
 
   return (
     <section className="card">
@@ -45,13 +55,15 @@ export default function WeekCard({ week, looks, demo }: { week: Week; looks: Rec
       </h2>
       {open && <div id="office-week" className="mt-3">
         <p className="muted mb-3 text-xs">
-          {demo ? 'Demo: example data. ' : 'The last 7 days (UTC). '}The picture is made in your browser and never has accounts, providers or models.
+          {demo ? 'Demo: example data. ' : 'The last 7 days (UTC). '}The first card is everyone together, then one per agent, the most active first.
+          The pictures are made in your browser and never have accounts, providers or models.
         </p>
-        <canvas ref={canvas} width={CARD_W} height={CARD_H} role="img" aria-label={text} className="block w-full max-w-[720px] rounded-xl" style={{ imageRendering: 'pixelated' }} />
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-sm btn-primary" onClick={download}>Download PNG</button>
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} /> Include my own agent and tool names</label>
+        <label className="mb-3 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} /> Include my own agent and tool names</label>
+        <div className="grid justify-items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))]">
+          <Card data={cardData(week, custom)} looks={looks} file={`agent-week-${week.to}.png`} />
+          {agents.map((a, i) => <Card key={a.agent} data={agentCardData(week, a, custom)} looks={looks} file={`agent-week-${week.to}-${i + 1}.png`} />)}
         </div>
+        {!agents.length && <p className="muted mt-3 text-xs">No agent has worked this week yet. Cards for each agent appear here once they use tools or finish turns.</p>}
       </div>}
     </section>
   )
