@@ -102,9 +102,10 @@ export const HELP = {
         <li><b>Red bubble</b>: only the error code (429, 500...), or ERR without one. It goes away when the agent works again.</li>
         <li><b>Bar under it</b>: quota left of its model, the tightest limit; green, yellow from 80% used, red from 95%. Grey when no limit is known. Consumption is a local estimate.</li>
         <li><b>Zzz</b>: the account is blocked by the provider; it sleeps until it recovers.</li>
-        <li><b>Done</b>: a break (coffee, plants, sofa, a chat), then it walks around now and then. Real work always interrupts the break.</li>
+        <li><b>Done</b>: a break (coffee, plants, sofa, a chat), often keeping its cup; idle subagents also meet. Then it walks around now and then. Real work always interrupts the break.</li>
         <li><b>Leaving</b>: 2 minutes without use, or after OpenCode is closed. One out of quota stays asleep.</li>
       </ul>
+      <p>The light of the room follows your clock: morning, day, evening and night.</p>
       <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
       <p><b>Sounds</b> (off by default) tell you when an agent needs you or a main session finishes. Keep this page open; after reloading, click once so the browser allows audio.</p>
       <p><b>Achievements and levels</b> reward work done, never tokens spent. Each agent levels up and unlocks new hair, accessories and rooms. This server counts them, also with the page closed, and stores only numbers per day and agent name. <b>Reset progress</b> erases them.</p>

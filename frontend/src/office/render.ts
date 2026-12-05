@@ -14,7 +14,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; tint?: string | null }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -516,12 +516,26 @@ function drawDebug(ctx: Ctx, w: World) {
   for (const p of w.scene.points) { ctx.strokeStyle = '#ffd23f'; ctx.strokeRect(p.at.x * TILE + 0.5, p.at.y * TILE + 0.5, TILE - 1, TILE - 1) }
 }
 
+/** The coffee taken along after a break: in the hand, or on the desk while seated at the PC. */
+function drawCup(ctx: Ctx, w: World, c: Character) {
+  const pose = w.pose(c)
+  if (c.cupUntil <= w.now || pose === 'drink' || pose === 'coffee-prep' || pose === 'sleep' || c.alpha < 1) return
+  const at = w.pixel(c)
+  const seated = pose.startsWith('sit-')
+  const x = Math.round(at.x) + (seated ? 15 : 12), y = Math.round(at.y) + (seated ? -9 : 4)
+  rect(ctx, x, y, 4, 5, '#f4f1e8')
+  px(ctx, x + 4, y + 2, OUT)
+}
+
 export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o: RenderOpts = {}) {
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(room, 0, 0)
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
+  for (const c of chars) drawCup(ctx, w, c)
+  // Over the room and its people, under the labels and the dialog, which must stay readable.
+  if (o.tint) { ctx.fillStyle = o.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }
   for (const c of chars) {
     drawEnergy(ctx, w, c, o.energy?.get(c.id) ?? UNKNOWN)
     if (w.pose(c) === 'sleep') drawZzz(ctx, w, c, t, !!o.reducedMotion)

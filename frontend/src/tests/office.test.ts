@@ -118,9 +118,8 @@ describe('office characters', () => {
     const { w, c } = office(1)
     w.apply(ev('busy', 's0'))
     w.apply(ev('idle', 's0'))
-    run(w, 12000)
-    const j = c(0).job!
-    expect(j.intent).toBe('leisure')
+    for (let t = 0; t < 12000 && c(0).job?.intent !== 'leisure'; t += 100) run(w, 100)
+    expect(c(0).job?.intent).toBe('leisure')
     w.apply(ev('busy', 's0'))
     run(w, T.step + DT)
     expect(c(0).job?.intent).toBe('work')

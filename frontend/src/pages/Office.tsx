@@ -5,6 +5,7 @@ import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
 import Achievements, { demoProgress, levelOf, topLevel, useProgress } from '../office/Achievements'
 import { isUnlocked } from '../office/unlocks'
+import { PHASES, type Phase } from '../office/daylight'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
@@ -70,6 +71,7 @@ export default function Office() {
   const [target, setTarget] = useState<string>(DEMO_SESSIONS[0].id)
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
+  const [time, setTime] = useState<Phase | 'now'>('now')
   const [generation, setGeneration] = useState(0)
   const [mode, setMode] = useState<'live' | 'demo'>('live')
   const [status, setStatus] = useState<StreamStatus>('connecting')
@@ -162,6 +164,7 @@ export default function Office() {
 
   useEffect(() => { demo.current?.setRandom(random) }, [random, generation, mode])
   useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
+  useEffect(() => { if (engine.current) engine.current.phase = mode === 'demo' && time !== 'now' ? time : null }, [time, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
   useEffect(() => {
@@ -243,6 +246,10 @@ export default function Office() {
           <div className="min-w-56">
             <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
             <Select label="Character" value={target} onChange={setTarget} options={live} />
+          </div>
+          <div className="min-w-40">
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Time of day</span>
+            <Select label="Time of day" value={time} onChange={(v) => setTime(v as Phase | 'now')} options={[{ value: 'now', label: 'Your clock' }, ...PHASES]} />
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} /> Random activity</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Show walkable grid</label>

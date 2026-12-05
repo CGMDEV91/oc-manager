@@ -8,7 +8,7 @@ import { toolCategory, type Dir, type InteractionPoint, type OfficeEvent, type P
 
 export const T = {
   step: 200, sit: 300, typeMin: 1200, search: 1500, coffeePrep: 2000, coffeeDrink: 2500, plant: 3000, sofa: 6000,
-  chat: 5000, chatWait: 8000, bubbleMin: 800, pauseMin: 4000, pauseMax: 12000, stale: 10000, blockedReplan: 300,
+  chat: 5000, chatWait: 8000, meeting: 9000, meetingEvery: 30000, cup: 60000, bubbleMin: 800, pauseMin: 4000, pauseMax: 12000, stale: 10000, blockedReplan: 300,
   fade: 300, fadeReduced: 150,
 }
 
@@ -17,7 +17,7 @@ const DETOUR = 4
 const PRIO: Record<Intent, number> = { leave: 6, wait: 5, skill: 3, work: 2, sleep: 1.5, leisure: 1, wander: 0 }
 
 export type Pose = 'stand' | 'walk' | 'sit-type' | 'sit-read' | 'sit-run' | 'sit-idle' | 'sleep' | 'sofa' | 'search' | 'coffee-prep' | 'drink' | 'water' | 'chat'
-type Leisure = 'coffee' | 'plant' | 'sofa' | 'chat'
+type Leisure = 'coffee' | 'plant' | 'sofa' | 'chat' | 'meeting'
 
 /** What the session is doing, as far as the events tell. Last write wins. */
 export type Activity = {
@@ -75,6 +75,8 @@ export type Character = {
   alpha: number
   removed: boolean
   animT: number
+  /** Holds the coffee it made until this time. */
+  cupUntil: number
 }
 
 export type Narrate = (text: string) => void
@@ -87,6 +89,7 @@ export class World {
   readonly scene: Scene
   readonly chars = new Map<string, Character>()
   now = 0
+  private nextMeeting = 0
   reducedMotion = false
   /** Debug counters for tests: ticks in which a character was mid-step. */
   moving = new Map<string, number>()
@@ -257,7 +260,7 @@ export class World {
     const start = this.occ.has(key(door)) ? this.nearestFree(door) ?? door : door
     const c: Character = {
       id, agent, label: '', parent, desk: null, look: hash(agent), pos: start, next: null, stepT: 0, dir: 'up', path: null,
-      blockedFor: 0, blockedTries: 0, holdUntil: 0, act: newActivity(), job: null, bubble: null, alpha: 0, removed: false, animT: 0,
+      blockedFor: 0, blockedTries: 0, holdUntil: 0, act: newActivity(), job: null, bubble: null, alpha: 0, removed: false, animT: 0, cupUntil: 0,
     }
     c.label = this.labelFor(agent, id)
     c.desk = this.pickDesk(c)
@@ -388,7 +391,7 @@ export class World {
       case 'leisure':
         return this.planLeisure(c)
       case 'wander':
-        return this.planWander(c)
+        return this.planMeeting(c) ?? this.planWander(c)
     }
   }
 
@@ -403,7 +406,7 @@ export class World {
 
   private planLeisure(c: Character): Job {
     const options: Leisure[] = []
-    if (this.freePoint('coffee', c)) options.push('coffee')
+    if (this.freePoint('coffee', c)) options.push('coffee', 'coffee')  // the usual way to end a task
     if (this.freePoint('plant', c)) options.push('plant')
     if (this.freePoint('sofa', c)) options.push('sofa')
     const partner = this.chatPartner(c)
@@ -416,6 +419,34 @@ export class World {
     this.holders.set(p.id, c.id)
     const pose: Pose = kind === 'coffee' ? 'coffee-prep' : kind === 'plant' ? 'water' : 'sofa'
     return this.job('leisure', p.at, p.id, pose, { leisure: kind, facing: p.facing })
+  }
+
+  /** Two or more subagents with nothing to do get together now and then. Real work interrupts it, as any break. */
+  private planMeeting(c: Character): Job | null {
+    if (this.reducedMotion || !c.parent || this.now < this.nextMeeting) return null
+    const others = [...this.chars.values()].filter((o) => o !== c && o.parent && !o.removed && this.intentOf(o) === 'wander' && (!o.job || o.job.intent === 'wander'))
+    if (!others.length) return null
+    const spots = this.meetingSpots(c, Math.min(4, others.length + 1))
+    if (!spots) return null
+    this.nextMeeting = this.now + T.meetingEvery
+    const meet = (spot: { at: Pt; facing: Dir }) => this.job('leisure', spot.at, null, 'chat', { leisure: 'meeting', facing: spot.facing })
+    others.slice(0, spots.length - 1).forEach((o, i) => { this.release(o); o.job = meet(spots[i + 1]) })
+    this.narrate('SUBAGENTS ARE HAVING A MEETING.')
+    return meet(spots[0])
+  }
+
+  /** Places around a free tile in open floor, so that nobody standing there can close a way through. */
+  private meetingSpots(c: Character, count: number): { at: Pt; facing: Dir }[] | null {
+    const open = (p: Pt) => this.grid.isFloor(p) && !this.pointTiles.has(key(p)) && !same(p, this.scene.door)
+      && (!this.occ.has(key(p)) || this.occ.get(key(p)) === c.id)
+    const around = (p: Pt) => DIRS.map(([, dx, dy]) => ({ x: p.x + dx, y: p.y + dy }))
+    const roomy = (p: Pt) => open(p) && around(p).every((n) => this.grid.isFloor(n))
+    const anchors = this.grid.floorTiles().filter((t) => roomy(t) && around(t).every(open) && this.reachable(c, t))
+    if (!anchors.length) return null
+    const anchor = this.rng.pick(anchors)
+    // Left and right first: two of them end up face to face.
+    const places = around(anchor).sort((a, b) => Number(a.y !== anchor.y) - Number(b.y !== anchor.y))
+    return places.slice(0, count).map((at) => ({ at, facing: dirTo(at, anchor) }))
   }
 
   /** An idle colleague (wandering, not walking anywhere special) and a free pair of chat spots. */
@@ -494,7 +525,7 @@ export class World {
       case 'work': j.minUntil = this.now + T.sit + T.typeMin; break
       case 'wander': j.actUntil = this.now + (j.sub ?? T.pauseMin); j.minUntil = 0; break
       case 'leisure': {
-        const dur = j.leisure === 'coffee' ? T.coffeePrep + T.coffeeDrink : j.leisure === 'plant' ? T.plant : j.leisure === 'sofa' ? T.sofa : T.chatWait
+        const dur = j.leisure === 'meeting' ? T.meeting : j.leisure === 'coffee' ? T.coffeePrep + T.coffeeDrink : j.leisure === 'plant' ? T.plant : j.leisure === 'sofa' ? T.sofa : T.chatWait
         j.actUntil = this.now + dur
         j.minUntil = j.actUntil
         break
@@ -505,7 +536,7 @@ export class World {
 
   private runLeisure(c: Character, j: Job) {
     if (j.leisure === 'coffee') j.pose = this.now - j.actStart < T.coffeePrep ? 'coffee-prep' : 'drink'
-    if (j.leisure === 'coffee' && j.pose === 'drink') j.facing = 'down'
+    if (j.leisure === 'coffee' && j.pose === 'drink') { j.facing = 'down'; c.cupUntil = this.now + T.cup }
     if (j.leisure === 'chat') {
       const peer = j.peer ? this.chars.get(j.peer) : undefined
       const peerHere = peer?.job?.leisure === 'chat' && peer.job.stage === 'act'

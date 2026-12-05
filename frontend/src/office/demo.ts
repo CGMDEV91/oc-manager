@@ -102,7 +102,7 @@ export class Demo {
     this.fire('tool.start', id, { tool: 'read' })
     this.later(5000, () => this.fire('tool.start', id, { tool: 'grep' }))
     this.later(9000, () => this.fire('idle', id))
-    this.later(11000, () => this.fire('session.end', id))
+    this.later(30000, () => this.fire('session.end', id))  // long enough to see them meet
   }
 
   /** Every session follows a random but plausible script. */

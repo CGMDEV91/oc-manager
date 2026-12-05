@@ -5,6 +5,7 @@
  * - Honours prefers-reduced-motion (no wandering or walking, instant text, no wipes).
  */
 import type { Look } from './art/sprites'
+import { phaseOf, TINT, type Phase } from './daylight'
 import { DialogQueue } from './dialog'
 import type { Energy } from './energy'
 import { characterAt } from './labels'
@@ -20,6 +21,8 @@ export type EngineOptions = { seed?: number; reducedMotion?: boolean; looks?: Re
 export class OfficeEngine {
   world: World
   debug = false
+  /** Null: follow the clock. The demo can pick a time of day. */
+  phase: Phase | null = null
   looks: Record<string, Look>
   /** Where the mouse is, in room pixels: that character shows its name. */
   pointer: { x: number; y: number } | null = null
@@ -142,7 +145,7 @@ export class OfficeEngine {
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
+      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced, tint: TINT[this.phase ?? phaseOf(new Date().getHours())],
     })
     this.raf = requestAnimationFrame(this.frame)
   }
