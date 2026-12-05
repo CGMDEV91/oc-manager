@@ -21,7 +21,8 @@ const MEMORY = 500
 const MAX_AGENTS = 50
 // While a session works or waits for the user, say so now and then: the office drops sessions that go silent.
 const PING_MS = 30_000
-const ACTIVE = new Set(['busy', 'tool.start', 'tool.end', 'skill.start', 'skill.end', 'wait.permission', 'wait.question', 'wait.done'])
+// Closing events (tool.end, skill.end, wait.done) are not in this list: they must not wake a session up again.
+const ACTIVE = new Set(['busy', 'tool.start', 'skill.start', 'wait.permission', 'wait.question'])
 // Sent at once: `opencode run` exits right after these, and the office must not stay "working" or waiting.
 const URGENT = new Set(['idle', 'error', 'wait.permission', 'wait.question', 'wait.done', 'session.end'])
 
@@ -120,6 +121,10 @@ export default async function famOffice(input, options) {
     const emit = (type, session, extra = {}) => {
       if (ACTIVE.has(type) || (type === 'error' && extra.retry)) active.add(session)
       else if (type === 'idle' || type === 'error' || type === 'session.end') active.delete(session)
+      // A turn that is over stays over until OpenCode says busy again.
+      const state = sessions.get(session)
+      if (state && (type === 'idle' || (type === 'error' && !extra.retry))) state.over = true
+      else if (state && type === 'error') state.over = false
       if (Date.now() < openUntil) return
       const known = sessions.get(session) ?? {}
       const event = { seq: ++seq, ts: Date.now(), type, session }
@@ -142,6 +147,7 @@ export default async function famOffice(input, options) {
     }
     const busy = (sid) => {
       const state = session(sid)
+      state.over = false
       // OpenCode repeats "busy" many times per turn; send it again now and then in case the server restarted.
       if (state.busyAt && Date.now() - state.busyAt < BUSY_REPEAT_MS) return
       state.busyAt = Date.now()
@@ -178,6 +184,8 @@ export default async function famOffice(input, options) {
       if (!sid || typeof call !== 'string' || done.has(call)) return
       const finished = phase === 'completed' || phase === 'error'
       if (phase !== 'running' && !finished) return
+      // An aborted turn closes its tools after going idle: that is not new work.
+      if (sessions.get(sid)?.over) { tools.delete(call); remember(done, call, true); return }
       let kind = tools.get(call)
       if (!kind) {
         kind = part.tool === 'skill' ? 'skill' : 'tool'

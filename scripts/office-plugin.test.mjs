@@ -137,6 +137,30 @@ test('pings only the sessions still working or waiting', async () => {
   assert.equal(pings().length, after)
 })
 
+test('late updates of a finished turn do not keep a session alive', async () => {
+  const { send, requests } = await start({ pingMs: 100 })
+  const all = () => requests.flatMap((r) => r.body.events ?? [])
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
+  await send('message.part.updated', tool('running', 'read'))
+  await send('session.error', { sessionID: 'ses_1', error: { name: 'MessageAbortedError', data: {} } })
+  // Aborted tools are closed after the session already went idle; permissions get rejected too.
+  await send('message.part.updated', tool('error', 'read'))
+  await send('message.part.updated', tool('completed', 'grep'))
+  await send('permission.replied', { sessionID: 'ses_1' })
+  await sleep(400)
+  const before = all().filter((e) => e.type === 'ping').length
+  await sleep(350)
+  assert.equal(all().filter((e) => e.type === 'ping').length, before)
+  assert.deepEqual(all().filter((e) => e.type.startsWith('tool.')).map((e) => e.type), ['tool.start'])
+  // The next turn is followed again.
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
+  await send('message.part.updated', tool('running', 'edit'))
+  await sleep(350)
+  assert.ok(all().some((e) => e.type === 'tool.start' && e.tool === 'edit'))
+  assert.ok(all().filter((e) => e.type === 'ping').length > before)
+  await send('session.deleted', { info: { id: 'ses_1' } })
+})
+
 test('does nothing when switched off, without a token or for another computer', async () => {
   assert.deepEqual((await start({ env: { FAM_OFFICE: 'off' } })).hooks, {})
   assert.deepEqual((await start({ env: { FAM_API_TOKEN: '' } })).hooks, {})
