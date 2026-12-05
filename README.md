@@ -405,6 +405,8 @@ version show as *Not recorded*.
 
 ---
 
+**Double-click launchers.** The **Claude Code** page downloads a Windows (`.cmd`) or WSL/Linux (`.sh`) file that starts Claude Code with one model. It holds no key. Put it in the folder you want to work in.
+
 **Keep your subscription and ask another model.** Run `node scripts/oc-manager.mjs claude delegate install` once, restart Claude Code, and ask it to consult another model. It adds one skill to `~/.claude/skills` (`delegate remove` takes it away). The dashboard's **Claude Code** page has the steps for each way of using it.
 
 **Other providers (experimental).** In **Models**, each model shows whether OpenCode and Claude Code can use it. Press **Use in Claude Code** to make it the default (it asks before turning translation on), then run `node scripts/oc-manager.mjs claude`. Or turn on *Other providers in Claude Code* in Settings and name the model:

@@ -133,6 +133,13 @@ function storeArgs() {
   return [...mcp, ...pluginArgs(path.join(dir, 'claude-plugin'), fs.existsSync)]
 }
 
+/** Where this install lives, for the launchers the dashboard offers. No secrets. */
+function rememberApp() {
+  const dir = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
+  const info = { dir: ROOT, node: process.execPath, distro: process.env.WSL_DISTRO_NAME || '' }
+  try { fs.writeFileSync(path.join(dir, 'app.json'), `${JSON.stringify(info)}\n`) } catch { /* the folder appears with the first sync */ }
+}
+
 /** Adds or removes one skill of ours in the user's Claude Code folder. Nothing else there is read or changed. */
 function delegate(action) {
   const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'skills', 'ask-other-model')
@@ -151,6 +158,7 @@ function delegate(action) {
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
   if (rest[0] === 'delegate') return delegate(rest[1])
+  rememberApp()
   if (rest[0] === 'desktop') {
     console.log(`\n${bold('Claude desktop app')} (its models then go through this manager)\n`)
     console.log('  1. Help > Troubleshooting > Enable developer mode')
@@ -168,12 +176,18 @@ async function claude() {
     if (!usable.length) console.log('No model is ready. Check Models in the dashboard.')
     return 0
   }
-  const own = parseArgs(rest)
+  const forLauncher = rest[0] === 'env'   // read by the Windows launcher, which starts its own claude.exe
+  const own = parseArgs(forLauncher ? rest.slice(1) : rest)
   const settings = await api('GET', '/api/settings')
   const fallback = own.model === null && own.account === null && settings.claude_model ? settings.claude_model : null
   const choice = choose(await api('GET', '/api/aliases'), { ...own, model: own.model ?? fallback, bridge: settings.claude_bridge })
   if (fallback && choice.error) choice.error += ' (It is the default chosen in the dashboard: change it in Models or use --model.)'
   if (choice.error) { fail(choice.error); return 2 }
+  if (forLauncher) {
+    const wanted = claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
+    for (const [name, value] of Object.entries(wanted)) console.log(`FAMENV|${name}|${value}`)
+    return 0
+  }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
   const bin = process.env.FAM_CLAUDE_BIN || 'claude'
@@ -193,6 +207,7 @@ const COMMANDS = {
     if (needsSetup()) return 1
     ensureDirs()
     if (compose('up', '-d', '--wait')) return 1
+    rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     return 0
   }],

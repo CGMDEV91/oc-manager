@@ -84,3 +84,14 @@ def test_each_model_says_which_app_can_use_it_and_a_default_can_be_chosen(client
     assert (row()["claude_code"], row()["claude_default"]) == ("ready", True)
     client.put("/api/settings", json={"claude_model": ""}, headers=ADMIN)
     assert row()["claude_default"] is False
+
+
+def test_launcher_paths_are_only_given_when_safe_to_write_into_a_script(client, settings):
+    file = settings.opencode_config_path.parent / "app.json"
+    ask = lambda: client.get("/api/claude/launcher", headers=ADMIN).json()
+    assert ask() == {}
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps({"dir": "/home/a/app", "node": "/usr/bin/node", "distro": "Ubuntu-24.04"}))
+    assert ask()["dir"] == "/home/a/app"
+    file.write_text(json.dumps({"dir": "/home/a/$(reboot)", "node": "/usr/bin/node"}))
+    assert ask() == {}

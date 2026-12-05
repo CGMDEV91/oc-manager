@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Literal
 
@@ -54,6 +55,22 @@ def _current(settings: Settings, db: Session) -> dict:
             "claude_bridge": settings.claude_bridge, "claude_model": settings.claude_model,
             "muted_kinds": stored.get("muted_kinds", []),
             "notification_kinds": [k.value for k in NotificationKind]}
+
+
+_SAFE_PATH = re.compile(r"/[A-Za-z0-9 _.+@()/-]{1,300}")   # it is written into scripts: nothing a shell reads
+
+
+@router.get("/claude/launcher")
+def launcher_info(settings: Settings = Depends(get_app_settings)):
+    """Where the app lives on the computer, as `oc-manager` noted it. {} until it has run once."""
+    try:
+        info = json.loads((settings.opencode_config_path.expanduser().parent / "app.json").read_text())
+        folder, node, distro = str(info["dir"]), str(info["node"]), str(info.get("distro") or "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if not (_SAFE_PATH.fullmatch(folder) and _SAFE_PATH.fullmatch(node) and re.fullmatch(r"[A-Za-z0-9_.-]{0,60}", distro)):
+        return {}
+    return {"dir": folder, "node": node, "distro": distro}
 
 
 @router.get("/settings")

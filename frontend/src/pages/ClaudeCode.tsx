@@ -5,6 +5,7 @@ import { Select } from '../components/select'
 import { Card, ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import type { Alias } from '../services/api'
+import { save, shellLauncher, windowsLauncher, type AppInfo } from '../services/launchers'
 
 function Command({ text, label = 'Command' }: { text: string; label?: string }) {
   const [state, setState] = useState('Copy')
@@ -24,6 +25,7 @@ export default function ClaudeCode() {
   const { data: aliases, error } = useLoad<Alias[]>('/aliases')
   const { data: settings } = useLoad<{ public_base_url: string; claude_bridge: boolean }>('/settings')
   const [picked, setPicked] = useState('')
+  const { data: app } = useLoad<Partial<AppInfo>>('/claude/launcher')
   const usable = aliases?.filter((a) => a.claude_code === 'ready') ?? []
   const model = usable.find((a) => a.alias_id === picked) ?? usable.find((a) => a.claude_default) ?? usable[0]
   const id = model?.alias_id ?? '<model-id>'
@@ -39,6 +41,19 @@ export default function ClaudeCode() {
             <Select label="Model for the commands below" value={id} onChange={setPicked} options={usable.map((a) => ({ value: a.alias_id, label: a.display_name }))} />
           </div>
         ) : <p>No model is ready for Claude Code. In <a className="link" href="#models">Models</a>, press <b>Use in Claude Code</b> on one.</p>}
+        {model && (app?.dir ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {app.distro && <button type="button" className="btn btn-primary" onClick={() => save(`claude-${id}.cmd`, windowsLauncher(app as AppInfo, id))}>Download Windows launcher</button>}
+            <button type="button" className="btn" onClick={() => save(`claude-${id}.sh`, shellLauncher(app as AppInfo, id))}>Download WSL / Linux launcher</button>
+          </div>
+        ) : <p className="mt-3 text-sm">For double-click launchers, run <code>{APP} models</code> once in the app's folder and reload.</p>)}
+        {model && app?.dir && (
+          <ul className="muted mt-2 list-disc pl-5 text-xs">
+            <li>Put the file in the folder you want to work in. It holds no key; the app must be running.</li>
+            <li><b>Windows</b>: double-click it. It uses the Claude Code installed in Windows. Windows may warn you because it was downloaded.</li>
+            <li><b>WSL / Linux</b>: run <code>bash claude-{id}.sh</code>. Claude Code must be installed there too.</li>
+          </ul>
+        )}
         <p className="muted mt-2 text-xs">Only models marked Ready are listed. {settings && !settings.claude_bridge && 'Gemini, OpenRouter and OpenAI models need translation turned on first (Use in Claude Code, in Models).'}</p>
       </Card>
 
