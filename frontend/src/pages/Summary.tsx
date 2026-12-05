@@ -11,7 +11,7 @@ function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string
   const w = headline(a)
   const today = a.totals.quota_day
   return (
-    <div className="card card-hover min-w-0 space-y-4">
+    <div className="card card-hover flex min-w-0 flex-col gap-4">
       <div className="flex items-start gap-3">
         <Avatar name={a.display_name} />
         <div className="min-w-0 flex-1">
@@ -41,20 +41,23 @@ function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string
         </div>
       )}
       {w && <HeadlineMeter a={a} w={w} resetsAt={resetsAt} />}
-      <div className="eyebrow -mb-2">Today</div>
-      <div className="grid grid-cols-3 gap-2 text-xs">
-        {([['Requests', today.requests], ['Tokens', today.input_tokens + today.output_tokens], ['Errors', today.errors]] as const).map(([k, v]) => k === 'Errors' ? (
-          <a key={k} href={errorsHref(a.id)} aria-label={`See the errors of ${a.display_name}`} title="Errors today" className="block min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 hover:outline hover:outline-1 hover:outline-[var(--accent)] sm:px-2.5">
-            <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold underline decoration-dotted sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
-          </a>
-        ) : (
-          <div key={k} className="min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 sm:px-2.5">
-            <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
-          </div>
-        ))}
-      </div>
-      <div className="muted flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span>Last used {fmtAgo(a.last_used_at)}. <a className="link" href={`#usage/${a.id}`}>View usage</a></span>
+      {/* Pinned to the bottom, so it lines up across cards of different height. */}
+      <div className="mt-auto">
+        <div className="eyebrow mb-1.5">Today</div>
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          {([['Requests', today.requests], ['Tokens', today.input_tokens + today.output_tokens], ['Errors', today.errors]] as const).map(([k, v]) => k === 'Errors' ? (
+            <a key={k} href={errorsHref(a.id)} aria-label={`See the errors of ${a.display_name}`} title="Errors today" className="block min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 hover:outline hover:outline-1 hover:outline-[var(--accent)] sm:px-2.5">
+              <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold underline decoration-dotted sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
+            </a>
+          ) : (
+            <div key={k} className="min-w-0 rounded-lg bg-[var(--surface-2)] px-2 py-2 sm:px-2.5">
+              <div className="muted truncate">{k}</div><div className="num mt-0.5 truncate text-[14px] font-semibold sm:text-[15px]" title={v.toLocaleString('en-US')}>{v >= 100_000 ? fmtCompact(v) : v.toLocaleString('en-US')}</div>
+            </div>
+          ))}
+        </div>
+        <div className="muted mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span>Last used {fmtAgo(a.last_used_at)}. <a className="link" href={`#usage/${a.id}`}>View usage</a></span>
+        </div>
       </div>
     </div>
   )
