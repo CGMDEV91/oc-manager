@@ -13,7 +13,7 @@ import { characterAt } from './labels'
 import { Pet } from './pet'
 import type { PetKind } from './petArt'
 import { paintRoom, render } from './render'
-import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
+import { DETAIL, SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
 
 const DT = 1000 / 60
@@ -75,8 +75,8 @@ export class OfficeEngine {
   }
 
   attach(canvas: HTMLCanvasElement) {
-    canvas.width = SCREEN_W
-    canvas.height = SCREEN_H
+    canvas.width = SCREEN_W * DETAIL
+    canvas.height = SCREEN_H * DETAIL
     this.ctx = canvas.getContext('2d')
     this.paintRoom()
     document.addEventListener('visibilitychange', this.onVisibility)
@@ -141,7 +141,7 @@ export class OfficeEngine {
 
   private paintRoom() {
     if (!this.ctx) return
-    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SCREEN_W, SCREEN_H) : Object.assign(document.createElement('canvas'), { width: SCREEN_W, height: SCREEN_H })
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SCREEN_W * DETAIL, SCREEN_H * DETAIL) : Object.assign(document.createElement('canvas'), { width: SCREEN_W * DETAIL, height: SCREEN_H * DETAIL })
     const ctx = cv.getContext('2d') as CanvasRenderingContext2D | null
     if (!ctx) return
     paintRoom(ctx, this.scene)

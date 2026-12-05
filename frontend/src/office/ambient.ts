@@ -35,7 +35,7 @@ export function drawSky(ctx: Ctx, scene: Scene, light: Light) {
   }
   for (const f of scene.furniture.filter((c) => c.kind === 'clock')) {
     const cx = f.x * TILE + 8, cy = f.y * TILE + 14
-    fill(ctx, '#f4f1e8', cx - 4, cy - 4, 9, 9)
+    fill(ctx, '#f4f1e8', cx - 4, cy - 4, 8, 8)
     const hand = (turn: number, length: number) => {
       for (let i = 0; i <= length; i++) fill(ctx, OUT, cx + Math.round(Math.sin(turn * 2 * Math.PI) * i), cy - Math.round(Math.cos(turn * 2 * Math.PI) * i), 1, 1)
     }

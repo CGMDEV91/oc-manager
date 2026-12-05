@@ -4,7 +4,8 @@
  * are drawn every frame.
  */
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
-import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { refine, refinedPalette } from './art/refine'
+import { defaultLook, FRAME_H, FRAME_W, frameCanvas, shade, type Look } from './art/sprites'
 import { drawGlow, drawShafts, drawSky } from './ambient'
 import type { Antics } from './antics'
 import { drawChatter, drawDeskAntics, drawHeadAntics } from './anticsArt'
@@ -13,7 +14,7 @@ import type { Light } from './daylight'
 import { UNKNOWN, type Energy } from './energy'
 import type { Pet } from './pet'
 import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
-import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
+import { DETAIL, SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import { activityOf, type Character, type World } from './world'
 
 type Ctx = CanvasRenderingContext2D
@@ -23,9 +24,16 @@ export type Dialog = { text: string; shown: number; visible: boolean }
 export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null; antics?: Antics; petKind?: PetKind; petName?: string }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
-  if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
-  else { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h) }
+  if (!outline) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); return }
+  // A fine outline, lit along the top and left, shaded along the bottom.
+  ctx.fillStyle = outline; ctx.fillRect(x, y, w, h)
+  ctx.fillStyle = fill; ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1)
+  if (w < 3 || h < 3) return
+  ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(x + 0.5, y + 0.5, w - 1, 0.5); ctx.fillRect(x + 0.5, y + 1, 0.5, h - 2)
+  ctx.fillStyle = 'rgba(20,12,30,0.22)'; ctx.fillRect(x + 0.5, y + h - 1.5, w - 1, 1); ctx.fillRect(x + w - 1, y + 1, 0.5, h - 2.5)
 }
+/** A mark finer than a room pixel. */
+const fine = (ctx: Ctx, c: string, x: number, y: number, w = 0.5, h = 0.5) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h) }
 const px = (ctx: Ctx, x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1) }
 
 // ------------------------------------------------------------------ static room
@@ -37,6 +45,7 @@ function paintFloor(ctx: Ctx, s: Scene) {
     if (p.floorStyle === 'sand' || p.floorStyle === 'grass') {
       ctx.fillStyle = p.floorA; ctx.fillRect(x, y, TILE, TILE)
       // Fixed speckles: grains of sand or tufts of grass, different from tile to tile.
+      for (let i = 0; i < 14; i++) fine(ctx, i % 3 ? p.floorB : p.floorLine, x + ((tx * 5 + ty * 13 + i * 11) % 31) / 2, y + ((tx * 17 + ty * 7 + i * 5) % 31) / 2, 0.5, p.floorStyle === 'grass' ? 1 : 0.5)
       for (let i = 0; i < 7; i++) {
         const sx = (tx * 7 + ty * 3 + i * 5) % 15, sy = (tx * 3 + ty * 11 + i * 7) % 14
         ctx.fillStyle = i % 2 ? p.floorLine : p.floorB
@@ -47,18 +56,23 @@ function paintFloor(ctx: Ctx, s: Scene) {
     if (p.floorStyle === 'tiles') {
       ctx.fillStyle = (tx + ty) % 2 ? p.floorB : p.floorA
       ctx.fillRect(x, y, TILE, TILE)
+      fine(ctx, 'rgba(255,255,255,0.16)', x, y, TILE - 0.5, 0.5); fine(ctx, 'rgba(255,255,255,0.12)', x, y, 0.5, TILE - 0.5)
+      for (let i = 0; i < 4; i++) fine(ctx, 'rgba(20,12,30,0.10)', x + 1 + ((tx * 11 + i * 7) % 27) / 2, y + 1 + ((ty * 13 + i * 9) % 27) / 2)
       ctx.fillStyle = p.floorLine
-      ctx.fillRect(x, y + TILE - 1, TILE, 1); ctx.fillRect(x + TILE - 1, y, 1, TILE)
+      ctx.fillRect(x, y + TILE - 0.5, TILE, 0.5); ctx.fillRect(x + TILE - 0.5, y, 0.5, TILE)
       return
     }
     for (let r = 0; r < 4; r++) {
       const plank = ty * 4 + r
       ctx.fillStyle = plank % 2 ? p.floorB : p.floorA
       ctx.fillRect(x, y + r * 4, TILE, 4)
+      fine(ctx, 'rgba(255,255,255,0.12)', x, y + r * 4, TILE, 0.5)
+      // Grain: a few short strokes, different on every plank.
+      for (let i = 0; i < 3; i++) fine(ctx, 'rgba(60,30,10,0.16)', x + ((plank * 13 + tx * 29 + i * 11) % 26) / 2, y + r * 4 + 1 + (i % 3) / 2, 1.5 + (i % 2), 0.5)
       ctx.fillStyle = p.floorLine
-      ctx.fillRect(x, y + r * 4 + 3, TILE, 1)
+      ctx.fillRect(x, y + r * 4 + 3.5, TILE, 0.5)
       const seam = (plank * 7 + tx * 16) % 32
-      if (seam < 16) ctx.fillRect(x + seam, y + r * 4, 1, 3)
+      if (seam < 16) ctx.fillRect(x + seam, y + r * 4, 0.5, 3.5)
     }
   }))
 }
@@ -104,7 +118,10 @@ function paintWalls(ctx: Ctx, s: Scene) {
     }
     if (p.wallStyle === 'sky') {
       // Open air: clouds above and a brick parapet along the edge.
-      if (below === '#') { if (tx % 5 === 1 || tx % 5 === 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y + 7, TILE, 4); ctx.fillRect(x + (tx % 5 === 1 ? 7 : 0), y + 4, 9, 3) } }
+      if (below === '#') { if (tx % 5 === 1 || tx % 5 === 2) {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y + 7, TILE, 4); ctx.fillRect(x + (tx % 5 === 1 ? 7 : 0), y + 4, 9, 3)
+        fine(ctx, '#ffffff', x + (tx % 5 === 1 ? 9 : 1), y + 3, 5, 1); fine(ctx, '#d4ebfa', x, y + 10, TILE, 1)
+      } }
       else {
         ctx.fillStyle = p.trim; ctx.fillRect(x, y + 6, TILE, 10)
         ctx.fillStyle = '#a9735a'; ctx.fillRect(x, y + 6, TILE, 2)
@@ -114,9 +131,11 @@ function paintWalls(ctx: Ctx, s: Scene) {
     }
     if (below !== '#') {
       ctx.fillStyle = p.wallLine
-      for (let i = 0; i < TILE; i += 8) ctx.fillRect(x + i, y, 1, TILE - 3)
+      for (let i = 0; i < TILE; i += 8) { ctx.fillRect(x + i, y, 0.5, TILE - 3); fine(ctx, 'rgba(255,255,255,0.14)', x + i + 0.5, y, 0.5, TILE - 3) }
+      for (let i = 2; i < TILE - 4; i += 4) for (let j = 0; j < 2; j++) fine(ctx, p.wallLine, x + 4 + j * 8 - (i % 8 === 2 ? 1.5 : -1.5), y + i)
       ctx.fillStyle = p.trim
       ctx.fillRect(x, y + TILE - 3, TILE, 3)
+      fine(ctx, 'rgba(255,255,255,0.25)', x, y + TILE - 3, TILE, 0.5); fine(ctx, 'rgba(20,12,30,0.35)', x, y + TILE - 0.5, TILE, 0.5)
     } else {
       ctx.fillStyle = p.trim
       ctx.fillRect(x, y + TILE - 6, TILE, 1)
@@ -199,6 +218,7 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       ctx.fillStyle = pal.skyLight ?? '#d8f0fc'; ctx.fillRect(x + 3, y + 8, w - 6, 5)
       if (pal.snow) [[5, 10], [9, 20], [13, 13], [20, 23], [24, 11], [27, 18], [7, 25]].forEach(([sx, sy]) => px(ctx, x + sx, y + sy, '#ffffff'))
       if (pal.stars) [[5, 10], [11, 14], [20, 9], [25, 21], [8, 22]].forEach(([sx, sy]) => px(ctx, x + sx, y + sy, '#ffe9a8'))
+      for (const [cx, cy] of [[w - 14, 11], [7, 14]]) { fine(ctx, 'rgba(255,255,255,0.8)', x + cx, y + cy, 6, 1.5); fine(ctx, 'rgba(255,255,255,0.8)', x + cx + 1.5, y + cy - 1, 3, 1) }
       ctx.fillStyle = OUT; ctx.fillRect(x + w / 2, y + 7, 1, 20); ctx.fillRect(x + 2, y + 17, w - 4, 1)
       for (let i = 0; i < 5; i++) px(ctx, x + 6 + i, y + 22 - i, '#ffffff')
       ctx.fillStyle = '#e9e2d4'; ctx.fillRect(x + 1, y + 27, w - 2, 2)
@@ -206,6 +226,7 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
     }
     case 'clock':
       rect(ctx, x + 3, y + 9, 10, 10, '#f4f1e8')
+      for (const [dx, dy] of [[7.75, 10], [7.75, 17.5], [4, 13.75], [11.5, 13.75]]) fine(ctx, '#8d96a8', x + dx, y + dy)
       ctx.fillStyle = OUT; ctx.fillRect(x + 8, y + 11, 1, 4); ctx.fillRect(x + 8, y + 14, 3, 1)
       break
     case 'board': {
@@ -219,6 +240,8 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       rect(ctx, x + 1, y + 1, w - 2, h - 2, '#b4566c', '#7c3448')
       ctx.fillStyle = '#d77d8f'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8)
       ctx.fillStyle = '#b4566c'; for (let i = x + 6; i < x + w - 6; i += 4) ctx.fillRect(i, y + h / 2 - 1, 2, 2)
+      for (let i = x + 2.5; i < x + w - 2; i += 1.5) { fine(ctx, '#e9b4bf', i, y + 2.5); fine(ctx, '#e9b4bf', i, y + h - 3) }
+      for (let j = y + 2; j < y + h - 1; j += 1.5) { fine(ctx, '#f4e0d0', x, j, 1, 0.5); fine(ctx, '#f4e0d0', x + w - 1, j, 1, 0.5) }
       break
     }
     case 'door':
@@ -235,12 +258,18 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       rect(ctx, x + 2, y + 1, 12, 9, '#2e3446')
       ctx.fillStyle = '#2e3446'; ctx.fillRect(x + 7, y + 9, 2, 1)
       rect(ctx, x + 16, y + 6, 10, 4, '#d9dbe3')
-      ctx.fillStyle = '#b9bdc9'; ctx.fillRect(x + 18, y + 7, 6, 1)
+      for (let row = 0; row < 2; row++) for (let i = 0; i < 7; i++) fine(ctx, '#8d96a8', x + 17 + i * 1.2, y + 7 + row * 1.2, 0.5, 0.5)
       rect(ctx, x + 27, y + 3, 4, 5, '#f4f1e8')
+      fine(ctx, OUT, x + 31, y + 4, 1, 0.5); fine(ctx, OUT, x + 31.5, y + 4.5, 0.5, 1.5); fine(ctx, OUT, x + 31, y + 6, 1, 0.5)
+      fine(ctx, '#7a4c2e', x + 27.5, y + 3.5, 3, 1)
+      fine(ctx, OUT, x + 5, y + 10, 6, 1); fine(ctx, '#5fd0c4', x + 12, y + 8)   // monitor foot and power light
+      for (let i = 0; i < 6; i++) fine(ctx, 'rgba(60,30,10,0.25)', x + 3 + ((i * 11) % (w - 8)), y + 3.5 + (i % 3) * 2, 2.5, 0.5)
+      fine(ctx, '#e9d9a0', x + w - 10, y + 12.5, 3, 0.5)   // drawer handle
       break
     }
     case 'chair':
       rect(ctx, x + 3, y + 5, 10, 7, '#56607a')
+      for (let i = 0; i < 3; i++) fine(ctx, '#46506a', x + 5.5 + i * 2.5, y + 6.5, 0.5, 4)
       rect(ctx, x + 2, y + 11, 12, 5, '#3d4660')
       break
     case 'cabinet':
@@ -248,6 +277,7 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       for (let i = 0; i < 3; i++) {
         ctx.fillStyle = OUT; ctx.fillRect(x + 2, y + 5 + i * 5, 12, 1)
         ctx.fillStyle = '#c9d4d0'; ctx.fillRect(x + 6, y + 2 + i * 5, 4, 1)
+        fine(ctx, '#5c6f6a', x + 6, y + 3 + i * 5, 4, 0.5); fine(ctx, '#f4f1e8', x + 3, y + 1.5 + i * 5, 2, 1.5)
       }
       break
     case 'shelf': {
@@ -255,7 +285,11 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       const books = ['#d9524f', '#4d7fd8', '#e2a63a', '#4caf68', '#9b64c8']
       for (let row = 0; row < 2; row++) {
         ctx.fillStyle = OUT; ctx.fillRect(x + 2, y + 7 + row * 7, 12, 1)
-        books.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + 3 + i * 2, y + 2 + row * 7, 2, 5 - ((i + row) % 2)) })
+        books.forEach((c, i) => {
+          const bx = x + 3 + i * 2, by = y + 2 + row * 7 + ((i + row) % 2)
+          ctx.fillStyle = c; ctx.fillRect(bx, by, 2, y + 7 + row * 7 - by)
+          fine(ctx, 'rgba(255,255,255,0.4)', bx, by, 0.5, y + 7 + row * 7 - by); fine(ctx, '#f4f1e8', bx + 0.5, by + 1, 1, 0.5); fine(ctx, 'rgba(20,12,30,0.4)', bx + 1.5, by, 0.5, y + 7 + row * 7 - by)
+        })
       }
       break
     }
@@ -264,17 +298,25 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       ctx.fillStyle = '#d8d2c4'; ctx.fillRect(x + 1, y + 1, w - 2, 5)
       ctx.fillStyle = OUT; ctx.fillRect(x + 1, y + 6, w - 2, 1)
       ctx.fillStyle = '#6f6455'; ctx.fillRect(x + w / 2, y + 7, 1, 8)
+      for (let i = 0; i < w - 4; i += 3) fine(ctx, '#b7af9e', x + 2.5 + i, y + 2 + (i % 2) * 1.5)
+      fine(ctx, '#e9d9a0', x + w / 2 - 3, y + 9, 2, 0.5); fine(ctx, '#e9d9a0', x + w / 2 + 2, y + 9, 2, 0.5)
       break
     case 'coffee':
       rect(ctx, x + 3, y - 2, 10, 12, '#3b3b46')
       ctx.fillStyle = '#e5484d'; ctx.fillRect(x + 10, y, 1, 1)
+      fine(ctx, '#5fbf6a', x + 10, y + 1.5, 1, 0.5); fine(ctx, '#8d96a8', x + 4.5, y - 0.5, 4, 2); fine(ctx, '#5fd0c4', x + 5, y, 2, 0.5)
       rect(ctx, x + 5, y + 4, 6, 5, '#22222a')
       rect(ctx, x + 6, y + 6, 4, 3, '#f4f1e8')
+      fine(ctx, '#7a4c2e', x + 7.5, y + 4.5, 1, 1.5)
       break
     case 'table':
       rect(ctx, x + 1, y + 2, 14, 9, '#c79a62')
       ctx.fillStyle = '#e0b47c'; ctx.fillRect(x + 2, y + 3, 12, 2)
       ctx.fillStyle = OUT; ctx.fillRect(x + 7, y + 11, 2, 4); ctx.fillRect(x + 4, y + 14, 8, 1)
+      fine(ctx, '#7a5236', x + 7.5, y + 11, 0.5, 3)
+      for (let i = 0; i < 3; i++) fine(ctx, 'rgba(60,30,10,0.25)', x + 2.5 + i * 3, y + 7.5 + (i % 2), 3, 0.5)
+      fine(ctx, '#f4f1e8', x + 3, y + 4, 4, 3); fine(ctx, '#4d7fd8', x + 3, y + 4, 4, 0.5); fine(ctx, '#8d96a8', x + 3.5, y + 5.5, 3, 0.5)
+      fine(ctx, '#d9524f', x + 10, y + 3.5, 2.5, 3); fine(ctx, '#7a4c2e', x + 10.5, y + 3.5, 1.5, 0.5)
       break
     case 'plant': {
       const kind = f.style ?? pal.plants
@@ -287,7 +329,9 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       }
       if (kind === 'pine') {
         rect(ctx, x + 6, y + 11, 4, 5, '#6a442a')
-        for (const [bx, by, bw] of [[5, -5, 6], [3, 0, 10], [1, 5, 14]]) { rect(ctx, x + bx, y + by, bw, 7, '#2f6b4a', '#1f4a38'); ctx.fillStyle = '#f4f8ff'; ctx.fillRect(x + bx + 1, y + by + 1, bw - 2, 1) }
+        for (const [bx, by, bw] of [[5, -5, 6], [3, 0, 10], [1, 5, 14]]) { rect(ctx, x + bx, y + by, bw, 7, '#2f6b4a', '#1f4a38'); ctx.fillStyle = '#f4f8ff'; ctx.fillRect(x + bx + 1, y + by + 1, bw - 2, 1)
+          for (let i = 1; i < bw - 1; i += 2) { fine(ctx, '#f4f8ff', x + bx + i, y + by + 2, 0.5, 0.5 + (i % 3) / 2); fine(ctx, '#1f4a38', x + bx + i + 0.5, y + by + 4.5, 0.5, 1.5) }
+        }
         break
       }
       if (kind === 'dome') {
@@ -303,7 +347,10 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       const blob = f.variant
         ? [[7, -4, 2, 13], [4, -1, 3, 9], [9, 0, 3, 9], [2, 3, 3, 6], [11, 3, 3, 6]]
         : [[3, 1, 10, 8], [5, -1, 6, 3], [2, 3, 2, 4], [12, 3, 2, 4]]
-      for (const [bx, by, bw, bh] of blob) rect(ctx, x + bx, y + by, bw, bh, leaf, dark)
+      for (const [bx, by, bw, bh] of blob) {
+        rect(ctx, x + bx, y + by, bw, bh, leaf, dark)
+        for (let i = 1; i < bw - 1; i += 2) for (let j = 1.5; j < bh - 1.5; j += 3) fine(ctx, i % 4 === 1 ? '#8fd68a' : dark, x + bx + i, y + by + j + (i % 3) / 2, 0.5, 1)
+      }
       break
     }
     case 'decor':
@@ -344,6 +391,9 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       rect(ctx, x - 1, y - 11, w + 2, 4, '#6a442a')
       rect(ctx, x + 7, y, w - 14, 15, '#241a20')
       rect(ctx, x + 11, y + 5, 10, 9, '#e8743b', null); rect(ctx, x + 13, y + 8, 6, 6, '#ffd23f', null)
+      for (let r = 0; r < 6; r++) for (let i = r % 2 ? 1 : 3; i < w - 2; i += 6) if (i < 5 || i > w - 10 || r === 0) fine(ctx, '#6f6c6c', x + i, y - 6 + r * 3.5, 3.5, 0.5)
+      for (const [dx, top] of [[11.5, 2.5], [15.5, 1], [19, 3.5]]) { fine(ctx, '#e8743b', x + dx, y + top, 1, 3); fine(ctx, '#ffd23f', x + dx + 0.5, y + top + 2.5, 0.5, 3) }
+      fine(ctx, '#fff3c4', x + 15, y + 10, 2, 2)
       ctx.fillStyle = '#6a442a'; ctx.fillRect(x + 9, y + 12, 14, 3)
       break
     case 'tent': {
@@ -361,6 +411,7 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
       rect(ctx, x, y + 1, w, 7, '#2f7c78')
       rect(ctx, x + 1, y + 6, w - 2, 7, '#4fb0aa')
       ctx.fillStyle = '#3d9690'; ctx.fillRect(x + w / 2, y + 7, 1, 5)
+      for (let i = x + 6; i < x + w - 5; i += 3) fine(ctx, '#66c4be', i, y + 8 + ((i % 2) * 1.5), 1, 0.5)
       rect(ctx, x, y + 3, 4, 11, '#2f7c78'); rect(ctx, x + w - 4, y + 3, 4, 11, '#2f7c78')
       ctx.fillStyle = '#245f5c'; ctx.fillRect(x + 1, y + 13, w - 2, 2)
       break
@@ -369,6 +420,7 @@ function paintFurniture(ctx: Ctx, f: Furniture, pal: Scene['palette']) {
 
 /** Paint order: floor, rugs and mats, walls and wall decor, then furniture from back to front. */
 export function paintRoom(ctx: Ctx, scene: Scene) {
+  ctx.setTransform(DETAIL, 0, 0, DETAIL, 0, 0)
   ctx.clearRect(0, 0, SCREEN_W, SCREEN_H)
   paintFloor(ctx, scene)
   const flat = scene.furniture.filter((f) => f.kind === 'rug' || f.kind === 'door' || f.kind === 'starfish')
@@ -377,7 +429,17 @@ export function paintRoom(ctx: Ctx, scene: Scene) {
   paintWalls(ctx, scene)
   wall.forEach((f) => paintFurniture(ctx, f, scene.palette))
   // a parasol goes over its desk
-  scene.furniture.filter((f) => !flat.includes(f) && !wall.includes(f)).sort((a, b) => a.y - b.y || Number(a.kind === 'parasol') - Number(b.kind === 'parasol')).forEach((f) => paintFurniture(ctx, f, scene.palette))
+  scene.furniture.filter((f) => !flat.includes(f) && !wall.includes(f)).sort((a, b) => a.y - b.y || Number(a.kind === 'parasol') - Number(b.kind === 'parasol')).forEach((f) => {
+    if (f.kind !== 'parasol') shadow(ctx, f)
+    paintFurniture(ctx, f, scene.palette)
+  })
+}
+
+/** A soft shadow where a thing meets the floor. */
+function shadow(ctx: Ctx, f: Furniture) {
+  const x = f.x * TILE, y = (f.y + f.h) * TILE
+  ctx.fillStyle = 'rgba(20,12,30,0.14)'; ctx.fillRect(x + 1, y - 1, f.w * TILE - 1, 2.5)
+  ctx.fillStyle = 'rgba(20,12,30,0.08)'; ctx.fillRect(x + 2.5, y + 1.5, f.w * TILE - 4, 1)
 }
 
 // ------------------------------------------------------------------ dynamic parts
@@ -442,13 +504,14 @@ function frameFor(w: World, c: Character, t: number): { frame: string; flip: boo
 function drawCharacter(ctx: Ctx, w: World, c: Character, look: Look, t: number) {
   const p = w.pixel(c)
   const f = frameFor(w, c, t)
-  const x = Math.round(p.x) + f.dx, y = Math.round(p.y) - 8 + f.dy
+  // Half room pixels: a smoother walk on the finer canvas.
+  const x = Math.round(p.x * DETAIL) / DETAIL + f.dx, y = Math.round(p.y * DETAIL) / DETAIL - 8 + f.dy
   const img = frameCanvas(f.frame, look)
   ctx.globalAlpha = c.alpha
-  if (!f.seated && w.pose(c) !== 'sofa') { ctx.fillStyle = 'rgba(20,12,30,0.22)'; ctx.fillRect(x + 4, y + 22, 8, 2) }
+  if (!f.seated && w.pose(c) !== 'sofa') { ctx.fillStyle = 'rgba(20,12,30,0.22)'; ctx.fillRect(x + 4, y + 22, 8, 2); ctx.fillRect(x + 3, y + 22.5, 10, 1) }
   if (img) {
-    if (f.flip) { ctx.save(); ctx.scale(-1, 1); ctx.drawImage(img as CanvasImageSource, -x - 16, y); ctx.restore() }
-    else ctx.drawImage(img as CanvasImageSource, x, y)
+    if (f.flip) { ctx.save(); ctx.scale(-1, 1); ctx.drawImage(img as CanvasImageSource, -x - FRAME_W, y, FRAME_W, FRAME_H); ctx.restore() }
+    else ctx.drawImage(img as CanvasImageSource, x, y, FRAME_W, FRAME_H)
   }
   if (f.seated) {  // the chair back hides the legs
     rect(ctx, Math.round(p.x) + 2, Math.round(p.y) + 11, 12, 5, '#3d4660')
@@ -600,8 +663,9 @@ function drawPet(ctx: Ctx, pet: Pet, t: number, o: RenderOpts) {
   const hop = pet.mood === 'cheer' && !still ? (Math.floor(t / 160) % 2) * 3 : 0
   const step = pet.mood === 'walk' ? Math.floor(t / 160) % 2 : 0
   const x = Math.round(at.x) + 2, y = Math.round(at.y) + 6 - hop - step
-  art.frames[pet.mood].forEach((row, dy) => [...row].forEach((ch, dx) => {
-    if (ch !== '.') px(ctx, x + (pet.left ? dx : row.length - 1 - dx), y + dy, art.colours[ch])
+  const colours = refinedPalette(art.colours, shade)
+  refine(art.frames[pet.mood]).forEach((row, dy) => [...row].forEach((ch, dx) => {
+    if (ch !== '.') fine(ctx, colours[ch], x + (pet.left ? dx : row.length - 1 - dx) / DETAIL, y + dy / DETAIL)
   }))
   if (pet.mood === 'sleep') drawText(ctx, 'Z', x + 9, y - 2 - (still ? 0 : Math.floor(t / 600) % 3), '#ffffff')
   if (o.antics?.burning()) drawText(ctx, '!', x + 4, y - 9, '#ffd23f')   // fire!
@@ -657,8 +721,9 @@ function drawActivity(ctx: Ctx, w: World, c: Character, taken: Box[]) {
 }
 
 export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o: RenderOpts = {}) {
+  ctx.setTransform(DETAIL, 0, 0, DETAIL, 0, 0)
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(room, 0, 0)
+  ctx.drawImage(room, 0, 0, SCREEN_W, SCREEN_H)
   if (o.light) { drawSky(ctx, w.scene, o.light); drawShafts(ctx, w.scene, o.light) }
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)

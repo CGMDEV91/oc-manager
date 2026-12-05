@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './art/sprites'
 import { agentCardData, CARD_H, CARD_SCALE, CARD_W, cardData, cardText, drawCard, type CardData, type Week } from './week'
+import { DETAIL } from './types'
 
 /** Agent cards shown at most; the most active first. */
 const MAX_AGENT_CARDS = 8
@@ -31,7 +32,7 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
   }
   return (
     <figure className="w-full max-w-[360px]">
-      <canvas ref={canvas} width={CARD_W} height={CARD_H} role="img" aria-label={cardText(data)} className="block w-full rounded-xl" style={{ imageRendering: 'pixelated' }} />
+      <canvas ref={canvas} width={CARD_W * DETAIL} height={CARD_H * DETAIL} role="img" aria-label={cardText(data)} className="block w-full rounded-xl" style={{ imageRendering: 'pixelated' }} />
       <figcaption className="mt-2 flex items-center justify-between gap-2">
         <span className="truncate text-sm font-semibold">{data.tool === undefined ? data.agentName : 'All agents'}</span>
         <button type="button" className="btn btn-sm" aria-label={`Download PNG of ${data.tool === undefined ? data.agentName : 'all agents'}`} onClick={download}>Download PNG</button>

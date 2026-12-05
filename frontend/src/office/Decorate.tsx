@@ -7,7 +7,7 @@ import {
   type Decor, type DecorItem, type Group,
 } from './decor'
 import { paintRoom, paintThing } from './render'
-import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Pt, type Scene } from './types'
+import { DETAIL, SCREEN_H, SCREEN_W, TILE, type Furniture, type Pt, type Scene } from './types'
 
 export type Decoration = { list: Decor[]; removed: string[] }
 
@@ -21,13 +21,14 @@ function Thumb({ it, palette }: { it: DecorItem; palette: Scene['palette'] }) {
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
+    ctx.setTransform(DETAIL, 0, 0, DETAIL, 0, 0)
     ctx.clearRect(0, 0, w, h)
     ctx.save()
     ctx.translate(4, 14)  // things reach above their tile (trees, the fireplace)
     paintThing(ctx, ghostOf(it, { x: 0, y: 0 }), palette)
     ctx.restore()
   }, [it, palette, w, h])
-  return <canvas ref={ref} aria-hidden width={w} height={h} className="h-10 w-auto" style={{ imageRendering: 'pixelated' }} />
+  return <canvas ref={ref} aria-hidden width={w * DETAIL} height={h * DETAIL} className="h-10 w-auto" style={{ imageRendering: 'pixelated' }} />
 }
 
 /** Draws the plan: the room, its grid, what is locked, where the thing fits and what the pointer is on. */
@@ -194,7 +195,7 @@ export default function Decorate({ scene, saved, unlocked, onApply }: {
         </p>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-3">
-            <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} role="img" aria-label={`Plan of ${scene.name}: ${removable.length} things that can be taken away, ${spots.length} places for the chosen thing`}
+            <canvas ref={canvas} width={SCREEN_W * DETAIL} height={SCREEN_H * DETAIL} role="img" aria-label={`Plan of ${scene.name}: ${removable.length} things that can be taken away, ${spots.length} places for the chosen thing`}
               className="block w-full max-w-[600px] rounded-xl" style={{ imageRendering: 'pixelated', cursor: 'pointer', background: '#0b0814' }}
               onPointerMove={(ev) => setHover(tileOf(ev))} onPointerLeave={() => setHover(null)} onClick={(ev) => click(tileOf(ev as unknown as React.PointerEvent<HTMLCanvasElement>))} />
             <p className="muted text-xs">{added.length} of {MAX_DECOR} added. {full ? 'Take something away to add more.' : usable ? `${spots.length} places for ${usable.label.toLowerCase()}. Click it again or press Escape to put it away.` : 'Nothing chosen: a click on the plan only takes things away.'}</p>

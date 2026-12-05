@@ -347,7 +347,7 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 
-**Your own art:** a character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`: 16x24 frames written as text, plus hair and accessory layers). A sheet with the same frame and layer names replaces the art without code changes; `validateSheet` reports what is missing. Rooms are JSON files in `frontend/src/office/scenes/`.
+**Your own art:** a character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`: 16x24 frames written as text, plus hair and accessory layers, shown with twice the detail). A sheet with the same frame and layer names replaces the art without code changes; `validateSheet` reports what is missing. Rooms are JSON files in `frontend/src/office/scenes/`.
 
 **OpenCode 1 and 2:** the same plugin works with OpenCode 1 (1.18.29 or newer) and OpenCode 2 (checked with 1.19.6 and 2.4.5). Sync writes it as `plugin` or `plugins`, whichever your version reads. After upgrading OpenCode, run `oc-manager update` (or **Sync now**) and restart OpenCode.
 

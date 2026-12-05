@@ -4,6 +4,7 @@ import { Select } from '../components/select'
 import ColourPicker from './ColourPicker'
 import { isUnlocked, REWARDS } from './unlocks'
 import { ACCESSORIES, defaultLook, frameCanvas, FRAME_H, FRAME_W, HAIR_STYLES, LOOK_OPTIONS, type Look } from './art/sprites'
+import { DETAIL } from './types'
 
 const COLOURS: [keyof typeof LOOK_OPTIONS, string][] = [
   ['skin', 'Skin'], ['hair', 'Hair'], ['top', 'Top'], ['pants', 'Trousers'], ['shoes', 'Shoes'], ['accent', 'Accessory colour'],
@@ -19,13 +20,13 @@ function Preview({ look }: { look: Look }) {
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
-    ctx.clearRect(0, 0, FRAME_W * 3, FRAME_H)
+    ctx.clearRect(0, 0, FRAME_W * 3 * DETAIL, FRAME_H * DETAIL)
     ;['stand-down', 'stand-left', 'stand-up'].forEach((frame, i) => {
       const img = frameCanvas(frame, look)
-      if (img) ctx.drawImage(img as CanvasImageSource, i * FRAME_W, 0)
+      if (img) ctx.drawImage(img as CanvasImageSource, i * FRAME_W * DETAIL, 0)
     })
   }, [look])
-  return <canvas ref={canvas} width={FRAME_W * 3} height={FRAME_H} role="img" aria-label="Character preview: front, side and back"
+  return <canvas ref={canvas} width={FRAME_W * 3 * DETAIL} height={FRAME_H * DETAIL} role="img" aria-label="Character preview: front, side and back"
     className="rounded-xl" style={{ width: FRAME_W * 3 * 5, height: FRAME_H * 5, imageRendering: 'pixelated', background: '#bfa072' }} />
 }
 

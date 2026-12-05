@@ -1,5 +1,7 @@
 /** Office tab: shared types. The event contract mirrors docs/pixel-office-plan.md §1 (OfficeEvent v1). */
 
+/** Canvas pixels per room pixel: the room is laid out in room pixels and painted with finer ones (ADR-031). */
+export const DETAIL = 2
 export const SCREEN_W = 240
 export const SCREEN_H = 160
 export const TILE = 16

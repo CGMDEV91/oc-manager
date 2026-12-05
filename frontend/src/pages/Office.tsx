@@ -24,14 +24,17 @@ import { sceneById, SCENES } from '../office/scenes'
 import SoundControl from '../office/SoundControl'
 import { createNotifier, loadSound, play, saveSound, unlockAudio, type SoundPrefs } from '../office/sounds'
 import { connectOffice, type StreamStatus } from '../office/stream'
-import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
+import { DETAIL, SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
 
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
 
 /** Large enough to read on any screen; beyond this the room only gets blurry-big. */
-const MAX_SCALE = 3
+const MAX_SCALE = 4
 
-/** Integer scale that fits the box: pixels stay sharp (no smoothing, no fractional scaling). */
+/** Nearest-neighbour only when every canvas pixel covers a whole number of screen pixels. */
+const sharp = (scale: number) => Number.isInteger((scale * (window.devicePixelRatio || 1)) / DETAIL)
+
+/** Integer number of screen pixels per room pixel that fits the box. */
 function useScale(box: React.RefObject<HTMLDivElement | null>) {
   const [scale, setScale] = useState(2)
   useEffect(() => {
@@ -238,7 +241,7 @@ export default function Office() {
             <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
               options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
           </div>
-          <div className="w-44">
+          <div className="w-48">
             <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
               options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
           </div>
@@ -248,7 +251,7 @@ export default function Office() {
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={prefs.pet} disabled={!loaded}
             onChange={(e) => change({ ...latest.current, pet: e.target.checked })} /> Pet</label>
           {prefs.pet && <>
-            <div className="w-40">
+            <div className="w-48">
               <Select label="Pet kind" value={prefs.petKind} onChange={(v) => change({ ...latest.current, petKind: v as PetKind })} options={PET_KINDS} />
             </div>
             <input className="input w-32" aria-label="Pet name" placeholder="Pet name" maxLength={12} value={prefs.petName} disabled={!loaded}
@@ -264,10 +267,10 @@ export default function Office() {
         </div>
         <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * MAX_SCALE }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
-            width={SCREEN_W} height={SCREEN_H} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
+            width={SCREEN_W * DETAIL} height={SCREEN_H * DETAIL} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.
             onPointerLeave={(ev) => { if (ev.pointerType !== 'touch' && engine.current) engine.current.pointer = null }}
-            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: 'pixelated', cursor: 'pointer' }} />
+            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: sharp(scale) ? 'pixelated' : 'auto', cursor: 'pointer' }} />
         </div>
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (

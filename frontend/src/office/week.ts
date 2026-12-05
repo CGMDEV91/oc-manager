@@ -2,6 +2,7 @@
  *  never has accounts, providers or models, and names of your own agents and tools only if you ask for them. */
 import { drawText, textWidth } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { DETAIL } from './types'
 
 export type Week = {
   from: string; to: string; tools: number; skills: number; subagents: number; turns: number; active_days: number
@@ -59,10 +60,11 @@ export const cardText = (d: CardData) => `${d.title}, ${d.range}. ${d.tool === u
 
 export const CARD_W = 240
 export const CARD_H = 160
-export const CARD_SCALE = 5
+export const CARD_SCALE = 6
 
 export function drawCard(ctx: CanvasRenderingContext2D, data: CardData, looks: Record<string, Look>) {
   const box = (x: number, y: number, w: number, h: number, fill: string) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h) }
+  ctx.setTransform(DETAIL, 0, 0, DETAIL, 0, 0)
   ctx.imageSmoothingEnabled = false
   box(0, 0, CARD_W, CARD_H, '#171230')
   box(3, 3, CARD_W - 6, CARD_H - 6, '#241d47')

@@ -7,6 +7,8 @@
  * Slots: . transparent, o outline, s/S skin/shade, h/H hair/shade, t/T top/shade, p/P pants/shade, b shoes,
  * e eyes, w highlight, a/A accessory/shade, g glass.
  */
+import { flatten, refine, refinedPalette } from './refine'
+import { DETAIL } from '../types'
 import { hash } from '../rng'
 
 export const FRAME_W = 16
@@ -310,16 +312,16 @@ function makeCanvas(w: number, h: number): Canvas | null {
   return c
 }
 
-/** A frame painted with a look, cached. Returns null where canvas is unavailable (tests). */
+/** A frame painted with a look at twice the grid's size, cached. Returns null where canvas is unavailable (tests). */
 export function frameCanvas(frame: string, look: Look, sheet: Sheet = DEFAULT_SHEET): Canvas | null {
   const k = `${sheet.id}|${frame}|${Object.values(paletteOf(look)).join()}|${look.hairStyle}|${look.accessory}`
   const hit = cache.get(k)
   if (hit) return hit
-  const cv = makeCanvas(FRAME_W, FRAME_H)
+  const cv = makeCanvas(FRAME_W * DETAIL, FRAME_H * DETAIL)
   const ctx = cv?.getContext('2d') as CanvasRenderingContext2D | null
   if (!cv || !ctx) return null
-  const pal = paletteOf(look)
-  for (const layer of layersOf(frame, look, sheet)) layer.forEach((row, y) => [...row].forEach((ch, x) => {
+  const pal = refinedPalette(paletteOf(look), shade)
+  refine(flatten(layersOf(frame, look, sheet))).forEach((row, y) => [...row].forEach((ch, x) => {
     if (ch === '.') return
     ctx.fillStyle = pal[ch]
     ctx.fillRect(x, y, 1, 1)

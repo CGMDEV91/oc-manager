@@ -332,3 +332,12 @@ is uppercase only.
   real bubbles are drawn above it. "Calm office" switches it off. Pets: critter, cat, dog, robot, with a short name.
 - **Consequences**: the fire stands for repeated turn errors or retries; failed tools are not reported by the plugin.
   A page opened in the middle of a turn starts counting its length from then.
+
+## ADR-031 — Twice the detail from the same grids
+- **Decision**: the room keeps its 240x160 layout (tiles, paths, decor, saved looks) and is painted on a 480x320
+  canvas. Characters and pets come from the same text grids, doubled with Scale2x, with a thinner outline and light
+  from the top left (`art/refine.ts`). Floors, walls and furniture add half-pixel details and contact shadows.
+  Text keeps the 5x7 font. The weekly card is drawn at twice its size too.
+- **Consequences**: no data migration and no new dependency. Custom sheets are still 16x24 grids. At display sizes
+  that are not a whole number of screen pixels per canvas pixel the browser smooths the room slightly. Isometric
+  view is a separate spike.
