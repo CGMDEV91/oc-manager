@@ -148,8 +148,10 @@ test('pings a working session until its turn ends, and stops pinging after clean
   assert.equal(pings(), after)
   await send('session.execution.started', { sessionID: S1 })
   cleanup()
+  await sleep(200)   // a ping that was due just before cleanup may still be on its way
+  const settled = pings()
   await sleep(350)
-  assert.equal(pings(), after)
+  assert.equal(pings(), settled)
 })
 
 test('never throws on odd events, and does nothing when switched off, without a token or for another computer', async () => {
