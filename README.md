@@ -309,6 +309,8 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 - **Sent:** states, opaque session IDs, agent, tool, skill, provider and model names, token counts and error codes. Only to this computer. Activity is kept in memory only.
 - **Stored for achievements:** counts per day and per agent name (tools, skills, subagents, turns, permission requests, recovered 429s) and how often each tool name was used per day. Erase them with **Reset progress**.
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
+- **Real time:** the light follows the hour of the timezone chosen in Settings. **Light** can fix a part of the day.
+- **Activity words:** READING, EDITING, RUNNING, WEB, DELEGATING or THINKING over each working agent.
 - **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
 - **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
 

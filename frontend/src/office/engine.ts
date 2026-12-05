@@ -5,7 +5,7 @@
  * - Honours prefers-reduced-motion (no wandering or walking, instant text, no wipes).
  */
 import type { Look } from './art/sprites'
-import { phaseOf, TINT, type Phase } from './daylight'
+import { clockIn, hourOf, lightAt, type Light, type Phase } from './daylight'
 import { DialogQueue } from './dialog'
 import type { Energy } from './energy'
 import { characterAt } from './labels'
@@ -22,8 +22,13 @@ export type EngineOptions = { seed?: number; reducedMotion?: boolean; looks?: Re
 export class OfficeEngine {
   world: World
   debug = false
-  /** Null: follow the clock. The demo can pick a time of day. */
+  /** Null: follow the clock. A fixed part of the day can be picked instead. */
   phase: Phase | null = null
+  /** Timezone of the settings; null follows this computer. */
+  timeZone: string | null = null
+  /** A word over each working character. */
+  activity = true
+  private lit: { key: string; at: number; light: Light } | null = null
   showPet = true
   pet: Pet
   looks: Record<string, Look>
@@ -162,9 +167,19 @@ export class OfficeEngine {
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, tint: TINT[this.phase ?? phaseOf(new Date().getHours())],
+      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity,
     })
     this.raf = requestAnimationFrame(this.frame)
+  }
+
+  /** Read once a second: the light changes slowly. */
+  private light(now: number): Light {
+    const key = `${this.phase}|${this.timeZone}`
+    if (!this.lit || this.lit.key !== key || now - this.lit.at > 1000) {
+      const clock = clockIn(this.timeZone)
+      this.lit = { key, at: now, light: lightAt(this.phase ? { ...clock, hour: hourOf(this.phase, clock.day) } : clock) }
+    }
+    return this.lit.light
   }
 
   private wipeAmount(now: number) {

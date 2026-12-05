@@ -1,6 +1,6 @@
 # Plan: Office 2.0, Claude Code support and an extensions store
 
-Status: proposal, 2026-12-05. Phases 1 and 2 are built (ADR-027, ADR-028); the rest is not. Each phase ends with tests, a review and a stop, as before.
+Status: proposal, 2026-12-05. Phases 1 to 3 are built (ADR-027 to ADR-029); the rest is not. Each phase ends with tests, a review and a stop, as before.
 The standing rules apply to all of it: no automatic account switching, credentials never leave the server, prompts
 and code never reach the Office, 100% original art, no new dependency without a reason.
 

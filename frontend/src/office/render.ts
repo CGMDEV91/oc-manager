@@ -5,17 +5,19 @@
  */
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
+import { drawGlow, drawShafts, drawSky } from './ambient'
+import type { Light } from './daylight'
 import { UNKNOWN, type Energy } from './energy'
 import { PET_COLOURS, PET_FRAMES, type Pet } from './pet'
 import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
-import type { Character, World } from './world'
+import { activityOf, type Character, type World } from './world'
 
 type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; tint?: string | null; pet?: Pet | null }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -610,9 +612,29 @@ function drawCup(ctx: Ctx, w: World, c: Character) {
   px(ctx, x + 4, y + 2, OUT)
 }
 
+/** Screens somebody is working at. */
+function litScreens(w: World) {
+  return w.scene.points.filter((p) => p.kind === 'pc' && [...w.chars.values()].some((c) => c.job?.point === p.id && c.job.stage === 'act' && w.pose(c).startsWith('sit')))
+    .map((p) => ({ x: p.at.x * TILE + 8, y: (p.at.y - 1) * TILE + 6 }))
+}
+
+/** A short word over a working character, from its state and tool name only. Left out where there is no room. */
+function drawActivity(ctx: Ctx, w: World, c: Character, taken: Box[]) {
+  const text = activityOf(c.act)
+  if (!text || c.bubble || c.alpha < 1) return
+  const p = w.pixel(c)
+  const bw = textWidth(text) + 4
+  const box = { x: Math.max(1, Math.min(SCREEN_W - bw - 1, Math.round(p.x) + 8 - Math.floor(bw / 2))), y: Math.max(1, Math.round(p.y) - 17), w: bw, h: 9 }
+  if (taken.some((o) => overlaps(o, box))) return
+  taken.push(box)
+  ctx.fillStyle = 'rgba(29,22,40,0.82)'; ctx.fillRect(box.x, box.y, box.w, box.h)
+  drawText(ctx, text, box.x + 2, box.y + 1, '#d9fff9')
+}
+
 export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o: RenderOpts = {}) {
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(room, 0, 0)
+  if (o.light) { drawSky(ctx, w.scene, o.light); drawShafts(ctx, w.scene, o.light) }
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   // The pet goes behind whoever stands further down the room.
@@ -624,13 +646,15 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   if (petDue) drawPet(ctx, o.pet!, t, !!o.reducedMotion)
   for (const c of chars) drawCup(ctx, w, c)
   // Over the room and its people, under the labels and the dialog, which must stay readable.
-  if (o.tint) { ctx.fillStyle = o.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }
+  if (o.light?.tint) { ctx.fillStyle = o.light.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }
+  if (o.light) drawGlow(ctx, w.scene, o.light, litScreens(w), t)
   for (const c of chars) {
     drawEnergy(ctx, w, c, o.energy?.get(c.id) ?? UNKNOWN)
     if (w.pose(c) === 'sleep') drawZzz(ctx, w, c, t, !!o.reducedMotion)
   }
   const taken: Box[] = drawLabel(ctx, w, chars, o)
   for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
+  if (o.activity) for (const c of chars) drawActivity(ctx, w, c, taken)
   if (o.debug) drawDebug(ctx, w)
   if (o.dialog) drawDialog(ctx, o.dialog)
   drawWipe(ctx, o.wipe ?? 0)

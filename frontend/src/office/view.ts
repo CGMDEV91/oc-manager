@@ -1,0 +1,17 @@
+/** How this browser likes to see the room: the light and the activity words. */
+import { PHASES, type Phase } from './daylight'
+
+const KEY = 'fam-office-view'
+export type View = { time: Phase | 'now'; words: boolean }
+
+export function loadView(): View {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '')
+    return { time: PHASES.some((p) => p.value === v.time) ? v.time : 'now', words: v.words !== false }
+  } catch {
+    return { time: 'now', words: true }
+  }
+}
+export function saveView(v: View) {
+  try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* private window: applies until reload */ }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { phaseOf } from '../office/daylight'
+import { clockIn, hourOf, lightAt, phaseOf, sunTimes } from '../office/daylight'
+import { activityOf } from '../office/world'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
 import type { EventType } from '../office/types'
@@ -45,5 +46,37 @@ describe('office life', () => {
       if (w.chars.get('a')!.cupUntil > w.now) cups++
     }
     expect(cups).toBeGreaterThan(0)
+  })
+})
+
+describe('light of the real clock', () => {
+  it('reads the clock of the chosen timezone and survives an unknown one', () => {
+    const date = new Date('2026-12-05T12:30:00Z')
+    expect(clockIn('Europe/Madrid', date).hour).toBe(13.5)
+    expect(clockIn('America/New_York', date).hour).toBe(7.5)
+    expect(clockIn('Nowhere/Land', date).hour).toBe(date.getHours() + date.getMinutes() / 60)
+  })
+
+  it('moves sunrise and sunset with the season and changes smoothly', () => {
+    const summer = sunTimes(172), winter = sunTimes(355)
+    expect(summer.set - summer.rise).toBeGreaterThan(14.5)
+    expect(winter.set - winter.rise).toBeLessThan(9.5)
+    const at = (hour: number) => lightAt({ hour, day: 172 })
+    expect(at(13)).toMatchObject({ tint: null, night: false, glow: 0 })
+    expect(at(2)).toMatchObject({ night: true, glow: 1 })
+    for (let h = 0.1; h < 24; h += 0.1) expect(Math.abs(at(h).glow - at(h - 0.1).glow)).toBeLessThan(0.12)
+    for (const day of [1, 172]) {
+      expect(lightAt({ hour: hourOf('day', day), day }).night).toBe(false)
+      expect(lightAt({ hour: hourOf('night', day), day }).night).toBe(true)
+    }
+  })
+
+  it('names the activity from the state and the tool only', () => {
+    const act = { work: 'reading' as const, workDebt: false, waiting: null, error: null, skill: null, leisure: false, asleep: false, ended: false, lastTs: 0 }
+    expect(activityOf(act)).toBe('READING')
+    expect(activityOf({ ...act, work: 'working', tool: 'task' })).toBe('DELEGATING')
+    expect(activityOf({ ...act, tool: 'webfetch' })).toBe('WEB')
+    expect(activityOf({ ...act, waiting: 'permission' })).toBeNull()
+    expect(activityOf({ ...act, work: null })).toBeNull()
   })
 })

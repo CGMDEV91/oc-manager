@@ -5,7 +5,9 @@ import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
 import Achievements, { demoProgress, levelOf, topLevel, useProgress } from '../office/Achievements'
 import { isUnlocked } from '../office/unlocks'
-import { PHASES, type Phase } from '../office/daylight'
+import { PHASES } from '../office/daylight'
+import { api } from '../services/api'
+import { loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
 import WeekCard from '../office/WeekCard'
@@ -78,7 +80,9 @@ export default function Office() {
   const [target, setTarget] = useState<string>(DEMO_SESSIONS[0].id)
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
-  const [time, setTime] = useState<Phase | 'now'>('now')
+  const [view, setView] = useState(loadView)
+  const changeView = (next: View) => { setView(next); saveView(next) }
+  const [timeZone, setTimeZone] = useState<string | null>(null)
   const [generation, setGeneration] = useState(0)
   const [mode, setMode] = useState<'live' | 'demo'>('live')
   const [status, setStatus] = useState<StreamStatus>('connecting')
@@ -178,7 +182,15 @@ export default function Office() {
 
   useEffect(() => { demo.current?.setRandom(random) }, [random, generation, mode])
   useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
-  useEffect(() => { if (engine.current) engine.current.phase = mode === 'demo' && time !== 'now' ? time : null }, [time, generation, mode])
+  // The room follows the timezone chosen in Settings; until it is known, this computer's clock.
+  useEffect(() => { api('/settings').then((s) => setTimeZone(s?.timezone ?? null), () => undefined) }, [])
+  useEffect(() => {
+    const e = engine.current
+    if (!e) return
+    e.phase = view.time === 'now' ? null : view.time
+    e.timeZone = timeZone
+    e.activity = view.words
+  }, [view, timeZone, generation, mode])
 
   // The agent goes with every event, so a character that left can come back.
   useEffect(() => {
@@ -221,7 +233,13 @@ export default function Office() {
             <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
               options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
           </div>
+          <div className="w-44">
+            <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
+              options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
+          </div>
           <SoundControl value={sound} onChange={changeSound} />
+          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={view.words}
+            onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={prefs.pet} disabled={!loaded}
             onChange={(e) => change({ ...latest.current, pet: e.target.checked })} /> Pet</label>
           {mode === 'live' && (
@@ -265,10 +283,6 @@ export default function Office() {
           <div className="min-w-56">
             <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
             <Select label="Character" value={target} onChange={setTarget} options={live} />
-          </div>
-          <div className="min-w-40">
-            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Time of day</span>
-            <Select label="Time of day" value={time} onChange={(v) => setTime(v as Phase | 'now')} options={[{ value: 'now', label: 'Your clock' }, ...PHASES]} />
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} /> Random activity</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Show walkable grid</label>

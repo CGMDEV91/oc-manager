@@ -22,6 +22,8 @@ type Leisure = 'coffee' | 'plant' | 'sofa' | 'chat' | 'meeting'
 /** What the session is doing, as far as the events tell. Last write wins. */
 export type Activity = {
   work: ToolCategory | null
+  /** Name of the tool in use, for the activity word. */
+  tool?: string
   /** The character still owes one visible bout of typing for work that came and went in milliseconds. */
   workDebt: boolean
   waiting: 'permission' | 'question' | null
@@ -83,6 +85,17 @@ export type Narrate = (text: string) => void
 
 const newActivity = (): Activity => ({ work: null, workDebt: false, waiting: null, error: null, skill: null, leisure: false, asleep: false, ended: false, lastTs: 0 })
 const LABEL_RE = /[^A-Z0-9_-]/g
+
+/** What the character is doing, in a word. Waiting and errors have their own bubble. */
+export function activityOf(a: Activity): string | null {
+  if (a.waiting || a.error || a.asleep || a.ended) return null
+  if (a.skill) return 'SKILL'
+  if (!a.work) return null
+  const tool = a.tool?.toLowerCase() ?? ''
+  if (tool === 'task' || tool === 'subagent') return 'DELEGATING'
+  if (tool.startsWith('web')) return 'WEB'
+  return { reading: 'READING', writing: 'EDITING', running: 'RUNNING', working: 'THINKING' }[a.work]
+}
 
 export class World {
   readonly grid: Grid
@@ -170,6 +183,7 @@ export class World {
         a.leisure = false
         break
       case 'tool.start': {
+        a.tool = ev.tool
         const cat = toolCategory(ev.tool)
         if (cat !== a.work && cat !== 'working') this.narrate(`${name} IS ${cat.toUpperCase()}.`)
         a.work = cat
@@ -179,6 +193,7 @@ export class World {
         break
       }
       case 'tool.end':
+        a.tool = undefined
         if (a.work) a.work = 'working'
         break
       case 'skill.start':
@@ -211,6 +226,7 @@ export class World {
           if (!a.error || a.error.retry) this.narrate(`${name} IS DONE.`)
         }
         a.work = null
+        a.tool = undefined
         a.waiting = null
         if (a.error?.retry) a.error = null  // the retry worked
         break
@@ -234,6 +250,7 @@ export class World {
       const wasBusy = !!a.work
       a.ended = false
       a.lastTs = s.ts
+      a.tool = s.tool
       a.work = s.busy ? (s.tool ? toolCategory(s.tool) : a.work ?? 'working') : null
       if (s.busy) { a.workDebt = true; a.leisure = false }
       else if (wasBusy) a.leisure = true

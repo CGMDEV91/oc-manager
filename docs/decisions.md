@@ -317,3 +317,10 @@ is uppercase only.
     a session that is gone are ignored.
 - **Consequences**: a plain `claude` is not shown. No token counts for Claude Code in the Office (they would need the
   transcript, which is never read); the Usage page has them. In print mode the last hooks may not run before exit.
+
+## ADR-029 — The room's light follows the real time; a word says what each agent does
+- **Decision**: the timezone of Settings gives the hour. Sunrise and sunset use a fixed mid-latitude northern curve,
+  because no location is asked for. Windows, sun, moon, sun shafts, lamp and screen glow and the wall clock are drawn
+  per frame. Rooms painted with stars stay dark. A fixed part of the day and the activity words are remembered per
+  browser. The word comes from the state and the tool name only.
+- **Consequences**: in the southern hemisphere the season of the daylight is reversed.
