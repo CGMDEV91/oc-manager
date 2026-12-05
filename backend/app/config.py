@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Public model catalogue OpenCode itself uses; only read for context/output limits the provider does not report.
     models_catalog_url: str = "https://models.dev/api.json"
+    # Official MCP Registry, read only when the Store page is used.
+    mcp_registry_url: str = "https://registry.modelcontextprotocol.io"
     gemini_pricing_url: str = "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
     upstream_timeout_s: float = 300.0
 

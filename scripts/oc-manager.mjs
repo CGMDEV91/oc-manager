@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { choose, claudeEnv, officeSettings, parseArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -125,6 +125,11 @@ async function officeArgs(given, childEnv) {
   return ['--settings', file]
 }
 
+function storeArgs() {
+  const file = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'claude-mcp.json')
+  try { return mcpArgs(file, fs.readFileSync(file, 'utf8')) } catch { return [] }   // nothing installed yet
+}
+
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
   if (rest[0] === 'desktop') {
@@ -143,7 +148,7 @@ async function claude() {
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
   const bin = process.env.FAM_CLAUDE_BIN || 'claude'
   const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
-  const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...own.rest]
+  const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...storeArgs(), ...own.rest]
   const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...claudeArgs]] : [bin, claudeArgs]
   const child = spawnSync(cmd, args, { stdio: 'inherit', env: childEnv })
   if (child.error?.code === 'ENOENT') {

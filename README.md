@@ -300,6 +300,16 @@ Prefer light mode? Click the ☀️ button in the top right.
 
 ---
 
+## 🧩 Store (MCP servers)
+
+**Store** lists the servers of the official [MCP Registry](https://registry.modelcontextprotocol.io) with search and filters. Press **Download catalogue** once (a few minutes). Open a server to see what it runs or connects to and its safety notes, then install it in OpenCode, Claude Code or both. **Installed** disables, updates or removes them.
+
+- Only this app's own config files are written. In Claude Code the servers load when you start it with `oc-manager claude`.
+- Keys are not stored: set the environment variables each server names in the terminal where you start OpenCode or Claude Code.
+- Local servers need `npx`, `uvx` or Docker on that computer.
+- The review reads only the published description, not the code. Install what you trust.
+- Skills and agents are not available yet.
+
 ## 🕹 The Office tab
 
 Each OpenCode session appears as a character; point at it (or tap it) to see its agent name, with a **↳** badge for subagents. Click it (or its button under the room) for its account, model, state, tool or skill, session tokens, quota left and last error code. A session leaves the office 2 minutes after it was last used (also if OpenCode is closed). Provider and model are shown for any model; ones that are not served by this app have no account or quota. A small bar under each character is the quota left of its model (the tightest known limit; grey when none is known), and one whose account is blocked by the provider sleeps with **Zzz** until it recovers: at its PC while it works, at the drawer when it uses a skill, with a yellow **!** when it waits for your permission and a red bubble with the error code when something fails. **Demo** lets you try every behaviour without OpenCode.

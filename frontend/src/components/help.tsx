@@ -118,6 +118,18 @@ export const HELP = {
       <p>Only states, IDs, agent, tool, skill and model names, token counts and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>
   ),
+  store: (
+    <>
+      <p>MCP servers give your agents new tools. This list is a copy of the official MCP Registry, downloaded when you ask and renewed daily while you use this page.</p>
+      <ul>
+        <li><b>Official</b>: published by the protocol project. <b>Verified domain</b>: the publisher proved they own the domain in the name. <b>Community</b>: published from a GitHub account. None of these means the code was reviewed.</li>
+        <li><b>Local</b> servers are programs that run on your computer (npx, uvx or Docker must be installed where OpenCode or Claude Code run). <b>Remote</b> ones are web services.</li>
+        <li>The registry has no download counts or categories, so there is no ordering or filter by them.</li>
+        <li>Installing writes only to this app's own files. In Claude Code the servers are available when you start it with <code>oc-manager claude</code>.</li>
+      </ul>
+    </>
+  ),
+  installed: <p>Choose where each server is used, disable it without losing it, update it when the Store has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p>,
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>

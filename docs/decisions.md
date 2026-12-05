@@ -341,3 +341,19 @@ is uppercase only.
 - **Consequences**: no data migration and no new dependency. Custom sheets are still 16x24 grids. At display sizes
   that are not a whole number of screen pixels per canvas pixel the browser smooths the room slightly. Isometric
   view is a separate spike.
+
+## ADR-032 — Extensions store, first part: MCP servers
+- **Source**: the official MCP Registry (`/v0.1/servers`, latest versions), made for aggregators. Downloaded only
+  when the user asks, renewed at most daily while the Store is open, one request at a time. Cached in SQLite
+  (about 80,000 entries on 2026-12-05) and left out of backups.
+- **Install**: written to the app's own OpenCode config (`mcp`, or `mcp.servers` for 2.x) and to `claude-mcp.json`,
+  which `oc-manager claude` passes with `--mcp-config`. The user's files are only read, to avoid reusing a name.
+- **Untrusted input**: published strings with braces or `$` are refused, because both apps expand placeholders.
+  Package names, flags, URLs and variable names are checked. `FAM_*` can never be requested. Remote headers read
+  new `MCP_*` variables.
+- **Keys** are never stored: configs name environment variables the user sets.
+- **Review**: static checks of the published description only; code and tool descriptions are not read, and no
+  scanner runs. Servers needing typed arguments or URL variables are shown as manual setup.
+- **Not offered**: ordering by installs or a category filter, since the registry has neither.
+- **Not built yet**: skills and agents. They need files in the user's skill and agent folders, which the container
+  can only read today.

@@ -60,6 +60,11 @@ export function claudeEnv(base, { url, token, choice }) {
   return env
 }
 
+/** Adds the MCP servers installed from the Store, next to the user's own. `=` keeps the option from taking what follows. */
+export function mcpArgs(file, text) {
+  try { return Object.keys(JSON.parse(text).mcpServers ?? {}).length ? [`--mcp-config=${file}`] : [] } catch { return [] }
+}
+
 /** Settings for `claude --settings`: they add our Office hook to this run, next to the user's own hooks. */
 export function officeSettings(node, script) {
   const quoted = (v) => `"${v.replaceAll('\\', '/')}"`

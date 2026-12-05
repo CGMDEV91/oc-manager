@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.logging_setup import log
-from app.services import model_registry, sections
+from app.services import mcp_store, model_registry, sections
 
 logger = logging.getLogger("fam.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
 TOKEN_ENV = "FAM_API_TOKEN"
+CLAUDE_MCP_FILE = "claude-mcp.json"   # passed to Claude Code by `oc-manager claude`
 PLUGIN_SOURCE = Path(__file__).resolve().parent.parent / "opencode_plugin"
 PLUGIN_ENTRY = "./plugins/fam-office"   # relative to the config file that names it, so a copy works anywhere
 
@@ -113,7 +114,7 @@ def _v2_model(a) -> dict:
 
 
 def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list[str] | None,
-                 user_disabled: list[str] | None, allowed_dirs: str = "") -> dict:
+                 user_disabled: list[str] | None, allowed_dirs: str = "", mcp: list | None = None) -> dict:
     """One OpenCode provider per section (ADR-023). The free section is always written so its IDs stay stable."""
     groups: dict[str, tuple[sections.Section, list]] = {}
     free = sections.section_for(settings, "gemini")
@@ -141,7 +142,25 @@ def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list
                                              "options": {"baseURL": root + sec.path, "apiKey": "{env:%s}" % TOKEN_ENV},
                                              "models": {a.alias_id: _v1_model(a) for a in items}}
                            for sec, items in groups.values()}
+    if mcp:  # installed from the Store; OpenCode merges them with the user's own servers
+        entries = {i.key: mcp_store.opencode_entry(i.key, i.spec) for i in mcp}
+        cfg["mcp"] = {"servers": entries} if fmt == "v2" else {k: {**v, "enabled": True} for k, v in entries.items()}
     return cfg
+
+
+def user_mcp_names(settings: Settings) -> set[str]:
+    """Names of the user's own MCP servers (read only), so an install never replaces one of them."""
+    names: set[str] = set()
+    folders = [str(settings.opencode_global_config_dir), settings.opencode_extra_global_config_dir]
+    for folder in (f for f in folders if f):
+        for name in ("config.json", "opencode.json", "opencode.jsonc"):
+            try:
+                cfg = json.loads(strip_jsonc((Path(folder).expanduser() / name).read_text(encoding="utf-8")))
+                mcp = cfg.get("mcp") or {}
+                names |= set(mcp.get("servers") or {}) | set(mcp)
+            except (ValueError, OSError, AttributeError):
+                continue
+    return names
 
 
 def _folder_patterns(dirs: str) -> list[str]:
@@ -204,7 +223,7 @@ def preview(session: Session, settings: Settings) -> tuple[dict, str, str]:
     fmt, src = detect_format(settings)
     enabled, disabled = read_user_provider_filters(settings.opencode_global_config_dir)
     return build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
-                        settings.opencode_allowed_dirs), fmt, src
+                        settings.opencode_allowed_dirs, mcp_store.installed(session, "opencode")), fmt, src
 
 
 def sync(session: Session, settings: Settings) -> SyncResult:
@@ -212,6 +231,7 @@ def sync(session: Session, settings: Settings) -> SyncResult:
     try:
         cfg, fmt, src = preview(session, settings)
         write_config(settings, path, cfg)
+        atomic_write_json(path.parent / CLAUDE_MCP_FILE, mcp_store.claude_config(session))
         models = sorted(f"{pid}/{m}" for pid, prov in (cfg.get("provider") or cfg.get("providers")).items()
                         for m in prov["models"])
         res = SyncResult(True, str(path), fmt, src, models, cfg.get("enabled_providers"))
@@ -232,8 +252,10 @@ def _sync_extra(session: Session, settings: Settings, fmt: str, res: SyncResult)
         if settings.opencode_extra_global_config_dir:
             enabled, disabled = read_user_provider_filters(Path(settings.opencode_extra_global_config_dir))
         cfg = build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
-                           settings.opencode_extra_allowed_dirs)
-        write_config(settings, Path(settings.opencode_extra_config_path).expanduser(), cfg)
+                           settings.opencode_extra_allowed_dirs, mcp_store.installed(session, "opencode"))
+        extra = Path(settings.opencode_extra_config_path).expanduser()
+        write_config(settings, extra, cfg)
+        atomic_write_json(extra.parent / CLAUDE_MCP_FILE, mcp_store.claude_config(session))
     except Exception as exc:  # the main file is already written
         res.extra_error = f"{type(exc).__name__}: {exc}"
         log(logger, logging.ERROR, "opencode_extra_sync_failed", error=res.extra_error)

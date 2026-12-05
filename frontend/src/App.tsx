@@ -3,11 +3,13 @@ import { Icon, Logo, type IconName } from './components/icons'
 import { useLoad } from './hooks/useLoad'
 import Accounts from './pages/Accounts'
 import Errors from './pages/Errors'
+import Installed from './pages/Installed'
 import Login from './pages/Login'
 import Models from './pages/Models'
 import Notifications from './pages/Notifications'
 import Office from './pages/Office'
 import Settings from './pages/Settings'
+import Store from './pages/Store'
 import Summary from './pages/Summary'
 import Usage from './pages/Usage'
 import { api, ApiError, setUnauthorizedHandler } from './services/api'
@@ -19,6 +21,8 @@ const PAGES = {
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   office: { label: 'Office', icon: 'office', component: Office },
+  store: { label: 'Store', icon: 'store', component: Store },
+  installed: { label: 'Installed', icon: 'download', component: Installed },
   notifications: { label: 'Notifications', icon: 'bell', component: Notifications },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
 } satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element }>
