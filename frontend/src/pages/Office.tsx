@@ -14,6 +14,8 @@ import { modelKey, useModels } from '../office/useModels'
 import LookEditor from '../office/LookEditor'
 import { DEFAULT_PREFS, loadAgents, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
 import { sceneById, SCENES } from '../office/scenes'
+import SoundControl from '../office/SoundControl'
+import { createNotifier, loadSound, play, saveSound, unlockAudio, type SoundPrefs } from '../office/sounds'
 import { connectOffice, type StreamStatus } from '../office/stream'
 import { SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
 
@@ -85,6 +87,17 @@ export default function Office() {
   const latest = useRef(prefs)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const progress = useProgress()
+  const [sound, setSound] = useState<SoundPrefs>(loadSound)
+  const hearing = useRef(sound)
+  hearing.current = sound
+  const changeSound = (next: SoundPrefs) => { setSound(next); saveSound(next) }
+  // Left on from an earlier visit: the browser waits for a first click before it lets the page make noise.
+  useEffect(() => {
+    if (!sound.on) return
+    window.addEventListener('pointerdown', unlockAudio)
+    window.addEventListener('keydown', unlockAudio)
+    return () => { window.removeEventListener('pointerdown', unlockAudio); window.removeEventListener('keydown', unlockAudio) }
+  }, [sound.on])
   // The demo shows made-up levels; what can be chosen always follows the real ones.
   const shownProgress = mode === 'demo' && progress.real ? demoProgress(progress.real) : progress.real
 
@@ -131,14 +144,15 @@ export default function Office() {
     engine.current = e
     setSessions(new Map())
     setSelected(null)
-    const d = mode === 'demo' ? new Demo((ev) => { e.apply(ev); setSessions((old) => applyInfo(old, ev)) }) : null
+    const notifier = createNotifier((cue) => { if (hearing.current.on) play(cue, hearing.current.volume) })
+    const d = mode === 'demo' ? new Demo((ev) => { notifier.event(ev); e.apply(ev); setSessions((old) => applyInfo(old, ev)) }) : null
     demo.current = d
     if (canvas.current) e.attach(canvas.current)
     d?.start()
     const ids = new Set<string>()
     const disconnect = mode === 'live' ? connectOffice({
-      snapshot: (sessions) => { ids.clear(); sessions.forEach((s) => ids.add(s.session)); setCount(ids.size); seen(sessions.map((s) => s.agent)); e.sync(sessions); setSessions(fromSnapshot(sessions)) },
-      event: (ev) => { if (ev.type === 'session.end') ids.delete(ev.session); else ids.add(ev.session); setCount(ids.size); seen([ev.agent]); e.apply(ev); setSessions((old) => applyInfo(old, ev)) },
+      snapshot: (sessions) => { notifier.snapshot(sessions); ids.clear(); sessions.forEach((s) => ids.add(s.session)); setCount(ids.size); seen(sessions.map((s) => s.agent)); e.sync(sessions); setSessions(fromSnapshot(sessions)) },
+      event: (ev) => { notifier.event(ev); if (ev.type === 'session.end') ids.delete(ev.session); else ids.add(ev.session); setCount(ids.size); seen([ev.agent]); e.apply(ev); setSessions((old) => applyInfo(old, ev)) },
       status: setStatus,
     }) : null
     const onMotion = () => e.setReducedMotion(!!mq?.matches)
@@ -190,6 +204,7 @@ export default function Office() {
             <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
               options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
           </div>
+          <SoundControl value={sound} onChange={changeSound} />
           {mode === 'live' && (
             <span role="status" className="muted ml-auto text-xs">
               {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}
