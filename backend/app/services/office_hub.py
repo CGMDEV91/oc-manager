@@ -29,10 +29,14 @@ class SessionState:
     skill: str | None = None
     wait: str | None = None          # "permission" | "question"
     error: dict | None = None        # {"code": 429 | "ERR", "retry": bool}
+    last_code: int | str | None = None   # kept after the error is over, for the details panel
+    provider: str | None = None
+    model: str | None = None
+    tokens: dict | None = None
 
     def public(self) -> dict:
         data = {"session": self.session, "ts": self.ts, "busy": self.busy}
-        for key in ("parent", "agent", "tool", "skill", "wait", "error"):
+        for key in ("parent", "agent", "tool", "skill", "wait", "error", "last_code", "provider", "model", "tokens"):
             if (value := getattr(self, key)) is not None:
                 data[key] = value
         return data
@@ -113,6 +117,11 @@ class OfficeHub:
             state.wait = None
         elif kind == "error":
             state.error = {"code": event.get("code", "ERR"), "retry": bool(event.get("retry"))}
+            state.last_code = state.error["code"]
+        elif kind == "usage":
+            # A model change replaces both ids; one that could not be sent leaves them unknown, not stale.
+            state.provider, state.model = event.get("provider"), event.get("model")
+            state.tokens = event.get("tokens", state.tokens)
         self._publish(event)
 
     # ---------------------------------------------------------------- lifetime

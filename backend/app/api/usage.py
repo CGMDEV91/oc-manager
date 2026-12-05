@@ -123,14 +123,7 @@ def live(db: Session = Depends(get_db), settings: Settings = Depends(get_app_set
         for model in models:
             windows = []
             for dim in LIVE_DIMS:
-                used, resets = quota_manager.live_used(db, acc.id, model, dim, now)
-                qs = states.get((model, dim))
-                limit = qs.effective_limit if qs else None
-                blocked = qs.blocked_until if qs and qs.blocked_until and quota_manager.as_utc(qs.blocked_until) > now else None
-                windows.append({"dimension": dim.value, "window": "minute" if dim in MINUTE_DIMS else "quota_day",
-                                "used": used, "limit": limit, "limit_source": qs.source.value if qs and limit else None,
-                                "percent": round(used * 100 / limit, 1) if limit else None,
-                                "resets_at": blocked or (None if dim in MINUTE_DIMS else resets), "blocked_until": blocked})
+                windows.append(quota_manager.window_status(db, acc.id, model, dim, states.get((model, dim)), now))
             out_models.append({"model": model, "aliases": [a.alias_id for a in aliases if a.upstream_model == model],
                                "windows": windows,
                                "totals": {k: by_pair[k].get((acc.id, model), empty) for k in periods}})

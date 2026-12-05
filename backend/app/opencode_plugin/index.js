@@ -1,8 +1,8 @@
 // OpenCode plugin of OpenCode Accounts Manager: tells the local Office tab what each session is doing.
 // This file is copied next to the app's own OpenCode config by "sync". Do not edit the copy.
 //
-// Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill names and an
-// error code leave OpenCode: never prompts, titles, arguments, output, paths, messages or keys.
+// Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill/provider/model
+// names, token counts and an error code leave OpenCode: never prompts, titles, arguments, output, paths, messages or keys.
 //
 // Safety (docs/research.md 5.3): only the `event` hook is used, nothing here throws, nothing is printed and no hook
 // ever waits for the network. If the server is down, events are dropped.
@@ -25,6 +25,8 @@ const URGENT = new Set(['idle', 'error', 'wait.permission', 'wait.question', 'wa
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const TOOL = /^[A-Za-z0-9_.:-]{1,48}$/
 const SKILL = /^[A-Za-z0-9_.:-]{1,64}$/
+// At most one "/", and never first: a local model may be configured with a file path, which must not leave.
+const MODEL = /^(?=.{1,96}$)[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$/
 
 const id = (v) => (typeof v === 'string' && ID.test(v) ? v : undefined)
 const named = (v, re) => (typeof v === 'string' && re.test(v) ? v : undefined)
@@ -33,6 +35,7 @@ const agentName = (v) => {
   const name = v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32)
   return name || undefined
 }
+const count = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0)
 const status = (v) => (Number.isInteger(v) && v >= 100 && v <= 599 ? v : 'ERR')
 
 const remember = (map, key, value) => {
@@ -54,6 +57,7 @@ export default async function famOffice(input, options) {
     const sessions = new Map()  // id -> { agent, parent, busyAt }
     const tools = new Map()     // callID -> 'tool' | 'skill', removed when it ends
     const done = new Map()      // callIDs already ended
+    const messages = new Map()  // assistant message id -> its token counts
     let seq = 0, timer = null, sending = false, failures = 0, openUntil = 0
 
     const post = async (target, body) => {
@@ -140,6 +144,25 @@ export default async function famOffice(input, options) {
       emit('idle', sid)
     }
 
+    // Model and tokens of a session. Every step of a turn is its own message, updated several times: the total is
+    // the sum of the latest figures of each one, since this OpenCode process started.
+    const usage = (info) => {
+      const sid = id(info.sessionID), message = id(info.id)
+      if (!sid || !message) return
+      const state = session(sid)
+      const t = info.tokens ?? {}
+      const now = [count(t.input) + count(t.cache?.write), count(t.output), count(t.reasoning), count(t.cache?.read)]
+      const before = messages.get(message) ?? [0, 0, 0, 0]
+      remember(messages, message, now)
+      state.tokens = (state.tokens ?? [0, 0, 0, 0]).map((total, i) => total + now[i] - before[i])
+      const [input, output, reasoning, cached] = state.tokens
+      const extra = { provider: named(info.providerID, MODEL), model: named(info.modelID, MODEL), tokens: { input, output, reasoning, cached } }
+      const key = JSON.stringify(extra)
+      if (key === state.usage) return
+      state.usage = key
+      emit('usage', sid, extra)
+    }
+
     const toolPart = (part) => {
       const sid = id(part.sessionID), call = part.callID, phase = part.state?.status
       if (!sid || typeof call !== 'string' || done.has(call)) return
@@ -183,6 +206,7 @@ export default async function famOffice(input, options) {
           const own = id(p.info?.sessionID)
           const agent = p.info?.role === 'user' ? agentName(p.info.agent) : undefined
           if (own && agent) session(own).agent = agent  // sent with the next event
+          if (p.info?.role === 'assistant') usage(p.info)
           return
         }
         case 'session.status':

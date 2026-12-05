@@ -234,6 +234,11 @@ with mocked responses.
 - **Privacy by schema.** Only states, opaque ids, agent, tool and skill names and an error code. The plugin builds
   each event field by field and the server rejects anything else without echoing or logging it.
 - **Nothing about activity is stored.** The hub is in memory; only the room, the looks and the agent names are saved.
+- **Details of a character.** Every assistant message of OpenCode carries its provider, model and tokens (checked on
+  1.19.6, subagents too; each step of a turn is its own message). The plugin adds them up per session and sends a
+  `usage` event. Model ids that look like file paths are not sent. The account is not guessed: every model of this
+  app belongs to one account, so `GET /api/office/model` resolves it, and reuses the quota windows of the Usage page.
+  Model ids and token counts are a deliberate addition to what the Office transmits, still never stored.
 - **Agent names come from OpenCode itself.** After its first event the plugin calls `client.app.agents()` (checked on
   1.19.6: built-in, global custom and hidden internal agents, with a `hidden` flag) and posts only the names of the
   visible ones to `POST /office/agents`. Reading agent files would miss other ways of defining them. Instances of

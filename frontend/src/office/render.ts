@@ -13,7 +13,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
+export type RenderOpts = { selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -394,10 +394,9 @@ function drawCharacter(ctx: Ctx, w: World, c: Character, look: Look, t: number) 
 type Box = { x: number; y: number; w: number; h: number }
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1
 
-/** Name tag of the character under the pointer, if any. Returns where it is, so that bubbles stay off it. */
-function drawLabel(ctx: Ctx, w: World, chars: Character[], pointer: RenderOpts['pointer']): Label[] {
-  if (!pointer) return []
-  const id = characterAt(chars.map((c) => ({ id: c.id, pos: w.pixel(c) })), pointer)
+/** Name tag of the character under the pointer, or of the selected one. Returns where it is, so that bubbles stay off it. */
+function drawLabel(ctx: Ctx, w: World, chars: Character[], { pointer, selected }: RenderOpts): Label[] {
+  const id = (pointer && characterAt(chars.map((c) => ({ id: c.id, pos: w.pixel(c) })), pointer)) ?? selected
   const c = id ? w.chars.get(id) : undefined
   if (!c) return []
   const sub = !!c.parent
@@ -499,7 +498,7 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
-  const taken: Box[] = drawLabel(ctx, w, chars, o.pointer)
+  const taken: Box[] = drawLabel(ctx, w, chars, o)
   for (const c of [...chars].reverse()) drawBubble(ctx, w, c, t, !!o.reducedMotion, taken)
   if (o.debug) drawDebug(ctx, w)
   if (o.dialog) drawDialog(ctx, o.dialog)

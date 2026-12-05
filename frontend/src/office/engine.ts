@@ -6,6 +6,7 @@
  */
 import type { Look } from './art/sprites'
 import { DialogQueue } from './dialog'
+import { characterAt } from './labels'
 import { paintRoom, render } from './render'
 import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
@@ -21,6 +22,8 @@ export class OfficeEngine {
   looks: Record<string, Look>
   /** Where the mouse is, in room pixels: that character shows its name. */
   pointer: { x: number; y: number } | null = null
+  /** The character whose details are open: its name stays visible. */
+  selected: string | null = null
   private scene: Scene
   private ctx: CanvasRenderingContext2D | null = null
   private room: HTMLCanvasElement | OffscreenCanvas | null = null
@@ -68,6 +71,10 @@ export class OfficeEngine {
 
   apply(ev: OfficeEvent) { this.world.apply(ev) }
   sync(sessions: SessionSnapshot[]) { this.world.sync(sessions) }
+
+  characterAt(point: { x: number; y: number }) {
+    return characterAt([...this.world.chars.values()].map((c) => ({ id: c.id, pos: this.world.pixel(c) })), point)
+  }
 
   /** Switches room with a wipe: the characters keep their sessions and re-enter by the door. */
   setScene(scene: Scene) {
@@ -123,7 +130,7 @@ export class OfficeEngine {
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
+      pointer: this.pointer, selected: this.selected, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced,
     })
     this.raf = requestAnimationFrame(this.frame)
   }

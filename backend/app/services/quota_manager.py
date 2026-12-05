@@ -14,7 +14,7 @@ from app.models import Account, NotificationKind, QuotaState, Severity, UsageEve
 from app.models.provider import AccountStatus, ErrorClass, QuotaDimension, QuotaSource
 from app.services import notification_service
 from app.services.error_classifier import LONG_LIMITS, ClassifiedError
-from app.services.windows import TOKEN_DIMS, window_bounds, window_key
+from app.services.windows import MINUTE_DIMS, TOKEN_DIMS, window_bounds, window_key
 from app.utils import as_utc, utcnow
 
 _DIM_BY_CLASS = {
@@ -74,6 +74,18 @@ def live_used(session: Session, account_id: int, model: str, dim: QuotaDimension
     """Consumption in the window that contains `now` (never a stale stored value) and when it resets."""
     start, resets = window_bounds(dim, now or utcnow())
     return _consumed(session, account_id, model, dim, start), resets
+
+
+def window_status(session: Session, account_id: int, model: str, dim: QuotaDimension, qs: QuotaState | None,
+                  now: datetime) -> dict:
+    """One quota window as the dashboard shows it. A percentage exists only against a known limit (rule 5)."""
+    used, resets = live_used(session, account_id, model, dim, now)
+    limit = qs.effective_limit if qs else None
+    blocked = qs.blocked_until if qs and qs.blocked_until and as_utc(qs.blocked_until) > now else None
+    return {"dimension": dim.value, "window": "minute" if dim in MINUTE_DIMS else "quota_day",
+            "used": used, "limit": limit, "limit_source": qs.source.value if qs and limit else None,
+            "percent": round(used * 100 / limit, 1) if limit else None,
+            "resets_at": blocked or (None if dim in MINUTE_DIMS else resets), "blocked_until": blocked}
 
 
 def record_usage(session: Session, acc: Account, model: str, thresholds: list[int], now: datetime | None = None) -> None:

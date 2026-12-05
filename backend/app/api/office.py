@@ -9,12 +9,19 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_app_settings
+from app.config import Settings
 from app.database import get_db
-from app.models import AppSetting
+from app.models import Account, AppSetting, ModelAlias, QuotaState
+from app.models.provider import QuotaDimension
 from app.security import sessions
 from app.security.auth import SESSION_COOKIE, require_admin, require_proxy_token
+from app.services import quota_manager
+from app.services.sections import of_alias
+from app.utils import as_utc, utcnow
 
 MAX_BODY = 16 * 1024
 MAX_EVENTS = 50
@@ -26,9 +33,23 @@ router = APIRouter(prefix="/api/office", tags=["office"], dependencies=[Depends(
 SessionId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 AgentName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
 
+# At most one "/", never first: file paths do not fit.
+ModelId = Annotated[str, StringConstraints(max_length=96,
+                                           pattern=r"^[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$")]
+Count = Annotated[int, Field(ge=0, le=10**12)]
+
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
 MAX_AGENTS = 50
+
+
+class Tokens(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    input: Count
+    output: Count
+    reasoning: Count
+    cached: Count
 
 
 class Event(BaseModel):
@@ -37,7 +58,7 @@ class Event(BaseModel):
     seq: int = Field(ge=0)
     ts: int = Field(ge=0)
     type: Literal["session.start", "session.end", "busy", "idle", "tool.start", "tool.end", "skill.start",
-                  "skill.end", "wait.permission", "wait.question", "wait.done", "error"]
+                  "skill.end", "wait.permission", "wait.question", "wait.done", "error", "usage"]
     session: SessionId
     parent: SessionId | None = None
     agent: AgentName | None = None
@@ -45,6 +66,9 @@ class Event(BaseModel):
     skill: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")] | None = None
     code: Annotated[int, Field(ge=100, le=599)] | Literal["ERR"] | None = None
     retry: bool | None = None
+    provider: ModelId | None = None
+    model: ModelId | None = None
+    tokens: Tokens | None = None
 
 
 class Batch(BaseModel):
@@ -178,6 +202,25 @@ def read_agents(db: Session = Depends(get_db)):
     row = db.get(AppSetting, AGENTS_KEY)
     now = time.time()
     return {"agents": sorted(name for name, seen in (row.value if row else {}).items() if now - seen < AGENT_TTL_S)}
+
+
+@router.get("/model")
+def read_model(provider: ModelId, model: ModelId, db: Session = Depends(get_db),
+               settings: Settings = Depends(get_app_settings)):
+    """Account and quota behind a model of OpenCode. Every model of this app belongs to exactly one account;
+    anything else is unknown, never guessed."""
+    alias = db.scalar(select(ModelAlias).join(Account).where(ModelAlias.alias_id == model, Account.deleted_at.is_(None)))
+    if alias is None or of_alias(settings, alias).provider_id != provider:
+        return {"known": False}
+    account, now = alias.account, utcnow()
+    states = {q.dimension: q for q in db.scalars(select(QuotaState).where(
+        QuotaState.account_id == account.id, QuotaState.model == alias.upstream_model))}
+    dims = [d for d in QuotaDimension if d in states or d in quota_manager.TRACKED_DIMS]
+    block = quota_manager.active_block(db, account.id, alias.upstream_model, now)
+    return {"known": True, "account": account.display_name, "upstream_model": alias.upstream_model,
+            "windows": [quota_manager.window_status(db, account.id, alias.upstream_model, d, states.get(d), now)
+                        for d in dims],
+            "blocked_until": as_utc(block.blocked_until) if block else None}
 
 
 @router.get("/state")

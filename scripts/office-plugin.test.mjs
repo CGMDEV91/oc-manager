@@ -103,6 +103,23 @@ test('reports the names of the agents it can use, and only the names', async () 
   assert.ok(!JSON.stringify(requests.map((r) => r.body)).includes('SECRET'))
 })
 
+test('adds up the tokens of a session and follows its model, never sending a path', async () => {
+  const { send, events } = await start()
+  const message = (id, input, output, model = 'm-one') => send('message.updated', { info: { id, sessionID: 'ses_1', role: 'assistant',
+    providerID: 'free-accounts', modelID: model, path: { cwd: SECRET }, tokens: { input, output, reasoning: 0, cache: { read: 3, write: 1 } } } })
+  await message('msg_1', 0, 0)
+  await message('msg_1', 10, 2)
+  await message('msg_1', 10, 2)  // repeated: nothing new
+  await message('msg_2', 20, 4)
+  await message('msg_3', 1, 1, '/home/someone/model.gguf')
+  const all = await events()
+  assert.deepEqual(all.map((e) => e.type), ['usage', 'usage', 'usage', 'usage'])
+  assert.deepEqual(all[2].tokens, { input: 32, output: 6, reasoning: 0, cached: 6 })
+  assert.equal(all[2].model, 'm-one')
+  assert.equal(all[3].model, undefined)
+  assert.ok(!JSON.stringify(all).includes('someone'))
+})
+
 test('does nothing when switched off, without a token or for another computer', async () => {
   assert.deepEqual((await start({ env: { FAM_OFFICE: 'off' } })).hooks, {})
   assert.deepEqual((await start({ env: { FAM_API_TOKEN: '' } })).hooks, {})

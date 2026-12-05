@@ -94,7 +94,7 @@ export const HELP = {
   ),
   office: (
     <>
-      <p>One character per OpenCode session, with its look chosen by agent name. Point at one (or tap it) to see that name; subagents have a turquoise ↳ badge. They react to what the agent is doing:</p>
+      <p>One character per OpenCode session, with its look chosen by agent name. Point at one (or tap it) to see that name; subagents have a turquoise ↳ badge. Click it, or its button under the room, for account, model, tokens and quota; Esc closes. They react to what the agent is doing:</p>
       <ul>
         <li><b>At the PC</b>: working. Typing while it writes, reading the screen while it reads code, typing fast while it runs a command.</li>
         <li><b>At the drawer</b>: using a skill, then back to the PC.</li>
@@ -104,7 +104,7 @@ export const HELP = {
       </ul>
       <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
       <p>The list has the agents OpenCode reports, your own ones too. One added to a single project appears after you use OpenCode there.</p>
-      <p>Only states, IDs, agent, tool and skill names and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
+      <p>Only states, IDs, agent, tool, skill and model names, token counts and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>
   ),
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,

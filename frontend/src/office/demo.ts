@@ -1,4 +1,5 @@
 /** Demo mode: simulated OpenCode sessions, so every behaviour can be triggered without OpenCode. */
+import type { ModelInfo } from './info'
 import { makeRng } from './rng'
 import type { EventType, OfficeEvent } from './types'
 
@@ -9,7 +10,28 @@ export const DEMO_SESSIONS = [
   { id: 'demo-long', agent: 'documentation-writer' },  // a long name, to see how it is cut
 ] as const
 
+/** One model of each kind: with a known limit, without one, and one that is not of this app. */
+const DEMO_MODELS: Record<string, { provider: string; model: string }> = {
+  'demo-build': { provider: 'demo', model: 'demo-pro' },
+  'demo-plan': { provider: 'demo', model: 'demo-mini' },
+  'demo-review': { provider: 'other', model: 'external-model' },
+  'demo-long': { provider: 'demo', model: 'demo-mini' },
+}
+
+export function demoModel(provider: string, model: string): Promise<ModelInfo> {
+  if (provider !== 'demo') return Promise.resolve({ known: false })
+  const pro = model === 'demo-pro'
+  return Promise.resolve({
+    known: true, account: pro ? 'Demo account A' : 'Demo account B', upstream_model: model, blocked_until: null,
+    windows: [
+      { dimension: 'rpm', used: 2, limit: pro ? 10 : null, limit_source: pro ? 'configured' : null, percent: pro ? 20 : null, blocked_until: null },
+      { dimension: 'rpd', used: 41, limit: pro ? 50 : null, limit_source: pro ? 'configured' : null, percent: pro ? 82 : null, blocked_until: null },
+    ],
+  })
+}
+
 export class Demo {
+  private tokens = new Map<string, number>()
   private seq = Date.now()
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private randomTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -20,13 +42,25 @@ export class Demo {
   constructor(private readonly apply: (e: OfficeEvent) => void) {}
 
   start() {
-    for (const s of DEMO_SESSIONS) this.fire('session.start', s.id, { agent: s.agent })
+    for (const s of DEMO_SESSIONS) {
+      this.fire('session.start', s.id, { agent: s.agent })
+      this.usage(s.id)
+    }
   }
 
   fire(type: EventType, session: string, extra: Partial<OfficeEvent> = {}) {
     if (type === 'busy' || type === 'tool.start' || type === 'skill.start') this.working.set(session, true)
     if (type === 'idle') this.working.set(session, false)
     this.apply({ type, session, ts: ++this.seq, ...extra })
+    if (type === 'tool.start') this.usage(session)
+  }
+
+  /** Each step of work costs some made-up tokens. */
+  private usage(session: string) {
+    const n = (this.tokens.get(session) ?? 0) + 1
+    this.tokens.set(session, n)
+    const of = DEMO_MODELS[session] ?? DEMO_MODELS['demo-plan']
+    this.apply({ type: 'usage', session, ts: ++this.seq, ...of, tokens: { input: n * 1200, output: n * 240, reasoning: 0, cached: n * 300 } })
   }
 
   private later(ms: number, fn: () => void) {

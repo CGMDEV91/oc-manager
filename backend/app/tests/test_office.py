@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.office_hub import MAX_SESSIONS, QUEUE_SIZE, SESSION_TTL_S, OfficeHub
-from app.tests.conftest import ADMIN, API_TOKEN, PROXY
+from app.tests.conftest import ADMIN, API_TOKEN, KEY_PERSONAL, PROXY, make_account, make_alias
 
 SRC = "0a1b2c3d"
 
@@ -256,3 +256,39 @@ def test_agents_no_longer_reported_are_forgotten(client, monkeypatch):
     later = time.time() + 31 * 24 * 3600
     monkeypatch.setattr(time, "time", lambda: later)
     assert client.get("/api/office/agents", headers=ADMIN).json() == {"agents": []}
+
+
+TOKENS = {"input": 100, "output": 20, "reasoning": 0, "cached": 5}
+
+
+def test_model_and_tokens_of_a_session(client):
+    assert post(client, [event(1, "usage", provider="free-accounts", model="m-one", tokens=TOKENS),
+                         event(2, "error", code=429), event(3, "busy"),
+                         event(4, "usage", provider="other", model="vendor/m-two", tokens=TOKENS)]).status_code == 200
+    state = client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]
+    assert (state["provider"], state["model"], state["tokens"], state["last_code"]) == ("other", "vendor/m-two", TOKENS, 429)
+    assert "error" not in state
+    for bad in ({"model": "/home/someone/model.gguf"}, {"model": "../x"}, {"model": "a b"}, {"model": "a/b/c"},
+                {"tokens": {**TOKENS, "text": "SECRET"}}, {"tokens": {**TOKENS, "input": -1}}):
+        assert post(client, [event(9, "usage", **bad)]).status_code == 422, bad
+
+
+def test_a_model_of_the_app_leads_to_its_account_and_quota(client):
+    account = make_account(client, "Personal", KEY_PERSONAL, "project-a")
+    alias = "gemini-test-personal"
+    make_alias(client, account["id"], alias, upstream="gemini-test", context_limit=1000, output_limit=100)
+
+    def lookup(provider, model, headers=ADMIN):
+        return client.get("/api/office/model", params={"provider": provider, "model": model}, headers=headers)
+
+    data = lookup("free-accounts", alias).json()
+    assert data["known"] and data["account"] == "Personal" and data["upstream_model"] == "gemini-test"
+    assert data["blocked_until"] is None
+    assert [(w["dimension"], w["limit"], w["percent"]) for w in data["windows"]] == [("rpm", None, None), ("tpm", None, None), ("rpd", None, None)]
+    client.put(f"/api/accounts/{account['id']}/limits", headers=ADMIN, json={"model": "gemini-test", "dimension": "rpd", "limit": 50})
+    rpd = lookup("free-accounts", alias).json()["windows"][2]
+    assert (rpd["limit"], rpd["used"], rpd["percent"], rpd["limit_source"]) == (50, 0, 0.0, "configured")
+    assert lookup("someone-else", alias).json() == {"known": False}
+    assert lookup("free-accounts", "unknown").json() == {"known": False}
+    assert KEY_PERSONAL not in lookup("free-accounts", alias).text
+    assert lookup("free-accounts", alias, headers=PROXY).status_code == 401

@@ -6,7 +6,10 @@ export const TILE = 16
 
 export type EventType =
   | 'session.start' | 'session.end' | 'busy' | 'idle' | 'tool.start' | 'tool.end' | 'skill.start' | 'skill.end'
-  | 'wait.permission' | 'wait.question' | 'wait.done' | 'error'
+  | 'wait.permission' | 'wait.question' | 'wait.done' | 'error' | 'usage'
+
+/** Tokens of a session, added up. */
+export type Tokens = { input: number; output: number; reasoning: number; cached: number }
 
 /** One activity change of one OpenCode session. Never carries text written by the user or the model. */
 export type OfficeEvent = {
@@ -21,6 +24,10 @@ export type OfficeEvent = {
   code?: number | 'ERR'
   /** The error came from a retry that may still succeed. */
   retry?: boolean
+  /** "usage": which model of OpenCode answers, and the tokens so far. */
+  provider?: string
+  model?: string
+  tokens?: Tokens
 }
 
 /** What one session is doing right now, as sent by the server when the stream (re)connects. */
@@ -34,6 +41,10 @@ export type SessionSnapshot = {
   skill?: string
   wait?: 'permission' | 'question'
   error?: { code: number | 'ERR'; retry: boolean }
+  last_code?: number | 'ERR'
+  provider?: string
+  model?: string
+  tokens?: Tokens
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right'
