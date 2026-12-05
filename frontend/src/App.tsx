@@ -56,7 +56,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
 }) {
   return (
     <aside className={`card flex h-full flex-col rounded-[20px] p-3 transition-[width] duration-300 ${collapsed ? 'w-[72px]' : 'w-[244px]'}`}>
-      <div className="flex items-center gap-3 px-1.5 pb-4 pt-1">
+      <div className="flex shrink-0 items-center gap-3 px-1.5 pb-4 pt-1">
         <Logo />
         {!collapsed && (
           <div className="leading-tight">
@@ -65,23 +65,26 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
           </div>
         )}
       </div>
-      {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
-      <nav className="flex flex-col gap-1 pl-3 -ml-3" aria-label="Main">
-        {(Object.keys(PAGES) as PageKey[]).map((key) => (
-          <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page ? 'page' : undefined}
-            className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
-            <Icon name={PAGES[key].icon} />
-            {!collapsed && <span className="flex-1">{PAGES[key].label}</span>}
-            {key === 'notifications' && unread > 0 && (
-              <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
-                style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
-            )}
-          </a>
-        ))}
-      </nav>
-      <div className="mt-auto space-y-2 pt-4">
+      {/* Only the menu scrolls on short screens; the padding keeps room for the active marker. */}
+      <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3">
+        {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
+        <nav className="flex flex-col gap-1" aria-label="Main">
+          {(Object.keys(PAGES) as PageKey[]).map((key) => (
+            <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page ? 'page' : undefined}
+              className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
+              <Icon name={PAGES[key].icon} />
+              {!collapsed && <span className="flex-1">{PAGES[key].label}</span>}
+              {key === 'notifications' && unread > 0 && (
+                <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
+                  style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
+              )}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div className="shrink-0 space-y-2 pt-4">
         {!collapsed && (
-          <div className="rounded-xl border border-[var(--border)] p-3 text-xs" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent)' }}>
+          <div className="rounded-xl border border-[var(--border)] p-3 text-xs [@media(max-height:760px)]:hidden" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent)' }}>
             <div className="mb-1 flex items-center gap-1.5 font-semibold"><Icon name="shield" size={14} /> You stay in control</div>
             <div className="muted">Accounts are never switched automatically. Pick another model in OpenCode when one hits a limit.</div>
           </div>
