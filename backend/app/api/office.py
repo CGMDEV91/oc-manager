@@ -175,9 +175,9 @@ class Look(BaseModel):
     pants: Colour
     shoes: Colour
     accent: Colour
-    hairStyle: Literal["short", "long", "spiky", "bob", "ponytail", "bun", "curly", "mohawk", "bald"]
+    hairStyle: Literal["short", "long", "spiky", "bob", "ponytail", "bun", "curly", "mohawk", "bald", "afro", "braids"]
     accessory: Literal["none", "glasses", "cap", "headphones", "sunglasses", "beanie", "crown", "bow", "beard",
-                       "tie", "scarf"]
+                       "tie", "scarf", "flower", "wizard", "halo"]
 
 
 class Prefs(BaseModel):

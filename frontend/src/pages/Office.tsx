@@ -3,7 +3,8 @@ import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
 import { Card, Page } from '../components/ui'
-import Achievements from '../office/Achievements'
+import Achievements, { demoProgress, levelOf, topLevel, useProgress } from '../office/Achievements'
+import { isUnlocked } from '../office/unlocks'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
@@ -83,6 +84,9 @@ export default function Office() {
   const models = useModels(sessions, mode === 'demo' ? demoLoad : loadModel)
   const latest = useRef(prefs)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const progress = useProgress()
+  // The demo shows made-up levels; what can be chosen always follows the real ones.
+  const shownProgress = mode === 'demo' && progress.real ? demoProgress(progress.real) : progress.real
 
   const refreshAgents = () => { loadAgents().then(setReported, () => undefined) }
   useEffect(() => {
@@ -184,7 +188,7 @@ export default function Office() {
           <button className={`btn btn-sm ${mode === 'demo' ? 'btn-primary' : ''}`} aria-pressed={mode === 'demo'} onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
           <div className="ml-2 w-48">
             <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
-              options={SCENES.map((s) => ({ value: s.id, label: s.name }))} />
+              options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
           </div>
           {mode === 'live' && (
             <span role="status" className="muted ml-auto text-xs">
@@ -206,7 +210,7 @@ export default function Office() {
           ))}
         </div>}
         {info && <Details info={info} title={titleOf(info.session)} parentTitle={info.parent ? titleOf(info.parent) || undefined : undefined}
-          model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
+          level={levelOf(shownProgress, info.agent)} model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
         <div className="muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
           <span><b style={{ color: '#d9a400' }}>!</b> waiting for your permission</span>
           <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
@@ -217,8 +221,8 @@ export default function Office() {
         </div>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
-      <Achievements demo={mode === 'demo'} />
-      {loaded && <LookEditor agents={agents} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
+      <Achievements demo={mode === 'demo'} progress={progress} />
+      {loaded && <LookEditor agents={agents} levelFor={(agent) => levelOf(progress.real, agent)?.level ?? 1} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">

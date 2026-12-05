@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Select } from '../components/select'
 import ColourPicker from './ColourPicker'
+import { isUnlocked, REWARDS } from './unlocks'
 import { ACCESSORIES, defaultLook, frameCanvas, FRAME_H, FRAME_W, HAIR_STYLES, LOOK_OPTIONS, type Look } from './art/sprites'
 
 const COLOURS: [keyof typeof LOOK_OPTIONS, string][] = [
@@ -28,8 +29,10 @@ function Preview({ look }: { look: Look }) {
     className="rounded-xl" style={{ width: FRAME_W * 3 * 5, height: FRAME_H * 5, imageRendering: 'pixelated', background: '#bfa072' }} />
 }
 
-export default function LookEditor({ agents, looks, onApply, onOpen }: {
+export default function LookEditor({ agents, looks, onApply, onOpen, levelFor = () => 1 }: {
   agents: string[]; looks: Record<string, Look>; onApply: (looks: Record<string, Look>) => void; onOpen?: () => void
+  /** Level of an agent: some hair styles and accessories are earned. */
+  levelFor?: (agent: string) => number
 }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, Look> | null>(null)  // null: nothing to apply
@@ -44,6 +47,11 @@ export default function LookEditor({ agents, looks, onApply, onOpen }: {
   const edit = (next: Record<string, Look>) => setDraft(same(next, looks) ? null : next)
   // Editing pins the agent: the list can grow meanwhile and must not move the selection.
   const set = (change: Partial<Look>) => { setChosen(agent); edit({ ...shown, [agent]: { ...look, ...change } }) }
+  const level = levelFor(agent)
+  // What is already worn stays listed, also after the progress is reset.
+  const offered = (kind: 'hairStyle' | 'accessory', all: readonly string[]) =>
+    all.filter((v) => v === look[kind] || isUnlocked(kind, v, level)).map((v) => ({ value: v, label: title(v) }))
+  const locked = REWARDS.filter((r) => r.kind !== 'scene' && r.level > level)
   const add = () => {
     const name = typed.trim().toLowerCase()
     if (!AGENT.test(name)) return
@@ -68,10 +76,11 @@ export default function LookEditor({ agents, looks, onApply, onOpen }: {
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Agent"><Select label="Agent" value={agent} onChange={(v) => { setChosen(v); setPicking(null) }} options={names.map((n) => ({ value: n, label: n }))} /></Field>
               <Field label="Hair style"><Select label="Hair style" value={look.hairStyle} onChange={(v) => set({ hairStyle: v as Look['hairStyle'] })}
-                options={HAIR_STYLES.map((v) => ({ value: v, label: title(v) }))} /></Field>
+                options={offered('hairStyle', HAIR_STYLES)} /></Field>
               <Field label="Accessory"><Select label="Accessory" value={look.accessory} onChange={(v) => set({ accessory: v as Look['accessory'] })}
-                options={ACCESSORIES.map((v) => ({ value: v, label: title(v) }))} /></Field>
+                options={offered('accessory', ACCESSORIES)} /></Field>
             </div>
+            {locked.length > 0 && <p className="muted text-xs">Level {level}. Still to earn: {locked.map((r) => `${r.label} (level ${r.level})`).join(', ')}.</p>}
             {COLOURS.map(([part, label]) => {
               const custom = !LOOK_OPTIONS[part].includes(look[part])
               return (

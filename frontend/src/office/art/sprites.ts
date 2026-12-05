@@ -169,6 +169,21 @@ const LAYERS: Record<string, string[]> = {
   'curly-down': ['...oo.oooo.oo...', '..ohhohhhhohho..', '.ohhhhhhhhhhhho.', '.ohHhhhHhhhhHho.', '.ohho......ohho.', '.oHho......ohHo.', '..oo........oo..'],
   'curly-up': ['...oo.oooo.oo...', '..ohhohhhhohho..', '.ohhhhhhhhhhhho.', '.ohHhhhHhhhhHho.', '.ohhhhHhhhHhhho.', '.ohHhhhhHhhhHho.', '..ohHHhHHhHHho..', '...oooooooooo...'],
   'curly-left': ['...oo.oooo.oo...', '..ohhohhhhohho..', '..ohhhhhhhhhhho.', '..ohhhHhhhHhhho.', '.......hhhhhhho.', '........hHhhHho.', '........ohHHHo..', '.........oooo...'],
+  'afro-down': ['....oooooooo....', '..oohhhhhhhhoo..', '.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.ohhho....ohhho.', '.ohho......ohho.', '.oHho......ohHo.', '..oo........oo..'],
+  'afro-up': ['....oooooooo....', '..oohhhhhhhhoo..', '.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.oHhhhhhhhhhhHo.', '..oHHHHHHHHHHo..', '...oooooooooo...'],
+  'afro-left': ['....oooooooo....', '..oohhhhhhhhoo..', '..ohhhhhhhhhhho.', '..ohhhhhhhhhhho.', '.......hhhhhhho.', '........hhhhhho.', '........hhhhHHo.', '.........oHHoo..'],
+  'braids-down': [E, E, E, E, '..oh........ho..', '..oh........ho..', '..oH........Ho..', '..oh........ho..', '..oH........Ho..', '..oh........ho..', '..oH........Ho..', '..oa........ao..', '...o........o...'],
+  'braids-up': [E, E, E, E, '..ohh......hho..', '..oHH......HHo..', '..ohh......hho..', '..oHH......HHo..', '..ohh......hho..', '..oHH......HHo..', '..ohh......hho..', '..oaa......aao..', '...oo......oo...'],
+  'braids-left': [E, E, E, E, '.........hho....', '.........HHo....', '.........hho....', '.........HHo....', '.........hho....', '.........HHo....', '.........hho....', '.........aao....', '..........o.....'],
+  'flower-down': [E, '..........oao...', '.........oawao..', '..........oao...'],
+  'flower-up': [E, '...oao..........', '..oawao.........', '...oao..........'],
+  'flower-left': [E, '........oao.....', '.......oawao....', '........oao.....'],
+  'wizard-down': ['.......oo.......', '......oaao......', '.....oaawao.....', '....oaaaaaao....', '..ooAAAAAAAAoo..', '..oooooooooooo..'],
+  'wizard-up': ['.......oo.......', '......oaao......', '.....oaaaao.....', '....oaaaaaao....', '..ooAAAAAAAAoo..', '..oooooooooooo..'],
+  'wizard-left': ['........oo......', '.......oaao.....', '.....oaawao.....', '....oaaaaaao....', '.ooAAAAAAAAAoo..', '.ooooooooooooo..'],
+  'halo-down': ['....aaaaaaaa....', '...a........a...', '....AAAAAAAA....'],
+  'halo-up': ['....aaaaaaaa....', '...a........a...', '....AAAAAAAA....'],
+  'halo-left': ['....aaaaaaa.....', '...a.......a....', '....AAAAAAA.....'],
   'sunglasses-down': [E, E, E, E, E, '...oooooooooo...', '....ooo..ooo....'],
   'sunglasses-up': [],
   'sunglasses-left': [E, E, E, E, E, '..oooooooo......', '..oooo..........'],
@@ -213,8 +228,8 @@ export const DEFAULT_SHEET: Sheet = { id: 'default', frames: FRAMES, layers: LAY
 export const facingOf = (frame: string): 'down' | 'up' | 'left' =>
   frame.startsWith('type') || frame.includes('-up') ? 'up' : frame.includes('-left') ? 'left' : 'down'
 
-export const HAIR_STYLES = ['short', 'long', 'spiky', 'bob', 'ponytail', 'bun', 'curly', 'mohawk', 'bald'] as const
-export const ACCESSORIES = ['none', 'glasses', 'cap', 'headphones', 'sunglasses', 'beanie', 'crown', 'bow', 'beard', 'tie', 'scarf'] as const
+export const HAIR_STYLES = ['short', 'long', 'spiky', 'bob', 'ponytail', 'bun', 'curly', 'mohawk', 'bald', 'afro', 'braids'] as const
+export const ACCESSORIES = ['none', 'glasses', 'cap', 'headphones', 'sunglasses', 'beanie', 'crown', 'bow', 'beard', 'tie', 'scarf', 'flower', 'wizard', 'halo'] as const
 
 export type Look = {
   skin: string; hair: string; top: string; pants: string; shoes: string; accent: string

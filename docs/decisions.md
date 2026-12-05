@@ -236,6 +236,8 @@ with mocked responses.
 - **No activity log is stored.** The hub is in memory; only the room, the looks, the agent names and the progress counters
   are saved. Counters are per day (UTC, 60 days) and per agent name, never per session, and can be erased. Nothing
   rewards tokens, so achievements do not push anyone to spend quota.
+- **Levels** are computed from those counters, nothing else is stored. Only items added with levels are locked, and the
+  lock lives in the page: it is cosmetic, on a single user's own server.
 - **Details of a character.** Every assistant message of OpenCode carries its provider, model and tokens (checked on
   1.19.6, subagents too; each step of a turn is its own message). The plugin adds them up per session and sends a
   `usage` event. Model ids that look like file paths are not sent. The account is not guessed: every model of this

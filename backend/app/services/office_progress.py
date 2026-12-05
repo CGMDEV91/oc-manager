@@ -8,6 +8,9 @@ from datetime import datetime
 KEEP_DAYS = 60
 MAX_AGENTS = 100
 
+# Experience of an agent, from its counters. Tokens, errors and permission requests give none.
+XP = {"tools": 1, "skills": 3, "subagents": 2, "turns": 5}
+
 # (id, title, description, counter, scope, goal). Scope "day" is the best single day (UTC) that is kept.
 ACHIEVEMENTS = [
     ("first_tool", "First steps", "Use a tool", "tools", "total", 1),
@@ -36,6 +39,15 @@ def _best(data: dict, counter: str, scope: str) -> int:
     if scope == "day":
         return max((day.get(counter, 0) for day in data["days"].values()), default=0)
     return data["totals"].get(counter, 0)
+
+
+def level_of(counts: dict) -> dict:
+    """Level n starts at 25·n·(n-1) experience: 0, 50, 150, 300, 500, 750..."""
+    xp = sum(counts.get(counter, 0) * value for counter, value in XP.items())
+    level = 1
+    while 25 * (level + 1) * level <= xp:
+        level += 1
+    return {"xp": xp, "level": level, "floor": 25 * level * (level - 1), "next": 25 * (level + 1) * level}
 
 
 def apply(stored: dict | None, facts: list[tuple], now: datetime) -> dict:
@@ -68,4 +80,6 @@ def public(stored: dict | None) -> dict:
         value = goal if unlocked else min(goal, _best(stored, counter, scope)) if stored else 0
         achievements.append({"id": key, "title": title, "description": description, "goal": goal,
                              "value": value, "unlocked_at": unlocked})
-    return {"since": stored["since"] if stored else None, "achievements": achievements}
+    agents = [{"agent": name, **level_of(counts)} for name, counts in (stored["agents"] if stored else {}).items()]
+    agents.sort(key=lambda a: (-a["xp"], a["agent"]))
+    return {"since": stored["since"] if stored else None, "achievements": achievements, "agents": agents}

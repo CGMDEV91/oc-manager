@@ -361,3 +361,19 @@ def test_progress_stores_counts_only_and_keeps_the_best_day():
     assert set(data) == {"since", "totals", "days", "agents", "unlocked"}
     shown = {a["id"]: a for a in office_progress.public(data)["achievements"]}
     assert shown["busy_day"]["value"] == 100
+
+
+def test_agents_level_up_with_work_and_never_with_errors():
+    assert office_progress.level_of({}) == {"xp": 0, "level": 1, "floor": 0, "next": 50}
+    assert office_progress.level_of({"tools": 49, "errors": 99, "permissions": 99})["level"] == 1
+    assert office_progress.level_of({"turns": 10})["level"] == 2
+    assert office_progress.level_of({"tools": 150})["level"] == 3
+    data = office_progress.apply(None, [("turns", "plan", 1), ("tools", "build", 60)], datetime(2026, 1, 1))
+    assert [(a["agent"], a["level"]) for a in office_progress.public(data)["agents"]] == [("build", 2), ("plan", 1)]
+
+
+def test_new_looks_can_be_saved(client):
+    look = {**{k: "#112233" for k in ("skin", "hair", "top", "pants", "shoes", "accent")},
+            "hairStyle": "afro", "accessory": "wizard"}
+    assert client.put("/api/office/prefs", json={"scene": "arcade", "looks": {"build": look}},
+                      headers=ADMIN).status_code == 200

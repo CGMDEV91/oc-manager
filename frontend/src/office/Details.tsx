@@ -1,5 +1,6 @@
 /** Panel of one character, under the room. Everything shown is a state, a name or a number: never text of the conversation. */
 import { useEffect, useRef } from 'react'
+import type { AgentLevel } from './Achievements'
 import { energyOf } from './energy'
 import { stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
 
@@ -13,8 +14,8 @@ export const quotaText = (w: Window) => (w.blocked_until
   ? `Blocked until ${new Date(w.blocked_until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
   : w.limit ? `${number(Math.max(0, w.limit - w.used))} of ${number(w.limit)} left` : `Limit unknown (${number(w.used)} used)`)
 
-export default function Details({ info, title, parentTitle, model, onClose }: {
-  info: SessionInfo; title: string; parentTitle?: string; model?: ModelInfo; onClose: () => void
+export default function Details({ info, title, parentTitle, level, model, onClose }: {
+  info: SessionInfo; title: string; parentTitle?: string; level?: AgentLevel; model?: ModelInfo; onClose: () => void
 }) {
   const close = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -30,6 +31,7 @@ export default function Details({ info, title, parentTitle, model, onClose }: {
   const groups: [string, [string, React.ReactNode][]][] = [
     ['Agent', [
       ['Name', info.agent],
+      ['Level', level ? `${level.level} (${level.xp} of ${level.next} XP)` : '1'],
       ...(parentTitle ? [['Subagent of', parentTitle] as [string, React.ReactNode]] : []),
       ['State', energy.asleep ? 'Asleep: out of quota' : stateOf(info)],
       ['Using', info.skill ? `Skill ${info.skill}` : info.tool ? `Tool ${info.tool}` : 'Nothing'],
