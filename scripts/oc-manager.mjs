@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -133,8 +133,24 @@ function storeArgs() {
   return [...mcp, ...pluginArgs(path.join(dir, 'claude-plugin'), fs.existsSync)]
 }
 
+/** Adds or removes one skill of ours in the user's Claude Code folder. Nothing else there is read or changed. */
+function delegate(action) {
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'skills', 'ask-other-model')
+  const file = path.join(dir, 'SKILL.md')
+  const ours = () => fs.readFileSync(file, 'utf8').includes(DELEGATE_MARK)
+  if (action !== 'install' && action !== 'remove') { fail('Usage: oc-manager claude delegate install | remove'); return 2 }
+  if (fs.existsSync(dir) && !(fs.existsSync(file) && ours())) { fail(`${dir} exists and was not written by this app. Left as it is.`); return 1 }
+  if (action === 'remove') { fs.rmSync(dir, { recursive: true, force: true }); ok('Removed'); return 0 }
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(file, delegateSkill(process.execPath, fileURLToPath(import.meta.url)))
+  ok(`Written ${file}`)
+  console.log('Open Claude Code as usual and ask, for example: "ask another model to review this function".')
+  return 0
+}
+
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
+  if (rest[0] === 'delegate') return delegate(rest[1])
   if (rest[0] === 'desktop') {
     console.log(`\n${bold('Claude desktop app')} (its models then go through this manager)\n`)
     console.log('  1. Help > Troubleshooting > Enable developer mode')
@@ -145,6 +161,13 @@ async function claude() {
     return 0
   }
   if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
+  if (rest[0] === 'models') {
+    const { claude_bridge: bridge } = await api('GET', '/api/settings')
+    const usable = (await api('GET', '/api/aliases')).filter((a) => a.claude_code === 'ready' || (a.claude_code === 'off' && !bridge))
+    for (const a of usable) console.log(`${a.alias_id}  ${a.display_name}${a.claude_code === 'off' ? '  (turn translation on in the dashboard first)' : ''}`)
+    if (!usable.length) console.log('No model is ready. Check Models in the dashboard.')
+    return 0
+  }
   const own = parseArgs(rest)
   const settings = await api('GET', '/api/settings')
   const fallback = own.model === null && own.account === null && settings.claude_model ? settings.claude_model : null
@@ -218,7 +241,7 @@ const COMMANDS = {
     ok(`${r.models.length} model(s) written as ${r.format}${r.extra_path ? ' (+ Windows copy)' : ''}. Restart OpenCode to see them.`)
     return r.extra_error ? 1 : 0
   }],
-  claude: ['Claude Code with your Claude accounts  [--account NAME] [--model ID] | desktop', () => (needsSetup() ? 1 : claude())],
+  claude: ['Claude Code through this app  [--account NAME] [--model ID] | models | delegate install|remove | desktop', () => (rest[0] !== 'delegate' && needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1

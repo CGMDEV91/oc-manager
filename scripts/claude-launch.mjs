@@ -77,6 +77,36 @@ export function pluginArgs(dir, exists) {
   return exists(`${dir}/.claude-plugin/plugin.json`) ? [`--plugin-dir=${dir}`] : []
 }
 
+export const DELEGATE_MARK = '<!-- written by oc-manager: claude delegate -->'
+
+/** A skill for the user's own Claude Code: ask one of the dashboard's models something, from a normal session. */
+export function delegateSkill(node, script) {
+  const run = `"${node.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}" claude`
+  return `---
+name: ask-other-model
+description: Ask a model from OpenCode Accounts Manager (Gemini, OpenRouter, OpenAI or another Claude account) for a second opinion or a task. Use only when the user explicitly asks for another model.
+---
+${DELEGATE_MARK}
+
+# Ask another model
+
+Only do this when the user asked for it in this conversation. Never use it on your own, and never to get around a limit.
+
+1. See what is available: \`${run} models\`
+2. If the user did not say which model, ask them. Do not pick one yourself.
+3. Send the question on standard input. The other model sees nothing of this conversation, so include what it needs,
+   and nothing secret (no keys, no .env contents):
+
+\`\`\`bash
+${run} --model MODEL_ID -p <<'QUESTION'
+(the question, with the relevant text)
+QUESTION
+\`\`\`
+
+4. Report its answer as that model's opinion, and check it before acting on it. If it fails, say why; do not try another model.
+`
+}
+
 /** Settings for `claude --settings`: they add our Office hook to this run, next to the user's own hooks. */
 export function officeSettings(node, script) {
   const quoted = (v) => `"${v.replaceAll('\\', '/')}"`

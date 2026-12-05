@@ -3,6 +3,7 @@ import { Icon, Logo, type IconName } from './components/icons'
 import { useLoad } from './hooks/useLoad'
 import Accounts from './pages/Accounts'
 import Errors from './pages/Errors'
+import ClaudeCode from './pages/ClaudeCode'
 import Installed from './pages/Installed'
 import Login from './pages/Login'
 import Models from './pages/Models'
@@ -21,6 +22,7 @@ const PAGES = {
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   office: { label: 'Office', icon: 'office', component: Office },
+  claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
   notifications: { label: 'Notifications', icon: 'bell', component: Notifications },

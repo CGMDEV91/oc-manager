@@ -47,9 +47,7 @@ export default function Models() {
       actions={<a className="btn" href="#accounts"><Icon name="plus" size={15} />Add account or model</a>}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
-      <p className="muted text-[13px]">Claude Code: press <b>Use in Claude Code</b> on a model, then start it from this app's folder with <code className="mono">{LAUNCH}</code>
-        {' '}<button className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(LAUNCH).then(() => setMessage('Command copied.'), () => setMessage('✕ The browser did not allow copying.'))}>Copy</button>
-        <br />"Ready" means configured here. A plain <code>claude</code> keeps using your own login.</p>
+      <p className="muted text-[13px]">How to use these models in Claude Code: see <a className="link" href="#claude">Claude Code</a>. "Ready" means configured here.</p>
       <Card title="Models" subtitle="Context and output are limits of the model. Account quota is separate (see Accounts &gt; Quota).">
         <table className="tbl">
           <thead><tr><th>Model</th><th>Account</th><th>Limits and capabilities</th><th>Ready in</th><th>State</th></tr></thead>
@@ -74,7 +72,7 @@ export default function Models() {
                       <App name="OpenCode" state={a.opencode ?? 'ready'} />
                       <App name="Claude Code" state={a.claude_code ?? 'ready'} />
                       {a.claude_default
-                        ? <button className="btn btn-sm btn-primary whitespace-nowrap" title="Press to remove it as default" onClick={() => void noDefault()}><Icon name="check" size={13} />Claude Code default</button>
+                        ? <button className="btn btn-sm btn-primary whitespace-nowrap" title="The model oc-manager claude starts with. Press to clear it." onClick={() => void noDefault()}><Icon name="check" size={13} />Starting model</button>
                         : (a.claude_code === 'ready' || a.claude_code === 'off') && <button className="btn btn-sm" onClick={() => useInClaude(a)}>Use in Claude Code</button>}
                     </div>
                   </td>

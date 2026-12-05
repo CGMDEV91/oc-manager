@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 
 const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
   ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
@@ -68,4 +68,12 @@ test('another provider is used only when named and switched on', () => {
   assert.equal(c.bridged, true)
   assert.deepEqual(Object.values(c.families), Array(4).fill('flash'))
   assert.equal(choose(ONE, { bridge: true }).main.alias_id, 'sonnet-a')
+})
+
+test('the delegate skill runs only on request and quotes the paths', () => {
+  const text = delegateSkill('C:\\Program Files\\node.exe', '/opt/a b/oc-manager.mjs')
+  assert.ok(text.startsWith('---\nname: ask-other-model\n'))
+  assert.ok(text.includes(DELEGATE_MARK))
+  assert.ok(text.includes('"C:/Program Files/node.exe" "/opt/a b/oc-manager.mjs" claude --model MODEL_ID -p'))
+  assert.match(text, /explicitly asks/)
 })
