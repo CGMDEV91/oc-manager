@@ -1,5 +1,6 @@
 /** Collapsed "Achievements and levels" panel, plus a notice for what is earned while the page is open.
  *  The server counts the work (also with the page closed); Demo shows made-up progress. */
+import { useAccordion } from '../components/accordion'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { REWARDS } from './unlocks'
@@ -91,7 +92,7 @@ export function useProgress() {
 }
 
 export default function Achievements({ demo, progress: { real, error, fresh, reset } }: { demo: boolean; progress: ReturnType<typeof useProgress> }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useAccordion()
   if (!real) return null
   const shown = demo ? demoProgress(real) : real
   const done = shown.achievements.filter((a) => a.unlocked_at).length

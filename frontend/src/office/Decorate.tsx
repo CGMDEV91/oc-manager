@@ -1,5 +1,6 @@
 /** Collapsed "Decorate" panel: the room without agents, with its grid. Pick a thing and click where it goes; click a
  *  thing to take it away. Locked things are what agents use. Nothing changes in the office until Apply. */
+import { useAccordion } from '../components/accordion'
 import { useEffect, useRef, useState } from 'react'
 import { Select } from '../components/select'
 import {
@@ -119,7 +120,7 @@ function Inventory({ group, onGroup, chosen, onChoose, unlocked, palette }: {
 export default function Decorate({ scene, saved, unlocked, onApply }: {
   scene: Scene; saved: Decoration; unlocked: Set<string>; onApply: (d: Decoration) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useAccordion()
   const [draft, setDraft] = useState<(Decoration & { scene: string }) | null>(null)
   const [chosen, setChosen] = useState('')
   const [group, setGroup] = useState<Group>('Plants')

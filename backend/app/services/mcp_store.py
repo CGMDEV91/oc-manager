@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import StoreInstall
+from app.services import store_categories
 
 PAGE = 20          # results asked for when nothing is filtered here
 FILTER_PAGE = 100  # the registry cannot filter, so more is read and filtered here
@@ -308,6 +309,7 @@ def item_of(entry: dict) -> dict | None:
     spec = spec_of(server)
     return {"name": name, "title": str(server.get("title") or name.split("/")[-1])[:200],
             "publisher": name.split("/")[0], "description": str(server.get("description") or "")[:2000],
+            "category": store_categories.guess(f"{name.split('/')[-1]} {server.get('title') or ''}", str(server.get("description") or "")),
             "version": version, "trust": TRUST[trust_of(name)], "runs": spec["type"] if spec else "",
             "needs_key": bool(spec and variables("x", spec)),
             "needs_input": any(f["required"] and not f["secret"] and not f["default"] for f in (plan_of(server) or {}).get("fields", [])), "updated_at": meta.get("updatedAt"),
@@ -334,22 +336,22 @@ async def fetch(http: httpx.AsyncClient, base_url: str, name: str, version: str 
 
 
 async def search(http: httpx.AsyncClient, base_url: str, q: str = "", trust: str = "", runs: str = "",
-                 needs_key: str = "", cursor: str = "") -> dict:
+                 needs_key: str = "", cursor: str = "", category: str = "") -> dict:
     """Asks the registry, keeping nothing. It only searches names, by one piece of text; the rest is filtered here.
     With nothing asked, the official servers are shown."""
     words = q.lower().split()[:6]
-    featured = not (words or trust or runs or needs_key or cursor)
+    featured = not (words or trust or runs or needs_key or cursor or category)
     if featured:
         trust = "official"
 
     def wanted(item: dict) -> bool:
         return (all(w in item["name"].lower() for w in words) and (not trust or item["trust"] == trust)
-                and (not runs or item["runs"] == runs) and (not needs_key or item["needs_key"] == (needs_key == "yes")))
+                and (not runs or item["runs"] == runs) and (not category or item["category"] == category) and (not needs_key or item["needs_key"] == (needs_key == "yes")))
 
     url = f"{base_url.rstrip('/')}/v0.1/servers"
     # Official servers live in known namespaces, so they are asked for directly instead of read through.
     queries = [namespace + "/" for namespace in OFFICIAL] if trust == "official" else [max(words, key=len, default="")]
-    limit = FILTER_PAGE if trust or runs or needs_key or len(words) > 1 else PAGE
+    limit = FILTER_PAGE if trust or runs or needs_key or category or len(words) > 1 else PAGE
     found: dict[str, dict] = {}
     following = None
     for text in queries:
@@ -375,4 +377,4 @@ def claude_config(session: Session) -> dict:
 
 
 def installed(session: Session, target: str) -> list[StoreInstall]:
-    return [i for i in session.scalars(select(StoreInstall).order_by(StoreInstall.key)) if i.enabled and target in i.targets]
+    return [i for i in session.scalars(select(StoreInstall).where(StoreInstall.kind == "mcp").order_by(StoreInstall.key)) if i.enabled and target in i.targets]

@@ -45,10 +45,13 @@ class Settings(BaseSettings):
 
     opencode_config_path: Path = Path("~/.config/opencode-accounts-manager/opencode.json")
     opencode_global_config_dir: Path = Path("~/.config/opencode")
+    # Folder of the generated config as OpenCode sees it (differs inside Docker). Empty = same as here.
+    opencode_host_config_dir: str = ""
     # Optional second copy for another OpenCode install (e.g. Windows when the server runs in WSL),
     # built with that install's own provider filters. Empty = disabled.
     opencode_extra_config_path: str = ""
     opencode_extra_global_config_dir: str = ""
+    opencode_extra_host_config_dir: str = ""    # where that copy lives, to point it at the installed skills
     # Folders OpenCode may use outside the open project without asking (';' separated; empty = keep asking).
     opencode_allowed_dirs: str = ""
     opencode_extra_allowed_dirs: str = ""   # same, for the second copy (that side's path syntax)

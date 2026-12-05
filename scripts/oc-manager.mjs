@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -126,8 +126,11 @@ async function officeArgs(given, childEnv) {
 }
 
 function storeArgs() {
-  const file = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'claude-mcp.json')
-  try { return mcpArgs(file, fs.readFileSync(file, 'utf8')) } catch { return [] }   // nothing installed yet
+  const dir = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
+  const file = path.join(dir, 'claude-mcp.json')
+  let mcp = []
+  try { mcp = mcpArgs(file, fs.readFileSync(file, 'utf8')) } catch { /* nothing installed yet */ }
+  return [...mcp, ...pluginArgs(path.join(dir, 'claude-plugin'), fs.existsSync)]
 }
 
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */

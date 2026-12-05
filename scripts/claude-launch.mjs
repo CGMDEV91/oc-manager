@@ -65,6 +65,11 @@ export function mcpArgs(file, text) {
   try { return Object.keys(JSON.parse(text).mcpServers ?? {}).length ? [`--mcp-config=${file}`] : [] } catch { return [] }
 }
 
+/** Adds the skills and agents installed from the Store: a plugin folder of ours, only for this run. */
+export function pluginArgs(dir, exists) {
+  return exists(`${dir}/.claude-plugin/plugin.json`) ? [`--plugin-dir=${dir}`] : []
+}
+
 /** Settings for `claude --settings`: they add our Office hook to this run, next to the user's own hooks. */
 export function officeSettings(node, script) {
   const quoted = (v) => `"${v.replaceAll('\\', '/')}"`

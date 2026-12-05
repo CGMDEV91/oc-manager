@@ -11,6 +11,9 @@ services:
       FAM_HOST: 0.0.0.0          # inside the container; publishing below is loopback only
       FAM_PORT: "8787"
       FAM_DB_URL: sqlite:////data/fam.db
+      # The same folder as seen outside the container: OpenCode loads the installed skills from there.
+      FAM_OPENCODE_HOST_CONFIG_DIR: "${FAM_HOST_CONFIG_DIR:-${HOME}/.config}/opencode-accounts-manager"
+      FAM_OPENCODE_EXTRA_HOST_CONFIG_DIR: "${FAM_EXTRA_OUT_DIR:-}"
       FAM_OPENCODE_CONFIG_PATH: /home/fam/.config/opencode-accounts-manager/opencode.json
       FAM_OPENCODE_GLOBAL_CONFIG_DIR: /home/fam/.config/opencode
       # Second OpenCode install (set by the installer through FAM_EXTRA_OUT_DIR).

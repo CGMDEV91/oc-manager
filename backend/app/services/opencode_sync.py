@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.logging_setup import log
-from app.services import mcp_store, model_registry, sections
+from app.services import library, mcp_store, model_registry, sections
 
 logger = logging.getLogger("fam.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
@@ -148,6 +148,19 @@ def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list
     return cfg
 
 
+def user_names(settings: Settings, kind: str) -> set[str]:
+    """Names of the user's own skills or agents for OpenCode (read only), so an install never replaces one."""
+    names: set[str] = set(library.BUILT_IN_AGENTS) if kind == "agent" else set()
+    folders = [str(settings.opencode_global_config_dir), settings.opencode_extra_global_config_dir]
+    for folder in (Path(f).expanduser() for f in folders if f):
+        for sub in ((f"{kind}s", kind)):
+            try:
+                names |= {p.name.removesuffix(".md") for p in (folder / sub).iterdir()}
+            except OSError:
+                continue
+    return names
+
+
 def user_mcp_names(settings: Settings) -> set[str]:
     """Names of the user's own MCP servers (read only), so an install never replaces one of them."""
     names: set[str] = set()
@@ -222,14 +235,21 @@ def write_config(settings: Settings, path: Path, cfg: dict) -> None:
 def preview(session: Session, settings: Settings) -> tuple[dict, str, str]:
     fmt, src = detect_format(settings)
     enabled, disabled = read_user_provider_filters(settings.opencode_global_config_dir)
-    return build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
-                        settings.opencode_allowed_dirs, mcp_store.installed(session, "opencode")), fmt, src
+    cfg = build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
+                       settings.opencode_allowed_dirs, mcp_store.installed(session, "opencode"))
+    cfg.update(library.config_parts(session, fmt, host_dir(settings)))
+    return cfg, fmt, src
+
+
+def host_dir(settings: Settings) -> str:
+    return settings.opencode_host_config_dir or str(settings.opencode_config_path.expanduser().parent)
 
 
 def sync(session: Session, settings: Settings) -> SyncResult:
     path = settings.opencode_config_path.expanduser()
     try:
         cfg, fmt, src = preview(session, settings)
+        library.write_folders(session, path.parent)
         write_config(settings, path, cfg)
         atomic_write_json(path.parent / CLAUDE_MCP_FILE, mcp_store.claude_config(session))
         models = sorted(f"{pid}/{m}" for pid, prov in (cfg.get("provider") or cfg.get("providers")).items()
@@ -254,6 +274,9 @@ def _sync_extra(session: Session, settings: Settings, fmt: str, res: SyncResult)
         cfg = build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
                            settings.opencode_extra_allowed_dirs, mcp_store.installed(session, "opencode"))
         extra = Path(settings.opencode_extra_config_path).expanduser()
+        shown = settings.opencode_extra_host_config_dir
+        cfg.update(library.config_parts(session, fmt, library.host_path(shown) if shown else ""))
+        library.write_folders(session, extra.parent)
         write_config(settings, extra, cfg)
         atomic_write_json(extra.parent / CLAUDE_MCP_FILE, mcp_store.claude_config(session))
     except Exception as exc:  # the main file is already written

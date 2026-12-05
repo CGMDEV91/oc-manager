@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 
 const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
   ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
@@ -55,4 +55,9 @@ test('installed MCP servers are passed only when there are some', () => {
   assert.deepEqual(mcpArgs('/a b/claude-mcp.json', '{"mcpServers":{"x":{}}}'), ['--mcp-config=/a b/claude-mcp.json'])
   assert.deepEqual(mcpArgs('f', '{"mcpServers":{}}'), [])
   assert.deepEqual(mcpArgs('f', 'broken'), [])
+})
+
+test('the plugin folder of installed skills and agents is passed only when it exists', () => {
+  assert.deepEqual(pluginArgs('/a b/claude-plugin', () => true), ['--plugin-dir=/a b/claude-plugin'])
+  assert.deepEqual(pluginArgs('/x', () => false), [])
 })

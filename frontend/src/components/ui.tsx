@@ -1,3 +1,4 @@
+import { useAccordion } from './accordion'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons'
 
@@ -59,9 +60,10 @@ export function useCountUp(value: number, duration = 700) {
 // ------------------------------------------------------------------ layout
 /** Collapsible "how does this work?" panel. Closed by default so it never gets in the way. */
 export function Help({ title = 'How does this work?', children }: { title?: string; children: ReactNode }) {
+  const [open, setOpen] = useAccordion()
   return (
-    <details className="help">
-      <summary><Icon name="info" size={14} /> {title}</summary>
+    <details className="help" open={open}>
+      <summary onClick={(e) => { e.preventDefault(); setOpen(!open) }}><Icon name="info" size={14} /> {title}</summary>
       <div className="help-body">{children}</div>
     </details>
   )

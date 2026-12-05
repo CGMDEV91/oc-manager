@@ -120,17 +120,18 @@ export const HELP = {
   ),
   store: (
     <>
-      <p>MCP servers give your agents new tools. Every search asks the official MCP Registry; nothing of it is saved here except what you install.</p>
+      <p>Agents, skills and MCP servers for OpenCode and Claude Code. Every search asks the source; nothing is saved here except what you install.</p>
       <ul>
-        <li>The registry searches <b>names only</b> and cannot filter or sort. Filters are applied to what it returns, and <b>Load more</b> reads further.</li>
-        <li>Press a card to <b>review before installing</b>: what it asks you to fill in, which keys you have to set, and the exact text that will be written.</li>
-        <li><b>Official</b>: published by the protocol project. <b>Verified domain</b>: the publisher proved they own the domain in the name. <b>Community</b>: published from a GitHub account. None of these means the code was reviewed.</li>
-        <li><b>Local</b> servers are programs that run on your computer (npx, uvx or Docker must be installed where OpenCode or Claude Code run). <b>Remote</b> ones are web services.</li>
-        <li>Installing writes only to this app's own files. In Claude Code the servers are available when you start it with <code>oc-manager claude</code>.</li>
+        <li><b>Agents</b> and <b>skills</b> come from Anthropic (official) and from community collections on GitHub. Their names and folders are searched. GitHub allows a limited number of requests per hour.</li>
+        <li><b>MCP servers</b> come from the official MCP Registry, which searches <b>names only</b>. Filters are applied to what it returns, and <b>Load more</b> reads further.</li>
+        <li><b>Category</b> is the one the source publishes when it has one. Otherwise it is guessed from the words, so it can be wrong.</li>
+        <li>Press a card to <b>review before installing</b>: the safety notes, what you have to fill in, every file or the exact text that will be written, and the license.</li>
+        <li><b>Official</b> and <b>Community</b> say who published it. Neither means the code was reviewed.</li>
+        <li>Installing writes only to this app's own files. In Claude Code it is available when you start it with <code>oc-manager claude</code>.</li>
       </ul>
     </>
   ),
-  installed: <p>Choose where each server is used, disable it without losing it, update it when the Store has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p>,
+  installed: <p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p>,
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>

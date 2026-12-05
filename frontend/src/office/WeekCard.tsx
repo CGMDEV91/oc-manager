@@ -1,4 +1,5 @@
 /** Collapsed "Weekly summary" panel: a card for the whole week and one per agent, each saved as a picture. */
+import { useAccordion } from '../components/accordion'
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './art/sprites'
 import { agentCardData, CARD_H, CARD_SCALE, CARD_W, cardData, cardText, drawCard, type CardData, type Week } from './week'
@@ -42,7 +43,7 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
 }
 
 export default function WeekCard({ week, looks, demo }: { week: Week; looks: Record<string, Look>; demo: boolean }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useAccordion()
   const [custom, setCustom] = useState(false)
   const agents = week.agents.slice(0, MAX_AGENT_CARDS)
 

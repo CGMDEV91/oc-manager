@@ -362,3 +362,15 @@ is uppercase only.
   (with the publisher's own help, examples and choices), the environment variables for keys, the exact entries that
   will be written and the published data as plain text. Typed values pass the same checks as published ones. Values
   are kept with the install so they can be edited; keys never are.
+
+## ADR-033: Skills and agents in the Store, categories, and one thing unfolded at a time
+
+**Decision.**
+- Sources: `anthropics/skills`, `anthropics/claude-plugins-official` (official), `wshobson/agents`, `VoltAgent/awesome-claude-code-subagents` (community). Read live. The only thing remembered is each repository's file listing and plugin list, in memory for 30 minutes, because GitHub allows about 60 requests an hour without an account.
+- Downloads are checked against the hash in the listing, limited in size and path, never run. Files that do not allow copying ("All rights reserved") are refused. Every text file is shown and editable before installing and afterwards.
+- No new write permissions. Skills go to `opencode-skills/` in the app folder (OpenCode reads it through `skills.paths`, which needs the path as the host sees it: `FAM_OPENCODE_HOST_CONFIG_DIR`). Agents for OpenCode are entries of the generated config; tools they do not ask for are denied and none are granted; Claude model names are dropped. Claude Code gets a plugin folder, `claude-plugin/`, through `--plugin-dir`.
+- High risk (needs confirmation): hidden characters, text asking to hide things, download-and-run, `!`command``, mentions of private keys, agent frontmatter `permissionMode`, `hooks`, `mcpServers`. An agent with `{env:...}` or `{file:...}` is never put in OpenCode's config.
+- Categories are one list for the three kinds: translated from the source's own when it publishes one, guessed from words otherwise (always for MCP).
+- Interface: only the page scrolls (a review window locks it and scrolls its own middle, with title and buttons fixed); opening a foldable section folds the others of its group.
+
+**Verified** with real sources: OpenCode 1.19.6 lists the installed skills and agents, Claude Code 2.1.335 loads the plugin folder. **Not verified:** OpenCode 2, the Claude desktop app, and the Windows copy of the skills path.

@@ -1,4 +1,5 @@
 /** Collapsed "Customize" panel: one look per agent. Changes stay in a draft until Apply is pressed. */
+import { useAccordion } from '../components/accordion'
 import { useEffect, useRef, useState } from 'react'
 import { Select } from '../components/select'
 import ColourPicker from './ColourPicker'
@@ -35,7 +36,7 @@ export default function LookEditor({ agents, looks, onApply, onOpen, levelFor = 
   /** Level of an agent: some hair styles and accessories are earned. */
   levelFor?: (agent: string) => number
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useAccordion()
   const [draft, setDraft] = useState<Record<string, Look> | null>(null)  // null: nothing to apply
   const [picking, setPicking] = useState<keyof typeof LOOK_OPTIONS | null>(null)
   const [chosen, setChosen] = useState('')

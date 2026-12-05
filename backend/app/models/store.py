@@ -13,6 +13,7 @@ class StoreInstall(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(200), unique=True)
+    kind: Mapped[str] = mapped_column(String(10), default="mcp", server_default="mcp")   # mcp | skill | agent
     key: Mapped[str] = mapped_column(String(64), unique=True)  # the server's name inside OpenCode and Claude Code
     title: Mapped[str] = mapped_column(String(200))
     version: Mapped[str] = mapped_column(String(100))

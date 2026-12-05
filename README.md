@@ -300,15 +300,17 @@ Prefer light mode? Click the ☀️ button in the top right.
 
 ---
 
-## 🧩 Store (MCP servers)
+## 🧩 Store (agents, skills, MCP servers)
 
-**Store** searches the official [MCP Registry](https://registry.modelcontextprotocol.io) live; nothing of it is saved, only what you install. The registry searches names only; the filters are applied to what it returns. Press a card to review it before installing: what you have to fill in, which environment variables your keys go in, and the exact text that will be written. Install it in OpenCode, Claude Code or both. **Installed** edits, disables, updates or removes them.
+For MCP servers, the **Store** searches the official [MCP Registry](https://registry.modelcontextprotocol.io) live; nothing of it is saved, only what you install. The registry searches names only; the filters are applied to what it returns. Press a card to review it before installing: what you have to fill in, which environment variables your keys go in, and the exact text that will be written. Install it in OpenCode, Claude Code or both. **Installed** edits, disables, updates or removes them.
 
 - Only this app's own config files are written. In Claude Code the servers load when you start it with `oc-manager claude`.
 - Keys are not stored: set the environment variables each server names in the terminal where you start OpenCode or Claude Code.
 - Local servers need `npx`, `uvx` or Docker on that computer.
 - The review reads only the published description, not the code. Install what you trust.
-- Skills and agents are not available yet.
+
+**Agents and skills** are read live from Anthropic's repositories and two community collections on GitHub. Filter by category, open a card to read and edit every file, then install it for OpenCode, Claude Code or both. They are copied into the app's own folder; your folders are not touched. Claude Code sees them when started with `oc-manager claude`.
+
 
 ## 🕹 The Office tab
 

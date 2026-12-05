@@ -1,4 +1,4 @@
-"""Store and Installed pages: search the MCP Registry live, install into the app's own configs (ADR-032)."""
+"""Store and Installed pages: search the sources live, install into the app's own files (ADR-032/033)."""
 import json
 import logging
 from typing import Annotated, Literal
@@ -14,7 +14,8 @@ from app.database import get_db
 from app.logging_setup import log
 from app.models import StoreInstall
 from app.security.auth import require_admin
-from app.services import mcp_store, opencode_sync
+from app.services import library, mcp_store, opencode_sync
+from app.services.store_categories import Category
 from app.utils import as_utc
 
 logger = logging.getLogger("fam.store")
@@ -59,13 +60,13 @@ async def _fetch(request: Request, settings: Settings, name: str, version: str =
 @router.get("/mcp")
 async def browse(request: Request, q: str = Query("", max_length=100),
                  trust: Literal["", "official", "verified", "community"] = "", runs: Literal["", "local", "remote"] = "",
-                 needs_key: Literal["", "yes", "no"] = "", cursor: str = Query("", max_length=300),
+                 needs_key: Literal["", "yes", "no"] = "", cursor: str = Query("", max_length=300), category: Category = "",
                  db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
     try:
-        result = await mcp_store.search(request.app.state.http, settings.mcp_registry_url, q, trust, runs, needs_key, cursor)
+        result = await mcp_store.search(request.app.state.http, settings.mcp_registry_url, q, trust, runs, needs_key, cursor, category)
     except mcp_store.StoreError as exc:
         raise HTTPException(502, str(exc)) from exc
-    mine = {i.name: i.version for i in db.scalars(select(StoreInstall))}
+    mine = {i.name: i.version for i in db.scalars(select(StoreInstall).where(StoreInstall.kind == "mcp"))}
     return {**result, "items": [_public(i, mine.get(i["name"])) for i in result["items"]]}
 
 
@@ -107,10 +108,10 @@ async def preview(body: Review, request: Request, db: Session = Depends(get_db),
 
 
 def _installed(db: Session) -> list[dict]:
-    return [{"id": i.id, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
-             "enabled": i.enabled, "risk": i.risk, "runs": i.spec["type"], "installed_at": as_utc(i.installed_at),
+    return [{"id": i.id, "kind": i.kind, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
+             "enabled": i.enabled, "risk": i.risk, "runs": i.spec.get("type", ""), "installed_at": as_utc(i.installed_at),
              "values": i.spec.get("values", {}),
-             "variables": mcp_store.variables(i.key, i.spec)}
+             "variables": mcp_store.variables(i.key, i.spec) if i.kind == "mcp" else []}
             for i in db.scalars(select(StoreInstall).order_by(StoreInstall.title))]
 
 
@@ -132,9 +133,10 @@ async def updates(request: Request, db: Session = Depends(get_db), settings: Set
     newer: dict[int, str] = {}
     for row in db.scalars(select(StoreInstall)).all():
         try:
-            item = await mcp_store.fetch(request.app.state.http, settings.mcp_registry_url, row.name)
+            item = (await mcp_store.fetch(request.app.state.http, settings.mcp_registry_url, row.name) if row.kind == "mcp"
+                    else await library.entry(request.app.state.http, row.name, row.kind))
         except mcp_store.StoreError:
-            break
+            continue
         if item and item["version"] != row.version:
             newer[row.id] = item["version"]
     return newer
@@ -164,6 +166,127 @@ async def install(body: Install, request: Request, db: Session = Depends(get_db)
     return _applied(db, settings)
 
 
+# ------------------------------------------------------------------ skills and agents
+Kind = Literal["skill", "agent"]
+Edits = dict[Annotated[str, StringConstraints(max_length=300)], Annotated[str, StringConstraints(max_length=600_000)]]
+
+
+class Item(BaseModel):
+    id: str = Field(max_length=200)
+    kind: Kind
+    version: str = Field("", max_length=20)   # the one the user was shown
+    edits: Edits = Field(default_factory=dict, max_length=80)
+
+
+class Add(Item):
+    targets: Targets = Field(min_length=1)
+    accept_risk: bool = False
+
+
+class Files(BaseModel):
+    edits: Edits = Field(max_length=80)
+    accept_risk: bool = False
+
+
+def _shown(files: list[dict]) -> list[dict]:
+    return [{"path": f["path"], "content": f.get("content"),
+             "size": len(f.get("content", "").encode()) or len(f.get("binary", "")) * 3 // 4} for f in files]
+
+
+@router.get("/library")
+async def library_search(request: Request, kind: Kind, q: str = Query("", max_length=100),
+                         source: Literal["", "official", "community"] = "", cursor: str = Query("", max_length=10), category: Category = "",
+                         db: Session = Depends(get_db)):
+    try:
+        result = await library.search(request.app.state.http, kind, q, source, cursor, category)
+    except mcp_store.StoreError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    mine = {i.name: i.version for i in db.scalars(select(StoreInstall).where(StoreInstall.kind == kind))}
+    return {**result, "items": [{**i, "installed": mine.get(i["id"])} for i in result["items"]]}
+
+
+async def _load(request: Request, body: Item) -> tuple[dict, list[dict], str, str | None]:
+    try:
+        e = await library.entry(request.app.state.http, body.id, body.kind)
+        if e is None:
+            raise HTTPException(404, "The source no longer offers that item")
+        if body.version and e["version"] != body.version:
+            raise HTTPException(409, {"message": "It changed since you reviewed it. Open it again."})
+        files, licence, blocked = await library.download(request.app.state.http, e)
+        return e, library.apply_edits(files, body.edits) if files else files, licence, blocked
+    except mcp_store.StoreError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@router.post("/library/preview")
+async def library_preview(body: Item, request: Request, db: Session = Depends(get_db)):
+    """Every file and the license, to read before installing. Nothing is saved."""
+    e, files, licence, blocked = await _load(request, body)
+    meta = library.frontmatter(library.main_file(body.kind, files).get("content") or "")[0]
+    mine = db.scalar(select(StoreInstall).where(StoreInstall.name == body.id, StoreInstall.kind == body.kind))
+    return {"id": body.id, "kind": body.kind, "title": str(meta.get("name") or e["name"])[:100], "publisher": e["repo"],
+            "description": str(meta.get("description") or "")[:2000], "trust": library.SOURCES[e["repo"]],
+            "version": e["version"], "installed": mine.version if mine else None,
+            "repository": f"https://github.com/{e['repo']}/tree/HEAD/{e['path']}", "files": _shown(files),
+            "license": licence, "installable": blocked is None, "blocked": blocked, **library.review(body.kind, files)}
+
+
+def _checked(kind: str, files: list[dict], targets: list[str], accept_risk: bool) -> str:
+    checked = library.review(kind, files)
+    if kind == "agent" and "opencode" in targets and library.opencode_agent(files, "v1") is None:
+        raise HTTPException(422, "Remove {env:...} and {file:...} from the text to install it in OpenCode.")
+    meta = library.frontmatter(library.main_file(kind, files).get("content") or "")[0]
+    if not meta.get("description"):
+        raise HTTPException(422, "It needs a description in its frontmatter (between the --- lines).")
+    if checked["risk"] == "high" and not accept_risk:
+        raise HTTPException(409, {"message": "High risk: confirm to install it.", "reasons": checked["reasons"]})
+    return checked["risk"]
+
+
+@router.post("/library/install")
+async def library_install(body: Add, request: Request, db: Session = Depends(get_db),
+                          settings: Settings = Depends(get_app_settings)):
+    """Installs, or replaces an installed item with the reviewed version and edits."""
+    e, files, _, blocked = await _load(request, body)
+    if blocked:
+        raise HTTPException(422, blocked)
+    risk = _checked(body.kind, files, body.targets, body.accept_risk)
+    row = db.scalar(select(StoreInstall).where(StoreInstall.name == body.id, StoreInstall.kind == body.kind))
+    if row is None:
+        meta = library.frontmatter(library.main_file(body.kind, files).get("content") or "")[0]
+        taken = set(db.scalars(select(StoreInstall.key))) | opencode_sync.user_names(settings, body.kind)
+        row = StoreInstall(name=body.id, kind=body.kind, key=library.key_for(str(meta.get("name") or e["name"]), taken))
+        db.add(row)
+    row.title, row.version, row.risk = row.key, e["version"], risk
+    row.spec = {"files": library.renamed(body.kind, files, row.key)}
+    row.targets, row.enabled = sorted(set(body.targets)), True
+    log(logger, logging.INFO, "library_installed", kind=body.kind, name=body.id, version=e["version"], risk=risk)
+    return _applied(db, settings)
+
+
+@router.get("/installed/{install_id}/files")
+def files_of(install_id: int, db: Session = Depends(get_db)):
+    row = _row(db, install_id)
+    if row.kind == "mcp":
+        raise HTTPException(404, "An MCP server has no files")
+    return {"id": row.id, "kind": row.kind, "key": row.key, "files": _shown(row.spec["files"]),
+            **library.review(row.kind, row.spec["files"])}
+
+
+@router.put("/installed/{install_id}/files")
+def edit_files(install_id: int, body: Files, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    row = _row(db, install_id)
+    if row.kind == "mcp":
+        raise HTTPException(404, "An MCP server has no files")
+    try:
+        files = library.apply_edits(row.spec["files"], body.edits)
+    except mcp_store.StoreError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    row.risk = _checked(row.kind, files, row.targets, body.accept_risk)
+    row.spec = {"files": library.renamed(row.kind, files, row.key)}
+    return _applied(db, settings)
+
+
 def _row(db: Session, install_id: int) -> StoreInstall:
     row = db.get(StoreInstall, install_id)
     if row is None:
@@ -174,6 +297,9 @@ def _row(db: Session, install_id: int) -> StoreInstall:
 @router.patch("/installed/{install_id}")
 def change(install_id: int, body: Change, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
     row = _row(db, install_id)
+    if body.targets is not None and row.kind == "agent" and "opencode" in body.targets:
+        if library.opencode_agent(row.spec["files"], "v1") is None:
+            raise HTTPException(422, "Remove {env:...} and {file:...} from the text to use it in OpenCode.")
     if body.targets is not None:
         row.targets = sorted(set(body.targets))
     if body.enabled is not None:

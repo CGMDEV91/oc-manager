@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Installed from '../pages/Installed'
 import Store from '../pages/Store'
 
-const item = { name: 'com.acme/files', title: 'Acme files', publisher: 'com.acme', description: 'Reads files.', version: '1.0.0', trust: 'verified',
+const item = { name: 'com.acme/files', title: 'Acme files', publisher: 'com.acme', description: 'Reads files.', version: '1.0.0', trust: 'verified', category: 'development',
   runs: 'local', needs_key: true, updated_at: '2026-12-01T10:00:00Z', installed: null, risk: 'high' }
 const field = (id: string, extra: object) => ({ id, label: id.split(':')[1], help: '', placeholder: '', required: true, secret: false, default: '', choices: [], path: false, repeated: false, ...extra })
 const detail = { ...item, reasons: ['The description has hidden characters.'], repository: null, command: 'npx -y @acme/files@1.0.0', url: null,
@@ -33,6 +33,7 @@ describe('store', () => {
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
     vi.stubGlobal('confirm', confirm)
     render(<Store />)
+    fireEvent.click(screen.getByRole('button', { name: 'MCP servers' }))
     fireEvent.click(await screen.findByRole('button', { name: /Review Acme files/ }))
     expect(await screen.findByText('FOLDER is required.')).toBeTruthy()
     expect(screen.getByText('Where it may read.')).toBeTruthy()
@@ -52,14 +53,34 @@ describe('store', () => {
   it('asks the registry for more and keeps what was shown', async () => {
     const sent = mock()
     render(<Store />)
+    fireEvent.click(screen.getByRole('button', { name: 'MCP servers' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
     expect(await screen.findByText('Acme more')).toBeTruthy()
     expect(screen.getByText('Acme files')).toBeTruthy()
     expect(sent.filter((s) => s.url.includes('/store/mcp?'))).toHaveLength(2)
   })
 
+  it('shows every file of a skill to edit before installing it', async () => {
+    const sent: any[] = []
+    const skill = { id: 'anthropics/skills:skills/notes', kind: 'skill', title: 'Notes', publisher: 'anthropics/skills', description: 'Writes notes.', version: 'abc', trust: 'official', category: 'docs', files: 1, installed: null }
+    const shown = { ...skill, risk: 'review', reasons: ['Only text.'], env: ['NOTES_TOKEN'], placeholders: ['YOUR_NAME'], notes: [], repository: 'https://github.com/anthropics/skills', license: '', installable: true, blocked: null, files: [{ path: 'SKILL.md', content: 'For YOUR_NAME', size: 13 }] }
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      sent.push({ url, body: init.body ? JSON.parse(init.body) : undefined })
+      const data = url.includes('/preview') ? shown : url.includes('/install') ? { installed: [], sync_error: null } : { items: url.includes('kind=skill') ? [skill] : [], next: null, total: 1 }
+      return new Response(JSON.stringify(data))
+    })
+    render(<Store />)
+    fireEvent.click(screen.getByRole('button', { name: 'Skills' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Review Notes/ }))
+    expect(await screen.findByText(/1 left/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('SKILL.md'), { target: { value: 'For Atlas' } })
+    expect(screen.getByText(/all replaced/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    await waitFor(() => expect(sent.find((s) => s.url.includes('/library/install'))?.body).toMatchObject({ version: 'abc', edits: { 'SKILL.md': 'For Atlas' }, targets: ['opencode'] }))
+  })
+
   it('lists what is installed and disables it', async () => {
-    const sent = mock([{ id: 7, name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, variables: [], values: {} }])
+    const sent = mock([{ id: 7, kind: 'mcp', name: item.name, key: 'files', title: 'Acme files', version: '1.0.0', targets: ['opencode'], enabled: true, risk: 'review', runs: 'local', installed_at: item.updated_at, variables: [], values: {} }])
     render(<Installed />)
     fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
     await waitFor(() => expect(sent.some((s) => s.method === 'PATCH' && s.body.enabled === false)).toBe(true))
