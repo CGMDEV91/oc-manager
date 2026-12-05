@@ -3,10 +3,12 @@
 Only counts are stored, per day and per agent name. Never prompts, paths, messages, models or session ids.
 Experience-like rewards come from work done, never from tokens, so nothing here pushes anyone to spend quota.
 """
-from datetime import datetime
+from copy import deepcopy
+from datetime import datetime, timedelta
 
 KEEP_DAYS = 60
 MAX_AGENTS = 100
+MAX_TOOLS = 40      # distinct tool names counted per day
 
 # Experience of an agent, from its counters. Tokens, errors and permission requests give none.
 XP = {"tools": 1, "skills": 3, "subagents": 2, "turns": 5}
@@ -51,19 +53,23 @@ def level_of(counts: dict) -> dict:
 
 
 def apply(stored: dict | None, facts: list[tuple], now: datetime) -> dict:
-    """New progress after `facts`: (counter, agent name or None, amount). "peak" keeps the highest value."""
-    base = stored or _fresh(now)
-    data = {"since": base["since"], "totals": dict(base["totals"]), "unlocked": dict(base["unlocked"]),
-            "days": {k: dict(v) for k, v in base["days"].items()},
-            "agents": {k: dict(v) for k, v in base["agents"].items()}}
+    """New progress after `facts`: (counter, agent name or None, amount). "peak" keeps the highest value and
+    "tool:<name>" counts how often each tool is used, per day, for the weekly summary."""
+    data = deepcopy(stored) if stored else _fresh(now)   # a new object, so that the change is saved
     day = data["days"].setdefault(now.date().isoformat(), {})
     for counter, agent, amount in facts:
         if counter == "peak":
             data["totals"][counter] = max(data["totals"].get(counter, 0), amount)
             continue
+        if counter.startswith("tool:"):
+            names, name = day.setdefault("names", {}), counter.removeprefix("tool:")
+            if name in names or len(names) < MAX_TOOLS:
+                names[name] = names.get(name, 0) + amount
+            continue
         buckets = [data["totals"], day]
         if agent and (agent in data["agents"] or len(data["agents"]) < MAX_AGENTS):
             buckets.append(data["agents"].setdefault(agent, {}))
+            buckets.append(day.setdefault("by", {}).setdefault(agent, {}))
         for bucket in buckets:
             bucket[counter] = bucket.get(counter, 0) + amount
     for key, *_, counter, scope, goal in ACHIEVEMENTS:
@@ -73,7 +79,27 @@ def apply(stored: dict | None, facts: list[tuple], now: datetime) -> dict:
     return data
 
 
-def public(stored: dict | None) -> dict:
+def week(stored: dict | None, now: datetime) -> dict:
+    """The last 7 days (UTC), today included."""
+    first = (now - timedelta(days=6)).date().isoformat()
+    days = [day for date, day in (stored["days"] if stored else {}).items() if date >= first]
+    agents: dict[str, int] = {}
+    tools: dict[str, int] = {}
+    for day in days:
+        for name, counts in day.get("by", {}).items():
+            agents[name] = agents.get(name, 0) + level_of(counts)["xp"]
+        for name, count in day.get("names", {}).items():
+            tools[name] = tools.get(name, 0) + count
+    new = {key for key, when in (stored["unlocked"] if stored else {}).items() if when[:10] >= first}
+    return {"from": first, "to": now.date().isoformat(),
+            **{counter: sum(day.get(counter, 0) for day in days) for counter in XP},
+            "active_days": sum(1 for day in days if any(day.get(counter) for counter in XP)),
+            "agents": [{"agent": n, "xp": xp} for n, xp in sorted(agents.items(), key=lambda i: (-i[1], i[0])) if xp],
+            "favourites": [{"tool": n, "count": c} for n, c in sorted(tools.items(), key=lambda i: (-i[1], i[0]))[:10]],
+            "achievements": [title for key, title, *_ in ACHIEVEMENTS if key in new]}
+
+
+def public(stored: dict | None, now: datetime) -> dict:
     achievements = []
     for key, title, description, counter, scope, goal in ACHIEVEMENTS:
         unlocked = stored["unlocked"].get(key) if stored else None
@@ -82,4 +108,5 @@ def public(stored: dict | None) -> dict:
                              "value": value, "unlocked_at": unlocked})
     agents = [{"agent": name, **level_of(counts)} for name, counts in (stored["agents"] if stored else {}).items()]
     agents.sort(key=lambda a: (-a["xp"], a["agent"]))
-    return {"since": stored["since"] if stored else None, "achievements": achievements, "agents": agents}
+    return {"since": stored["since"] if stored else None, "achievements": achievements, "agents": agents,
+            "week": week(stored, now)}

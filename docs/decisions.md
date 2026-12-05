@@ -238,6 +238,8 @@ with mocked responses.
   rewards tokens, so achievements do not push anyone to spend quota.
 - **Levels** are computed from those counters, nothing else is stored. Only items added with levels are locked, and the
   lock lives in the page: it is cosmetic, on a single user's own server.
+- **Weekly summary** needs, per day, the counters of each agent name and the uses of each tool name (60 days at most).
+  The card is drawn and saved in the browser; names that are not built into OpenCode are left out unless asked for.
 - **Details of a character.** Every assistant message of OpenCode carries its provider, model and tokens (checked on
   1.19.6, subagents too; each step of a turn is its own message). The plugin adds them up per session and sends a
   `usage` event. Model ids that look like file paths are not sent. The account is not guessed: every model of this

@@ -108,9 +108,10 @@ export const HELP = {
       <p>The light of the room follows your clock: morning, day, evening and night.</p>
       <p>The <b>pet</b> sleeps while nobody works and hops when a turn is finished; untick it to hide it.</p>
       <p><b>Decorate</b> puts things and earned trophies in the room, only where they block nobody. Press <b>Apply</b> to save.</p>
+      <p><b>Weekly summary</b> makes a picture of your last 7 days that you can download and share.</p>
       <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
       <p><b>Sounds</b> (off by default) tell you when an agent needs you or a main session finishes. Keep this page open; after reloading, click once so the browser allows audio.</p>
-      <p><b>Achievements and levels</b> reward work done, never tokens spent. Each agent levels up and unlocks new hair, accessories and rooms. This server counts them, also with the page closed, and stores only numbers per day and agent name. <b>Reset progress</b> erases them.</p>
+      <p><b>Achievements and levels</b> reward work done, never tokens spent. Each agent levels up and unlocks new hair, accessories and rooms. This server counts them, also with the page closed, and stores only numbers per day, agent name and tool name. <b>Reset progress</b> erases them.</p>
       <p>The list has the agents OpenCode reports, your own ones too. One added to a single project appears after you use OpenCode there.</p>
       <p>Only states, IDs, agent, tool, skill and model names, token counts and error codes are ever shown: never prompts, code, paths or messages. The Live view shows what reaches this server; the Demo view runs only in your browser.</p>
     </>

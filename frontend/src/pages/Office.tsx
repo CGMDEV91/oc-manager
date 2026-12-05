@@ -8,6 +8,7 @@ import { isUnlocked } from '../office/unlocks'
 import { PHASES, type Phase } from '../office/daylight'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
+import WeekCard from '../office/WeekCard'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
@@ -253,6 +254,7 @@ export default function Office() {
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
       <Achievements demo={mode === 'demo'} progress={progress} />
       {loaded && <LookEditor agents={agents} levelFor={(agent) => levelOf(progress.real, agent)?.level ?? 1} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
+      {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} />}
       {loaded && <Decorate scene={scene} saved={prefs.decor[scene.id] ?? NOTHING} unlocked={unlocked ?? new Set()}
         onApply={(list) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list } })} />}
       {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">

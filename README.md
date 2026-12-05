@@ -306,7 +306,7 @@ Each OpenCode session appears as a character; point at it (or tap it) to see its
 It works through a small plugin that the app writes next to **its own** OpenCode config (your `opencode.json` is not touched). After installing or updating, restart OpenCode so it loads it.
 
 - **Sent:** states, opaque session IDs, agent, tool, skill, provider and model names, token counts and error codes. Only to this computer. Activity is kept in memory only.
-- **Stored for achievements:** counts per day and per agent name (tools, skills, subagents, turns, permission requests, recovered 429s). Erase them with **Reset progress**.
+- **Stored for achievements:** counts per day and per agent name (tools, skills, subagents, turns, permission requests, recovered 429s) and how often each tool name was used per day. Erase them with **Reset progress**.
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
 - **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
@@ -336,6 +336,8 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 **Office pet:** a little critter sleeps while nobody works, strolls while somebody does and hops when a turn is finished. Untick **Pet** to hide it.
 
 **Decorate:** open **Decorate** to put flowers, lamps, crates and the trophies of your achievements in the current room (up to 6, saved per room). Only places that cannot block anybody are offered, and nothing changes until you press **Apply**.
+
+**Weekly summary:** a pixel card of the last 7 days (most active agent, tools, turns, top tool and new achievements) that you can download as a PNG. It is made in your browser and never includes accounts, providers or models; names of your own agents and tools only if you tick the box.
 
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 

@@ -79,6 +79,8 @@ class OfficeHub:
             add("subagents")
         if kind == "tool.start":
             add("tools")
+            if event.get("tool"):
+                self.facts.append((f"tool:{event['tool']}", None, 1))
         elif kind == "skill.start":
             add("skills")
         elif kind == "wait.permission" and state.wait != "permission":

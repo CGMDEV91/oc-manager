@@ -362,7 +362,7 @@ def test_progress_stores_counts_only_and_keeps_the_best_day():
         data = office_progress.apply(data, [("tools", "build", 1)], day + timedelta(days=i))
     assert len(data["days"]) == office_progress.KEEP_DAYS and data["unlocked"]["busy_day"]
     assert set(data) == {"since", "totals", "days", "agents", "unlocked"}
-    shown = {a["id"]: a for a in office_progress.public(data)["achievements"]}
+    shown = {a["id"]: a for a in office_progress.public(data, day)["achievements"]}
     assert shown["busy_day"]["value"] == 100
 
 
@@ -372,7 +372,7 @@ def test_agents_level_up_with_work_and_never_with_errors():
     assert office_progress.level_of({"turns": 10})["level"] == 2
     assert office_progress.level_of({"tools": 150})["level"] == 3
     data = office_progress.apply(None, [("turns", "plan", 1), ("tools", "build", 60)], datetime(2026, 1, 1))
-    assert [(a["agent"], a["level"]) for a in office_progress.public(data)["agents"]] == [("build", 2), ("plan", 1)]
+    assert [(a["agent"], a["level"]) for a in office_progress.public(data, datetime(2026, 1, 1))["agents"]] == [("build", 2), ("plan", 1)]
 
 
 def test_new_looks_can_be_saved(client):
@@ -386,3 +386,24 @@ def test_the_pet_is_shown_unless_switched_off(client):
     assert client.get("/api/office/prefs", headers=ADMIN).json()["pet"] is True
     client.put("/api/office/prefs", json={"scene": "office", "looks": {}, "pet": False}, headers=ADMIN)
     assert client.get("/api/office/prefs", headers=ADMIN).json()["pet"] is False
+
+
+def test_the_week_adds_up_the_last_seven_days_only():
+    today = datetime(2026, 3, 10)
+    data = office_progress.apply(None, [("tools", "build", 5), ("tool:read", None, 5)], today - timedelta(days=7))
+    data = office_progress.apply(data, [("tools", "plan", 2), ("tool:grep", None, 2)], today - timedelta(days=6))
+    before = data
+    data = office_progress.apply(data, [("turns", "build", 1), ("tools", "build", 1), ("tool:grep", None, 1)], today)
+    assert "2026-03-10" not in before["days"]       # the stored value is never changed in place
+    week = office_progress.week(data, today)
+    assert (week["from"], week["tools"], week["turns"], week["active_days"]) == ("2026-03-04", 3, 1, 2)
+    assert week["agents"] == [{"agent": "build", "xp": 6}, {"agent": "plan", "xp": 2}]
+    assert week["favourites"] == [{"tool": "grep", "count": 3}]
+    assert week["achievements"] == []              # "First steps" was earned eight days ago
+    assert office_progress.week(None, today)["tools"] == 0
+
+
+def test_tool_names_reach_the_week(client):
+    post(client, [event(1, "busy", agent="build"), event(2, "tool.start", tool="read"), event(3, "idle")])
+    week = client.get("/api/office/progress", headers=ADMIN).json()["week"]
+    assert week["favourites"] == [{"tool": "read", "count": 1}] and week["agents"][0]["agent"] == "build"

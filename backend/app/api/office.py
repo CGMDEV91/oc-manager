@@ -224,14 +224,14 @@ def write_prefs(prefs: Prefs, db: Session = Depends(get_db)):
 @router.get("/progress")
 def read_progress(db: Session = Depends(get_db)):
     row = db.get(AppSetting, PROGRESS_KEY)
-    return office_progress.public(row.value if row else None)
+    return office_progress.public(row.value if row else None, utcnow())
 
 
 @router.delete("/progress")
 def reset_progress(db: Session = Depends(get_db)):
     if row := db.get(AppSetting, PROGRESS_KEY):
         db.delete(row)
-    return office_progress.public(None)
+    return office_progress.public(None, utcnow())
 
 
 @router.get("/agents")

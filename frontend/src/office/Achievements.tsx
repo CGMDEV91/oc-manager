@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { REWARDS } from './unlocks'
+import type { Week } from './week'
 
 export type Achievement = { id: string; title: string; description: string; goal: number; value: number; unlocked_at: string | null }
 export type AgentLevel = { agent: string; xp: number; level: number; floor: number; next: number }
-export type Progress = { since: string | null; achievements: Achievement[]; agents?: AgentLevel[] }
+export type Progress = { since: string | null; achievements: Achievement[]; agents?: AgentLevel[]; week?: Week }
 
 const REFRESH_MS = 10_000
 const NOTICE_MS = 8000
@@ -21,6 +22,10 @@ const DEMO_LEVELS: AgentLevel[] = [
 export const demoProgress = (real: Progress): Progress => ({
   since: null,
   agents: DEMO_LEVELS,
+  week: {
+    from: '2026-01-05', to: '2026-01-11', tools: 214, skills: 9, subagents: 12, turns: 47, active_days: 5,
+    agents: [{ agent: 'build', xp: 320 }], favourites: [{ tool: 'read', count: 88 }], achievements: ['First steps', 'Delegator', 'Finisher'],
+  },
   achievements: real.achievements.map((a) => (DEMO_UNLOCKED.has(a.id)
     ? { ...a, value: a.goal, unlocked_at: 'demo' }
     : { ...a, value: Math.floor(a.goal / 2), unlocked_at: null })),
