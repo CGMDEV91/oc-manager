@@ -1,5 +1,6 @@
-// Plans how Claude Code is started against the proxy: only environment variables of that one process.
-// No file of Claude Code is read or written, and the token is never written anywhere (ADR-027).
+// Plans how Claude Code is started against the proxy: environment variables of that one process, and for the Office
+// a settings file of our own. No file of Claude Code is read or changed, and the token is never written (ADR-027/028).
+import { HOOK_EVENTS } from './claude-hook.mjs'
 
 export const CLIENT_HEADER = 'X-FAM-Client: claude-code'
 const SECTION = 'Claude'
@@ -57,4 +58,11 @@ export function claudeEnv(base, { url, token, choice }) {
   })
   for (const [family, alias] of Object.entries(choice.families)) env[`ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`] = alias
   return env
+}
+
+/** Settings for `claude --settings`: they add our Office hook to this run, next to the user's own hooks. */
+export function officeSettings(node, script) {
+  const quoted = (v) => `"${v.replaceAll('\\', '/')}"`
+  const hook = { type: 'command', command: `${quoted(node)} ${quoted(script)}`, async: true, timeout: 10 }
+  return { hooks: Object.fromEntries(HOOK_EVENTS.map((event) => [event, [{ hooks: [hook] }]])) }
 }

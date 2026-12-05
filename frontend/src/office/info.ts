@@ -3,7 +3,7 @@ import { api } from '../services/api'
 import type { OfficeEvent, SessionSnapshot, Tokens } from './types'
 
 export type SessionInfo = {
-  session: string; agent: string; parent?: string; busy: boolean; tool?: string; skill?: string
+  session: string; agent: string; client?: string; parent?: string; busy: boolean; tool?: string; skill?: string
   wait?: 'permission' | 'question'; error?: { code: number | 'ERR'; retry: boolean }; lastCode?: number | 'ERR'
   provider?: string; model?: string; tokens?: Tokens
 }
@@ -18,6 +18,7 @@ export function applyInfo(sessions: Sessions, ev: OfficeEvent): Sessions {
   if (ev.type === 'session.end') { next.delete(ev.session); return next }
   const s: SessionInfo = { ...(next.get(ev.session) ?? { session: ev.session, agent: 'agent', busy: false }) }
   if (ev.agent) s.agent = ev.agent
+  if (ev.client) s.client = ev.client
   if (ev.parent) s.parent = ev.parent
   switch (ev.type) {
     case 'busy': s.busy = true; s.wait = undefined; if (!s.error?.retry) s.error = undefined; break

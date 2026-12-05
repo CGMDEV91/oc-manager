@@ -378,6 +378,8 @@ oc-manager claude
 - **Desktop app:** `oc-manager claude desktop` prints what to type in its third-party inference form.
 - Claude Pro and Max subscriptions stay inside Claude Code: Anthropic does not allow other tools to route them.
 - Gemini, OpenRouter and OpenAI accounts are not usable in Claude Code yet.
+- **Office tab:** sessions started this way show up there too, and clicking an agent says which app launched it. A
+  plain `claude` or the desktop app does not appear. `oc-manager office off` or `FAM_OFFICE=off` switches it off.
 - If Claude Code is not found, set `FAM_CLAUDE_BIN` to its path. When the app is installed in WSL, run the command
   inside WSL, with Claude Code installed there.
 
@@ -708,7 +710,7 @@ cd frontend && npm install && npm test && npm run build
 OpenCode plugin of the Office tab:
 
 ```bash
-node --test scripts/office-plugin.test.mjs scripts/office-plugin-v2.test.mjs scripts/claude-launch.test.mjs
+node --test scripts/office-plugin.test.mjs scripts/office-plugin-v2.test.mjs scripts/claude-launch.test.mjs scripts/claude-hook.test.mjs
 ```
 
 Configuration variables are documented in [`.env.example`](.env.example). Bulk import: copy `accounts.example.json` to `accounts.local.json`, fill it in, run `python3 scripts/import_accounts.py`, then delete it (it holds keys in clear text).

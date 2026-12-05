@@ -34,7 +34,7 @@ def test_events_build_the_state(client):
                       event(4, "wait.permission")])
     assert r.status_code == 200 and r.json() == {"accepted": 4}
     state = client.get("/api/office/state", headers=ADMIN).json()["sessions"]
-    assert state == [{"session": "ses_1", "ts": 1004, "busy": True, "agent": "build", "tool": "read",
+    assert state == [{"session": "ses_1", "ts": 1004, "busy": True, "client": "opencode", "agent": "build", "tool": "read",
                       "wait": "permission"}]
     post(client, [event(5, "error", code=429, retry=True), event(6, "idle")])
     state = client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]
@@ -411,3 +411,30 @@ def test_tool_names_reach_the_week(client):
     post(client, [event(1, "busy", agent="build"), event(2, "tool.start", tool="read"), event(3, "idle")])
     week = client.get("/api/office/progress", headers=ADMIN).json()["week"]
     assert week["favourites"] == [{"tool": "read", "count": 1}] and week["agents"][0]["agent"] == "build"
+
+
+def test_claude_code_sessions_are_labelled(client):
+    body = {"v": 1, "src": SRC, "client": "claude-code", "events": [event(1, agent="claude")]}
+    assert client.post("/office/events", json=body, headers=PROXY).status_code == 200
+    assert client.get("/api/office/state", headers=ADMIN).json()["sessions"][0]["client"] == "claude-code"
+    assert client.post("/office/events", json={**body, "client": "something"}, headers=PROXY).status_code == 422
+
+
+def test_a_silent_claude_code_session_stays_while_it_works():
+    """Its hooks run once per event, so nothing pings during a long command."""
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest("a", [{**event(1, session="cc_busy"), "client": "claude-code"},
+                     {**event(2, "idle", session="cc_idle"), "client": "claude-code"},
+                     {**event(3, session="oc_busy"), "client": "opencode"}])
+    now[0] = SESSION_TTL_S + 1
+    assert [s["session"] for s in hub.snapshot()["sessions"]] == ["cc_busy"]
+    now[0] = 16 * 60
+    assert hub.snapshot()["sessions"] == []
+
+
+def test_a_late_closing_hook_does_not_bring_a_session_back():
+    hub = OfficeHub()
+    hub.ingest("a", [{**event(1, kind, session="gone"), "seq": i, "client": "claude-code"}
+                     for i, kind in enumerate(("idle", "tool.end", "skill.end", "wait.done"))])
+    assert hub.snapshot()["sessions"] == []

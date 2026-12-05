@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, claudeEnv, parseArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, officeSettings, parseArgs } from './claude-launch.mjs'
 
 const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
   ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
@@ -42,4 +42,11 @@ test('the environment points at the proxy and drops a personal API key', () => {
   assert.equal(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'haiku-a')
   assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-FAM-Client: claude-code')
   assert.equal(env.PATH, '/bin')
+})
+
+test('the settings add one background hook per event and hold no secret', () => {
+  const s = officeSettings('C:\\Program Files\\node.exe', '/opt/a b/claude-hook.mjs')
+  assert.ok(Object.keys(s.hooks).includes('SubagentStart'))
+  assert.deepEqual(s.hooks.Stop[0].hooks[0], { type: 'command', command: '"C:/Program Files/node.exe" "/opt/a b/claude-hook.mjs"', async: true, timeout: 10 })
+  assert.deepEqual(Object.keys(s), ['hooks'])
 })

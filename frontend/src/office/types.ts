@@ -16,6 +16,8 @@ export type OfficeEvent = {
   type: EventType
   session: string
   ts: number
+  /** Which app runs the session. */
+  client?: string
   parent?: string
   agent?: string
   tool?: string
@@ -35,6 +37,7 @@ export type SessionSnapshot = {
   session: string
   ts: number
   busy: boolean
+  client?: string
   parent?: string
   agent?: string
   tool?: string

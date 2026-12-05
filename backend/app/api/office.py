@@ -1,4 +1,4 @@
-"""Office tab: activity events from the OpenCode plugin and the live stream for the dashboard.
+"""Office tab: activity events from the OpenCode plugin and the Claude Code hook and the live stream for the dashboard.
 
 Privacy: the schema only has states, opaque ids, agent/tool/skill names and an error code. Anything else is
 rejected, and a rejected body is neither echoed back nor logged.
@@ -80,6 +80,7 @@ class Batch(BaseModel):
     v: Literal[1]
     src: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}$")]
     events: list[Event] = Field(min_length=1, max_length=MAX_EVENTS)
+    client: Literal["opencode", "claude-code"] = "opencode"   # the plugin of OpenCode does not send it
 
 
 class AgentList(BaseModel):
@@ -133,7 +134,7 @@ async def ingest(request: Request, db: Session = Depends(get_db)):
     if batch is None:
         return invalid("Invalid event batch")
     hub = request.app.state.office
-    accepted = hub.ingest(batch.src, [e.model_dump() for e in batch.events])
+    accepted = hub.ingest(batch.src, [{**e.model_dump(), "client": batch.client} for e in batch.events])
     if facts := hub.take_facts():
         row = db.get(AppSetting, PROGRESS_KEY)
         if row is None:

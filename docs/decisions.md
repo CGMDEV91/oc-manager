@@ -305,3 +305,15 @@ is uppercase only.
   - Limits and quota windows stay account-wide: the provider counts every app.
 - **Consequences**: subscription logins are not routed. Other providers in Claude Code need a format adapter (later
   phase). The label is for the dashboard, not a security control: any local program with the token can claim either.
+
+## ADR-028 — Claude Code in the Office
+- **Context**: Claude Code runs a command per hook event, with JSON on stdin. Checked with 2.1.335 in print mode.
+- **Decision**:
+  - `scripts/claude-hook.mjs` (async, prints nothing, exits 0) sends only states, ids, agent/tool/skill/model names and
+    an error code. Only `oc-manager claude` loads it, through `--settings data/claude-settings.json`, our own file
+    without secrets. If the user passes their own `--settings`, ours is not added.
+  - Batches carry `client` (`opencode` by default, `claude-code`). Each hook run is its own source.
+  - Hooks cannot ping, so a working or waiting Claude Code session may be silent for 15 minutes. Closing events for
+    a session that is gone are ignored.
+- **Consequences**: a plain `claude` is not shown. No token counts for Claude Code in the Office (they would need the
+  transcript, which is never read); the Usage page has them. In print mode the last hooks may not run before exit.

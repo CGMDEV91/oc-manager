@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { choose, claudeEnv, parseArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, officeSettings, parseArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -114,6 +114,17 @@ async function officeDemo() {
 
 const PROXY_FOR_CLAUDE = `http://127.0.0.1:${PORT}/anthropic`
 
+/** Shows this run in the Office tab, unless the Office is off or the user passes their own --settings. */
+async function officeArgs(given, childEnv) {
+  const settings = await api('GET', '/api/settings')
+  if (!settings.office_plugin || given.some((a) => a === '--settings' || a.startsWith('--settings='))) return []
+  const file = path.join(ROOT, 'data', 'claude-settings.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, `${JSON.stringify(officeSettings(process.execPath, path.join(ROOT, 'scripts', 'claude-hook.mjs')), null, 2)}\n`)
+  Object.assign(childEnv, { FAM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, FAM_API_TOKEN: env.FAM_API_TOKEN })
+  return ['--settings', file]
+}
+
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
   if (rest[0] === 'desktop') {
@@ -131,8 +142,10 @@ async function claude() {
   if (choice.error) { fail(choice.error); return 2 }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
   const bin = process.env.FAM_CLAUDE_BIN || 'claude'
-  const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...own.rest]] : [bin, own.rest]
-  const child = spawnSync(cmd, args, { stdio: 'inherit', env: claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice }) })
+  const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
+  const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...own.rest]
+  const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...claudeArgs]] : [bin, claudeArgs]
+  const child = spawnSync(cmd, args, { stdio: 'inherit', env: childEnv })
   if (child.error?.code === 'ENOENT') {
     fail("Claude Code was not found. Install it (https://code.claude.com/docs/en/setup) or set FAM_CLAUDE_BIN to its path.")
     return 127

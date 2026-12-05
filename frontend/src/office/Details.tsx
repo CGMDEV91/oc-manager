@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import type { AgentLevel } from './Achievements'
 import { energyOf } from './energy'
 import { stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
+import { AppDot, APPS } from '../components/apps'
 
 const DIMENSION: Record<Window['dimension'], string> = {
   rpm: 'Requests per minute', tpm: 'Input tokens per minute', rpd: 'Requests per day', tpd: 'Input tokens per day', monthly: 'Monthly',
@@ -28,16 +29,18 @@ export default function Details({ info, title, parentTitle, level, model, onClos
   const data = model?.known ? model : null
   const energy = energyOf(model)
   const t = info.tokens
+  const app = APPS.find((a) => a.key === info.client)
   const groups: [string, [string, React.ReactNode][]][] = [
     ['Agent', [
       ['Name', info.agent],
+      ['Launched with', app ? <span className="inline-flex items-center gap-1.5"><AppDot color={app.color} />{app.label}</span> : NO_DATA],
       ['Level', level ? `${level.level} (${level.xp} of ${level.next} XP)` : '1'],
       ...(parentTitle ? [['Subagent of', parentTitle] as [string, React.ReactNode]] : []),
       ['State', energy.asleep ? 'Asleep: out of quota' : stateOf(info)],
       ['Using', info.skill ? `Skill ${info.skill}` : info.tool ? `Tool ${info.tool}` : 'Nothing'],
       ['Last error code', info.lastCode ?? 'None'],
     ]],
-    // OpenCode always knows the model; the account and quota only exist for the models this app serves.
+    // The app always knows the model; the account and quota only exist for the models this app serves.
     ['Model', [
       ['Account', data?.account ?? (model && !model.known ? 'Not managed by this app' : NO_DATA)],
       ['Provider', info.provider ?? NO_DATA],

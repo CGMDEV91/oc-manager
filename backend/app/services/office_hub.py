@@ -11,6 +11,7 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass
 
 SESSION_TTL_S = 2 * 60   # unused this long, a session leaves; the plugin pings the ones still working
+HOOK_BUSY_TTL_S = 15 * 60   # Claude Code hooks cannot ping: a working or waiting session may be silent this long
 MAX_SESSIONS = 100
 BLOCKED_RECHECK_S = 60
 MAX_SOURCES = 200
@@ -35,10 +36,11 @@ class SessionState:
     model: str | None = None
     tokens: dict | None = None
     limited: bool = False            # this turn met a 429
+    client: str | None = None        # "opencode" | "claude-code"
 
     def public(self) -> dict:
         data = {"session": self.session, "ts": self.ts, "busy": self.busy}
-        for key in ("parent", "agent", "tool", "skill", "wait", "error", "last_code", "provider", "model", "tokens"):
+        for key in ("client", "parent", "agent", "tool", "skill", "wait", "error", "last_code", "provider", "model", "tokens"):
             if (value := getattr(self, key)) is not None:
                 data[key] = value
         return data
@@ -123,6 +125,9 @@ class OfficeHub:
                 state.seen = self.clock()
             return
         new = state is None
+        # Hooks run side by side: a closing event may land after the session ended, and must not bring it back.
+        if new and event.get("client") == "claude-code" and kind in ("idle", "tool.end", "skill.end", "wait.done"):
+            return
         if new:
             while len(self.sessions) >= MAX_SESSIONS:
                 self._end(min(self.sessions.values(), key=lambda s: s.seen).session)
@@ -132,6 +137,7 @@ class OfficeHub:
         state.ts = max(state.ts, event["ts"])
         state.parent = event.get("parent", state.parent)
         state.agent = event.get("agent", state.agent)
+        state.client = event.get("client", state.client)
         if kind == "busy":
             state.busy, state.wait = True, None
             if state.error and not state.error["retry"]:
@@ -173,6 +179,8 @@ class OfficeHub:
         after SESSION_TTL_S, unless they are waiting for a quota to recover."""
         limit = self.clock() - SESSION_TTL_S
         for state in [s for s in self.sessions.values() if s.seen < limit]:
+            if state.client == "claude-code" and (state.busy or state.wait) and state.seen >= self.clock() - HOOK_BUSY_TTL_S:
+                continue
             if state.provider and state.model and self.blocked(state.provider, state.model):
                 state.seen = limit + BLOCKED_RECHECK_S  # asked again in a while, not on every event
             else:
