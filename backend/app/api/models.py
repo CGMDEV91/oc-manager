@@ -7,6 +7,7 @@ from app.api.schemas import AliasCreate, AliasOut, AliasUpdate
 from app.config import Settings
 from app.database import get_db
 from app.models import Account, ModelAlias, NotificationKind, Severity
+from app.models.provider import AccountStatus
 from app.security.auth import require_admin
 from app.services import account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
 from app.services.account_manager import slugify
@@ -15,8 +16,25 @@ from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
 router = APIRouter(prefix="/api/aliases", tags=["models"], dependencies=[Depends(require_admin)])
 
 
+def readiness(a: ModelAlias, settings: Settings) -> dict:
+    if not a.enabled or not a.account.enabled:
+        base = "disabled"
+    elif a.account.status == AccountStatus.auth_failed:
+        base = "key_rejected"
+    else:
+        base = "ready"
+    claude = base
+    provider = a.account.provider.value
+    if base == "ready" and provider != "anthropic":
+        if provider == "openai" and "codex" in a.upstream_model:
+            claude = "unsupported"
+        elif not settings.claude_bridge:
+            claude = "off"
+    return {"opencode": base, "claude_code": claude, "claude_default": a.alias_id == settings.claude_model}
+
+
 def to_out(a: ModelAlias, settings: Settings) -> AliasOut:
-    return AliasOut(id=a.id, alias_id=a.alias_id, qualified_id=sections.qualified(settings, a), section=sections.of_alias(settings, a).name,
+    return AliasOut(**readiness(a, settings), id=a.id, alias_id=a.alias_id, qualified_id=sections.qualified(settings, a), section=sections.of_alias(settings, a).name,
                     account_id=a.account_id, account_name=a.account.display_name, quota_scope=a.account.quota_scope,
                     upstream_model=a.upstream_model, display_name=a.display_name, context_limit=a.context_limit,
                     output_limit=a.output_limit, cap_tools=a.cap_tools, cap_vision=a.cap_vision,

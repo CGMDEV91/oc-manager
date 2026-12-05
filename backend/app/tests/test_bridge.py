@@ -73,3 +73,14 @@ def test_off_by_default_then_answers_and_counts(client):
     limited = client.post("/anthropic/v1/messages", json=body, headers=PROXY)
     assert limited.status_code in (403, 429) and limited.json()["error"]["type"] == "rate_limit_error"
     assert upstream.call_count == 2   # one try, no retry and no other account
+
+
+@respx.mock
+def test_each_model_says_which_app_can_use_it_and_a_default_can_be_chosen(client):
+    alias = add_router_account(client)
+    row = lambda: client.get("/api/aliases", headers=ADMIN).json()[0]
+    assert (row()["opencode"], row()["claude_code"], row()["claude_default"]) == ("ready", "off", False)
+    client.put("/api/settings", json={"claude_bridge": True, "claude_model": alias}, headers=ADMIN)
+    assert (row()["claude_code"], row()["claude_default"]) == ("ready", True)
+    client.put("/api/settings", json={"claude_model": ""}, headers=ADMIN)
+    assert row()["claude_default"] is False

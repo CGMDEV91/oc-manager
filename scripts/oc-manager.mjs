@@ -146,7 +146,10 @@ async function claude() {
   }
   if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
   const own = parseArgs(rest)
-  const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
+  const settings = await api('GET', '/api/settings')
+  const fallback = own.model === null && own.account === null && settings.claude_model ? settings.claude_model : null
+  const choice = choose(await api('GET', '/api/aliases'), { ...own, model: own.model ?? fallback, bridge: settings.claude_bridge })
+  if (fallback && choice.error) choice.error += ' (It is the default chosen in the dashboard: change it in Models or use --model.)'
   if (choice.error) { fail(choice.error); return 2 }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))

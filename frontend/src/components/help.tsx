@@ -71,7 +71,7 @@ export const HELP = {
   addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota). Unticking a model removes it from OpenCode and deletes its usage, errors and limits; to keep them, disable it on the Models page instead.</p>,
   models: (
     <>
-      <p>Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
+      <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one as configured; <b>Use in Claude Code</b> makes it the model Claude Code starts with. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
       <ul>
         <li><b>Display name</b>: the name you see in OpenCode and in the dashboard, always “account - model”. To change it, edit the account's display name.</li>
         <li><b>Capabilities</b>: tools, images (vision) and reasoning that OpenCode may use with it.</li>

@@ -116,6 +116,10 @@ class AliasOut(BaseModel):
     cap_vision: bool
     cap_reasoning: bool
     enabled: bool
+    # Whether each app can use it as configured here (the apps themselves are not inspected).
+    opencode: str = "ready"         # ready | disabled | key_rejected
+    claude_code: str = "ready"      # ready | disabled | key_rejected | off (translation) | unsupported
+    claude_default: bool = False
 
 
 class LimitConfig(BaseModel):

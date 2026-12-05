@@ -405,7 +405,7 @@ version show as *Not recorded*.
 
 ---
 
-**Other providers (experimental).** Turn on *Other providers in Claude Code* in Settings, then name the model:
+**Other providers (experimental).** In **Models**, each model shows whether OpenCode and Claude Code can use it. Press **Use in Claude Code** to make it the default (it asks before turning translation on), then run `node scripts/oc-manager.mjs claude`. Or turn on *Other providers in Claude Code* in Settings and name the model:
 
 ```bash
 node scripts/oc-manager.mjs claude --model <model-id>
