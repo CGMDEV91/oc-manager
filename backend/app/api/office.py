@@ -186,6 +186,7 @@ class Prefs(BaseModel):
 
     scene: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,32}$")] = "office"
     looks: dict[AgentName, Look] = Field(default_factory=dict, max_length=50)
+    pet: bool = True
 
 
 @router.get("/prefs")

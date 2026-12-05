@@ -6,6 +6,7 @@
 import { ADVANCE, drawText, textWidth, wrap } from './art/font'
 import { defaultLook, frameCanvas, type Look } from './art/sprites'
 import { UNKNOWN, type Energy } from './energy'
+import { PET_COLOURS, PET_FRAMES, type Pet } from './pet'
 import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
 import { SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import type { Character, World } from './world'
@@ -14,7 +15,7 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; tint?: string | null }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; tint?: string | null; pet?: Pet | null }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (outline) { ctx.fillStyle = outline; ctx.fillRect(x, y, w, h); ctx.fillStyle = fill; ctx.fillRect(x + 1, y + 1, w - 2, h - 2) }
@@ -516,6 +517,17 @@ function drawDebug(ctx: Ctx, w: World) {
   for (const p of w.scene.points) { ctx.strokeStyle = '#ffd23f'; ctx.strokeRect(p.at.x * TILE + 0.5, p.at.y * TILE + 0.5, TILE - 1, TILE - 1) }
 }
 
+function drawPet(ctx: Ctx, pet: Pet, t: number, still: boolean) {
+  const at = pet.pixel()
+  const hop = pet.mood === 'cheer' && !still ? (Math.floor(t / 160) % 2) * 3 : 0
+  const step = pet.mood === 'walk' ? Math.floor(t / 160) % 2 : 0
+  const x = Math.round(at.x) + 2, y = Math.round(at.y) + 6 - hop - step
+  PET_FRAMES[pet.mood].forEach((row, dy) => [...row].forEach((ch, dx) => {
+    if (ch !== '.') px(ctx, x + (pet.left ? dx : row.length - 1 - dx), y + dy, PET_COLOURS[ch])
+  }))
+  if (pet.mood === 'sleep') drawText(ctx, 'Z', x + 9, y - 2 - (still ? 0 : Math.floor(t / 600) % 3), '#ffffff')
+}
+
 /** The coffee taken along after a break: in the hand, or on the desk while seated at the PC. */
 function drawCup(ctx: Ctx, w: World, c: Character) {
   const pose = w.pose(c)
@@ -532,7 +544,13 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   ctx.drawImage(room, 0, 0)
   drawProps(ctx, w, t)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
-  for (const c of chars) drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
+  // The pet goes behind whoever stands further down the room.
+  let petDue = !!o.pet
+  for (const c of chars) {
+    if (petDue && o.pet!.pixel().y < w.pixel(c).y) { drawPet(ctx, o.pet!, t, !!o.reducedMotion); petDue = false }
+    drawCharacter(ctx, w, c, o.looks?.[c.agent] ?? defaultLook(c.agent), t)
+  }
+  if (petDue) drawPet(ctx, o.pet!, t, !!o.reducedMotion)
   for (const c of chars) drawCup(ctx, w, c)
   // Over the room and its people, under the labels and the dialog, which must stay readable.
   if (o.tint) { ctx.fillStyle = o.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }

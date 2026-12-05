@@ -116,6 +116,7 @@ export default function Office() {
     const e = engine.current
     if (!e) return
     e.looks = prefs.looks
+    e.showPet = prefs.pet
     e.setScene(sceneById(prefs.scene))
   }, [prefs, generation, mode])
 
@@ -208,6 +209,8 @@ export default function Office() {
               options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
           </div>
           <SoundControl value={sound} onChange={changeSound} />
+          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={prefs.pet} disabled={!loaded}
+            onChange={(e) => change({ ...latest.current, pet: e.target.checked })} /> Pet</label>
           {mode === 'live' && (
             <span role="status" className="muted ml-auto text-xs">
               {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}

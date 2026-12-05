@@ -9,6 +9,7 @@ import { phaseOf, TINT, type Phase } from './daylight'
 import { DialogQueue } from './dialog'
 import type { Energy } from './energy'
 import { characterAt } from './labels'
+import { Pet } from './pet'
 import { paintRoom, render } from './render'
 import { SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
@@ -23,6 +24,8 @@ export class OfficeEngine {
   debug = false
   /** Null: follow the clock. The demo can pick a time of day. */
   phase: Phase | null = null
+  showPet = true
+  pet: Pet
   looks: Record<string, Look>
   /** Where the mouse is, in room pixels: that character shows its name. */
   pointer: { x: number; y: number } | null = null
@@ -48,6 +51,13 @@ export class OfficeEngine {
     this.reduced = !!opts.reducedMotion
     this.looks = opts.looks ?? {}
     this.world = this.makeWorld(scene, opts.seed)
+    this.pet = this.makePet(scene)
+  }
+
+  private makePet(scene: Scene) {
+    const pet = new Pet(scene, Date.now())
+    pet.reducedMotion = this.reduced
+    return pet
   }
 
   private makeWorld(scene: Scene, seed?: number) {
@@ -73,9 +83,13 @@ export class OfficeEngine {
   setReducedMotion(on: boolean) {
     this.reduced = on
     this.world.reducedMotion = on
+    this.pet.reducedMotion = on
   }
 
-  apply(ev: OfficeEvent) { this.world.apply(ev) }
+  apply(ev: OfficeEvent) {
+    if (ev.type === 'idle' && this.world.chars.get(ev.session)?.act.work) this.pet.cheer()
+    this.world.apply(ev)
+  }
   sync(sessions: SessionSnapshot[]) { this.world.sync(sessions) }
 
   setEnergy(energy: Map<string, Energy>) {
@@ -103,6 +117,7 @@ export class OfficeEngine {
     const old = this.world
     this.scene = scene
     this.world = this.makeWorld(scene)
+    this.pet = this.makePet(scene)
     for (const c of old.chars.values()) {
       if (c.act.ended) continue
       const n = this.world.spawn(c.id, c.agent, c.parent, true)
@@ -140,12 +155,12 @@ export class OfficeEngine {
     this.acc += Math.min(now - this.last, 250)
     this.last = now
     let steps = 0
-    while (this.acc >= DT && steps < 5) { this.world.tick(DT); this.acc -= DT; steps++ }
+    while (this.acc >= DT && steps < 5) { this.world.tick(DT); this.pet.tick(DT, [...this.world.chars.values()].some((c) => !!c.act.work)); this.acc -= DT; steps++ }
     if (steps === 5) this.acc = 0
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, reducedMotion: this.reduced, tint: TINT[this.phase ?? phaseOf(new Date().getHours())],
+      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, tint: TINT[this.phase ?? phaseOf(new Date().getHours())],
     })
     this.raf = requestAnimationFrame(this.frame)
   }

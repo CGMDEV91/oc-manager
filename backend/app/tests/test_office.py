@@ -224,8 +224,8 @@ LOOK = {"skin": "#f4cfa8", "hair": "#2c2333", "top": "#d9524f", "pants": "#3b405
 
 
 def test_preferences_are_saved_and_validated(client, settings):
-    assert client.get("/api/office/prefs", headers=ADMIN).json() == {"scene": "office", "looks": {}}
-    saved = {"scene": "night", "looks": {"build": LOOK}}
+    assert client.get("/api/office/prefs", headers=ADMIN).json() == {"scene": "office", "looks": {}, "pet": True}
+    saved = {"scene": "night", "looks": {"build": LOOK}, "pet": False}
     assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == saved
     for bad in ({"scene": "../x"}, {"looks": {"Bad Name": LOOK}}, {"looks": {"build": {**LOOK, "top": "red"}}},
                 {"looks": {"build": {**LOOK, "accessory": "wings"}}}, {"extra": 1},
@@ -377,3 +377,9 @@ def test_new_looks_can_be_saved(client):
             "hairStyle": "afro", "accessory": "wizard"}
     assert client.put("/api/office/prefs", json={"scene": "arcade", "looks": {"build": look}},
                       headers=ADMIN).status_code == 200
+
+
+def test_the_pet_is_shown_unless_switched_off(client):
+    assert client.get("/api/office/prefs", headers=ADMIN).json()["pet"] is True
+    client.put("/api/office/prefs", json={"scene": "office", "looks": {}, "pet": False}, headers=ADMIN)
+    assert client.get("/api/office/prefs", headers=ADMIN).json()["pet"] is False

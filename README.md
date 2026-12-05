@@ -333,6 +333,8 @@ It works through a small plugin that the app writes next to **its own** OpenCode
 
 **A bit of life:** agents often end a task with a coffee and take the cup along, idle subagents get together for a short meeting, and the room is tinted for morning, evening and night by your computer's clock (Demo has a **Time of day** selector).
 
+**Office pet:** a little critter sleeps while nobody works, strolls while somebody does and hops when a turn is finished. Untick **Pet** to hide it.
+
 **Your agents:** the list has every agent OpenCode reports, built-in and your own (global or per project). A project agent appears after you use OpenCode in that project; one that is no longer reported is dropped after 30 days. Only the names are sent, never their prompts or descriptions. Restart OpenCode after adding agents or updating this app.
 
 **Your own art:** a character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`: 16x24 frames written as text, plus hair and accessory layers). A sheet with the same frame and layer names replaces the art without code changes; `validateSheet` reports what is missing. Rooms are JSON files in `frontend/src/office/scenes/`.

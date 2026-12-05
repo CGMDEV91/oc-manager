@@ -106,6 +106,7 @@ export const HELP = {
         <li><b>Leaving</b>: 2 minutes without use, or after OpenCode is closed. One out of quota stays asleep.</li>
       </ul>
       <p>The light of the room follows your clock: morning, day, evening and night.</p>
+      <p>The <b>pet</b> sleeps while nobody works and hops when a turn is finished; untick it to hide it.</p>
       <p>Pick the room with <b>Scene</b>. Open <b>Customize</b> to give each agent its own look, including any colour, and press <b>Apply</b>. Both are saved on this server.</p>
       <p><b>Sounds</b> (off by default) tell you when an agent needs you or a main session finishes. Keep this page open; after reloading, click once so the browser allows audio.</p>
       <p><b>Achievements and levels</b> reward work done, never tokens spent. Each agent levels up and unlocks new hair, accessories and rooms. This server counts them, also with the page closed, and stores only numbers per day and agent name. <b>Reset progress</b> erases them.</p>
