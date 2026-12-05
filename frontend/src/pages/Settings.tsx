@@ -91,9 +91,9 @@ export default function Settings() {
             </div>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>
           </Card>
-          <Card title="Claude Code" subtitle="Applies as soon as you change it.">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={!!data.claude_bridge} onChange={(e) => void bridge(e.target.checked)} /> Other providers in Claude Code</label>
-            <p className="muted mt-2 text-xs">Lets <code>oc-manager claude --model &lt;id&gt;</code> use a Gemini, OpenRouter or OpenAI model by translating each request. Claude Code is made for Claude: other models may use its tools worse, and thinking and web search are not available. Codex models are not supported.</p>
+          <Card title="Claude Code" subtitle="Saved as soon as you change it. To start Claude Code, see the Claude Code page.">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={!!data.claude_bridge} onChange={(e) => void bridge(e.target.checked)} /> Let Claude Code use Gemini, OpenRouter and OpenAI models</label>
+            <p className="muted mt-2 text-xs">Off: Claude Code can only use Claude models. On: it can also use the others, translated, without thinking or web search. OpenCode is not affected.</p>
           </Card>
           <Card title="Notifications" help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>

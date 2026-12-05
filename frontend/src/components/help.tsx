@@ -69,7 +69,7 @@ export const HELP = {
   ),
   quota: <p>Limits of this account per model. "provider" means the provider reported it, "configured" means you entered it. Enter a value from AI Studio to see percentages, or leave it empty to remove yours.</p>,
   addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota). Unticking a model removes it from OpenCode and deletes its usage, errors and limits; to keep them, disable it on the Models page instead.</p>,
-  claude: <p>Two ways to use these models. <b>Ask another model</b> keeps Claude Code on your subscription and calls another model only when you ask. <b>A whole session</b> sends everything in that session through this app, using your API keys. Subscription models never go through this app.</p>,
+  claude: <p>The shortcut opens a separate Claude Code window that uses the chosen model and your API key for it. Free models have small daily limits and may handle files and commands worse than Claude. Subscription models never go through this app.</p>,
   models: (
     <>
       <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one as configured; <b>Use in Claude Code</b> makes it the model Claude Code starts with. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
