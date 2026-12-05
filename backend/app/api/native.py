@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 
 from app.security.auth import require_proxy_token
-from app.services import clients
+from app.services import anthropic_bridge, clients
 from app.services.errors import openai_error
 from app.services.passthrough import anthropic_error
 
@@ -21,11 +21,28 @@ async def _json(request: Request) -> dict | None:
     return body if isinstance(body, dict) and isinstance(body.get("model"), str) else None
 
 
+def _bridged(request: Request, model: str):
+    """(provider, None) for a model of another provider that may be translated, (None, error) when it may not,
+    (None, None) for a Claude model or an unknown one: those keep the untouched route."""
+    provider = anthropic_bridge.provider_of(model)
+    if provider not in anthropic_bridge.PROVIDERS:
+        return None, None
+    if not request.app.state.settings.claude_bridge:
+        return None, anthropic_error(400, f"'{model}' is not a Claude model. To use it from Claude Code, turn on "
+                                     "'Other providers in Claude Code' in Settings.", "invalid_request_error")
+    return provider, None
+
+
 @anthropic_router.post("/messages")
 async def messages(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
+    provider, refused = _bridged(request, body["model"])
+    if refused:
+        return refused
+    if provider:
+        return await request.app.state.bridge.handle(provider, body, clients.detect(request.headers))
     headers = {k: request.headers[k] for k in ("anthropic-version", "anthropic-beta") if k in request.headers}
     return await request.app.state.passthrough.handle("anthropic", "messages", body, headers,
                                                       clients.detect(request.headers))
@@ -36,6 +53,11 @@ async def count_tokens(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
+    provider, refused = _bridged(request, body["model"])
+    if refused:
+        return refused
+    if provider:   # other providers do not count for us: a rough local figure
+        return {"input_tokens": anthropic_bridge.estimate_tokens(body)}
     headers = {k: request.headers[k] for k in ("anthropic-version", "anthropic-beta") if k in request.headers}
     return await request.app.state.passthrough.count_tokens(body, headers)
 

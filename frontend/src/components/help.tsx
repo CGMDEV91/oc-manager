@@ -127,6 +127,7 @@ export const HELP = {
         <li><b>Category</b> is the one the source publishes when it has one. Otherwise it is guessed from the words, so it can be wrong.</li>
         <li>Press a card to <b>review before installing</b>: the safety notes, what you have to fill in, every file or the exact text that will be written, and the license.</li>
         <li><b>Official</b> and <b>Community</b> say who published it. Neither means the code was reviewed.</li>
+        <li><b>Copy for a model</b> puts a prompt and the files on your clipboard to ask Claude Code or OpenCode about them. <b>Import an edited copy</b> shows what would change before using it.</li>
         <li>Installing writes only to this app's own files. In Claude Code it is available when you start it with <code>oc-manager claude</code>.</li>
       </ul>
     </>

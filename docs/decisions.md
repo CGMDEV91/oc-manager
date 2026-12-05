@@ -374,3 +374,12 @@ is uppercase only.
 - Interface: only the page scrolls (a review window locks it and scrolls its own middle, with title and buttons fixed); opening a foldable section folds the others of its group.
 
 **Verified** with real sources: OpenCode 1.19.6 lists the installed skills and agents, Claude Code 2.1.335 loads the plugin folder. **Not verified:** OpenCode 2, the Claude desktop app, and the Windows copy of the skills path.
+
+## ADR-034: Other providers in Claude Code, and "copy for a model"
+
+**Decision.**
+- A Gemini, OpenRouter or OpenAI model can answer Claude Code: `/anthropic/v1/messages` translates to Chat Completions and back. Off by default (Settings), and `oc-manager claude` only uses it when the model is named with `--model`; that one model then serves every Claude family. Same account, same limits and errors, one attempt (rule 1).
+- Tool calls are sent to Claude Code whole at the end of the stream, because providers interleave their pieces. Thinking blocks are dropped, Anthropic's server tools (web search) are left out, `count_tokens` is a local estimate, output is capped at the model's limit. Codex models (Responses API only) are refused.
+- "Copy for a model" puts a prompt and the files on the clipboard, saying the files are data to analyse. "Import an edited copy" reads the files back, shows the line differences and puts them in the editor. Nothing is sent by the app. Instead of a separate fork, the edits are saved to the installed copy; updating replaces them, and the window says so.
+
+**Verified:** Claude Code 2.1.335 ran a Read tool round trip through the translation against a simulated provider. **Not verified:** real Gemini, OpenRouter or OpenAI answers to Claude Code, images, and long sessions.

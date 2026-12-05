@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { install, TRUST, type Field, type InstalledList, type Preview, type Target, type Values } from '../services/store'
 import { Section } from './accordion'
+import { CopyForModel } from './forModel'
 import { Icon } from './icons'
 import { Modal } from './modal'
 import { Select } from './select'
@@ -157,6 +158,7 @@ export function InstallEditor({ name, targets: start = ['opencode'], values: giv
               )}
             </>
           ) : <p className="muted">This one needs manual setup. Follow the publisher's instructions.</p>}
+          <CopyForModel title={data.title} files={[{ path: 'server.json', content: data.published }]} />
           <Section title="Everything the publisher sent, as plain text">
             <textarea readOnly aria-label="Published information" className="input mono text-xs" rows={data.published.split('\n').length} value={data.published} />
           </Section>

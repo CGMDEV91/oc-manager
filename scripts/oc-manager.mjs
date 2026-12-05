@@ -146,9 +146,10 @@ async function claude() {
   }
   if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
   const own = parseArgs(rest)
-  const choice = choose(await api('GET', '/api/aliases'), own)
+  const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
   if (choice.error) { fail(choice.error); return 2 }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
+  if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
   const bin = process.env.FAM_CLAUDE_BIN || 'claude'
   const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
   const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...storeArgs(), ...own.rest]

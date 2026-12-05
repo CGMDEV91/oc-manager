@@ -309,7 +309,7 @@ For MCP servers, the **Store** searches the official [MCP Registry](https://regi
 - Local servers need `npx`, `uvx` or Docker on that computer.
 - The review reads only the published description, not the code. Install what you trust.
 
-**Agents and skills** are read live from Anthropic's repositories and two community collections on GitHub. Filter by category, open a card to read and edit every file, then install it for OpenCode, Claude Code or both. They are copied into the app's own folder; your folders are not touched. Claude Code sees them when started with `oc-manager claude`.
+**Agents and skills** are read live from Anthropic's repositories and two community collections on GitHub. Filter by category, open a card to read and edit every file, then install it for OpenCode, Claude Code or both. They are copied into the app's own folder; your folders are not touched. **Copy for a model** lets you ask a model to explain or change an item, and **Import an edited copy** shows the differences before using them. Claude Code sees them when started with `oc-manager claude`.
 
 
 ## 🕹 The Office tab
@@ -404,6 +404,14 @@ oc-manager claude
 version show as *Not recorded*.
 
 ---
+
+**Other providers (experimental).** Turn on *Other providers in Claude Code* in Settings, then name the model:
+
+```bash
+node scripts/oc-manager.mjs claude --model <model-id>
+```
+
+Requests to Gemini, OpenRouter or OpenAI models are translated. Claude Code is made for Claude, so other models may use its tools worse; thinking and web search are not available, and Codex models are not supported. It has been tested with a simulated provider only.
 
 ## 🛠 Everyday commands: `oc-manager`
 

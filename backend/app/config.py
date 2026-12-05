@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     opencode_allowed_dirs: str = ""
     opencode_extra_allowed_dirs: str = ""   # same, for the second copy (that side's path syntax)
     opencode_format: Literal["auto", "v1", "v2"] = "auto"
+    claude_bridge: bool = False   # translate for Claude Code on non-Claude models (ADR-034)
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"

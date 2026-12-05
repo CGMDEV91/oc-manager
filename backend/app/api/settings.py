@@ -23,6 +23,7 @@ class SettingsUpdate(BaseModel):
     quota_thresholds: list[int] | None = None
     muted_kinds: list[NotificationKind] | None = None
     office_plugin: bool | None = Field(None, description="takes effect on the next OpenCode sync")
+    claude_bridge: bool | None = None
 
     @field_validator("opencode_config_filename")
     @classmethod
@@ -49,6 +50,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "opencode_config_filename": settings.opencode_config_path.name,
             "opencode_format": stored.get("opencode_format") or "", "effective_format": fmt, "format_source": source,
             "quota_thresholds": settings.quota_thresholds, "office_plugin": settings.office_plugin,
+            "claude_bridge": settings.claude_bridge,
             "muted_kinds": stored.get("muted_kinds", []),
             "notification_kinds": [k.value for k in NotificationKind]}
 

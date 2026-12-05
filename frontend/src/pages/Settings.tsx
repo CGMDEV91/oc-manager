@@ -10,7 +10,7 @@ type S = {
   host: string; port: number; public_base_url: string; timezone: string; opencode_config_path: string
   opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
   quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
-  limit_error_status_long: number
+  limit_error_status_long: number; claude_bridge: boolean
 }
 
 export default function Settings() {
@@ -28,6 +28,12 @@ export default function Settings() {
     setThresholds(data.quota_thresholds.join(', '))
     setMuted(data.muted_kinds)
   }, [data])
+
+  const bridge = (on: boolean) => run(async () => {
+    await api('/settings', 'PUT', { claude_bridge: on })
+    await reload()
+    return on ? 'Claude Code can now use your other models.' : 'Claude Code is limited to Claude models again.'
+  })
 
   async function run(fn: () => Promise<string>) {
     try {
@@ -84,6 +90,10 @@ export default function Settings() {
               </Field>
             </div>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>
+          </Card>
+          <Card title="Claude Code" subtitle="Applies as soon as you change it.">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={!!data.claude_bridge} onChange={(e) => void bridge(e.target.checked)} /> Other providers in Claude Code</label>
+            <p className="muted mt-2 text-xs">Lets <code>oc-manager claude --model &lt;id&gt;</code> use a Gemini, OpenRouter or OpenAI model by translating each request. Claude Code is made for Claude: other models may use its tools worse, and thinking and web search are not available. Codex models are not supported.</p>
           </Card>
           <Card title="Notifications" help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>

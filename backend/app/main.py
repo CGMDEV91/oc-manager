@@ -28,6 +28,7 @@ from app.security.redaction import register_secret
 from app.services import opencode_sync, background, notification_service, ui_settings
 from app.services.notification_service import WebhookNotifier
 from app.services.office_hub import OfficeHub
+from app.services.anthropic_bridge import Bridge
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
 
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(settings.upstream_timeout_s, connect=15.0))
         app.state.proxy = Proxy(settings, app.state.cipher, app.state.http)
         app.state.passthrough = PassThrough(app.state.proxy)
+        app.state.bridge = Bridge(app.state.proxy)
         notification_service.configure([WebhookNotifier(settings.webhook_url, settings.webhook_enabled)])
         # The OpenCode file must match the database after an update (a migration may have renamed models).
         with session_scope() as s:

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../services/api'
 import { confirmed, summary, TRUST, type InstalledList, type LibraryPreview, type Review, type Target, type TextFile } from '../services/store'
 import { Section } from './accordion'
+import { CopyForModel, ImportCopy } from './forModel'
 import { Icon } from './icons'
 import { Modal } from './modal'
 import { RiskTag, Tag, TargetBoxes } from './store'
@@ -108,8 +109,10 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
               <p>Copied to this app's own plugin folder. Available when you start it with <code>oc-manager claude</code>, as <code>oc-manager-store:name</code>.</p>
             </Section>
           )}
+          <CopyForModel title={title} files={data.files.map((f) => ({ path: f.path, content: f.content === null ? null : text(f) }))} />
           <h3 className="pt-1 font-semibold">Files, you can edit them (same text for both apps)</h3>
           {data.files.map((f) => <FileBox key={f.path} file={f} value={text(f)} onChange={(v) => setEdits((all) => ({ ...all, [f.path]: v }))} />)}
+          {data.installable !== false && <ImportCopy files={data.files} current={text} onApply={(more) => setEdits((all) => ({ ...all, ...more }))} />}
           {data.license !== undefined && (
             <Section title="License">
               {data.license ? <textarea readOnly aria-label="License text" className="input mono text-xs" rows={data.license.split('\n').length} value={data.license} /> : <p className="modal-hint">The source publishes no license file for it.</p>}

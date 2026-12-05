@@ -19,7 +19,14 @@ export function parseArgs(args) {
 }
 
 /** Chooses one account and its models. It never picks between accounts on its own (rule 1). */
-export function choose(aliases, { account = null, model = null } = {}) {
+export function choose(aliases, { account = null, model = null, bridge = false } = {}) {
+  // A model of another provider is only used when it is named and the translation is on: one model for everything.
+  const other = model === null ? null : aliases.find((a) => a.alias_id === model && a.enabled && a.section !== SECTION)
+  if (other) {
+    if (!bridge) return { error: `'${model}' is not a Claude model. Turn on 'Other providers in Claude Code' in the dashboard's Settings to use it.` }
+    if (account !== null && account.toLowerCase() !== other.account_name.toLowerCase()) return { error: `'${model}' does not belong to account '${account}'.` }
+    return { account: other.account_name, main: other, families: Object.fromEntries(FAMILIES.map((f) => [f, other.alias_id])), bridged: true }
+  }
   const claude = aliases.filter((a) => a.section === SECTION && a.enabled)
   if (!claude.length) return { error: 'There is no enabled Claude model. Add a Claude account with an API key in the dashboard first.' }
   const same = (a, b) => a.toLowerCase() === b.toLowerCase()
