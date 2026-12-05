@@ -4,6 +4,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 
 from app.security.auth import require_proxy_token
+from app.services import clients
 from app.services.errors import openai_error
 from app.services.passthrough import anthropic_error
 
@@ -26,7 +27,17 @@ async def messages(request: Request):
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
     headers = {k: request.headers[k] for k in ("anthropic-version", "anthropic-beta") if k in request.headers}
-    return await request.app.state.passthrough.handle("anthropic", "messages", body, headers)
+    return await request.app.state.passthrough.handle("anthropic", "messages", body, headers,
+                                                      clients.detect(request.headers))
+
+
+@anthropic_router.post("/messages/count_tokens")
+async def count_tokens(request: Request):
+    body = await _json(request)
+    if body is None or not isinstance(body.get("messages"), list):
+        return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
+    headers = {k: request.headers[k] for k in ("anthropic-version", "anthropic-beta") if k in request.headers}
+    return await request.app.state.passthrough.count_tokens(body, headers)
 
 
 @openai_router.post("/responses")
@@ -34,7 +45,7 @@ async def responses(request: Request):
     body = await _json(request)
     if body is None or "input" not in body:
         return openai_error(400, "'model' and 'input' are required", "invalid_request_error", "invalid_request")
-    return await request.app.state.passthrough.handle("openai", "responses", body, {})
+    return await request.app.state.passthrough.handle("openai", "responses", body, {}, clients.detect(request.headers))
 
 
 @openai_router.post("/chat/completions")
@@ -42,7 +53,7 @@ async def chat_completions(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
-    return await request.app.state.passthrough.handle("openai", "chat", body, {})
+    return await request.app.state.passthrough.handle("openai", "chat", body, {}, clients.detect(request.headers))
 
 
 @openrouter_router.post("/chat/completions")
@@ -50,4 +61,4 @@ async def openrouter_chat(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
-    return await request.app.state.passthrough.handle("openrouter", "chat", body, {})
+    return await request.app.state.passthrough.handle("openrouter", "chat", body, {}, clients.detect(request.headers))

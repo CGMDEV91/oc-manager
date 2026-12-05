@@ -29,3 +29,4 @@ class UsageEvent(Base):
     estimated: Mapped[bool] = mapped_column(Boolean, default=False)
     client_disconnected: Mapped[bool] = mapped_column(Boolean, default=False)
     served_from_state: Mapped[bool] = mapped_column(Boolean, default=False)  # rejected locally, not sent upstream
+    client: Mapped[str | None] = mapped_column(String(20))  # opencode | claude-code | other (services/clients.py)

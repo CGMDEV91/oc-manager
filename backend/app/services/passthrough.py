@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from app.database import session_scope
 from app.models import Account
 from app.providers.registry import get_adapter
-from app.services import quota_manager, usage_tracker
+from app.services import model_registry, quota_manager, usage_tracker
 from app.services.error_classifier import ClassifiedError, network_error
 from app.services.proxy import Proxy, Target
 from app.services.usage_tracker import UsageRecord, usage_from_openai
@@ -129,12 +129,12 @@ class PassThrough:
     def __init__(self, proxy: Proxy):
         self.proxy = proxy
 
-    async def handle(self, provider: str, api: str, body: dict, client_headers: dict) -> Response:
+    async def handle(self, provider: str, api: str, body: dict, client_headers: dict, app: str | None = None) -> Response:
         """provider: 'anthropic' | 'openai' | 'openrouter'; api: 'messages' | 'responses' | 'chat'."""
         native = to_anthropic if provider == "anthropic" else (lambda r: r)
         needs_tools = _needs_tools(body)
         t0 = time.monotonic()
-        prepared = self.proxy.prepare(body, provider, needs_tools, _has_images(api, body))
+        prepared = self.proxy.prepare(body, provider, needs_tools, _has_images(api, body), app)
         if not isinstance(prepared, tuple):
             return native(prepared)
         target, base = prepared
@@ -174,6 +174,22 @@ class PassThrough:
             pass
         self.proxy._record_success(self._record(base, reader, t0, body, 200))
         return Response(content=raw, media_type="application/json")
+
+    async def count_tokens(self, body: dict, client_headers: dict) -> Response:
+        """Claude Code asks this to size its context. Nothing is generated, so no usage is recorded."""
+        with session_scope() as s:
+            alias = model_registry.resolve(s, body["model"])
+            if alias is None or alias.account.provider.value != "anthropic" or not (alias.enabled and alias.account.enabled) \
+                    or alias.account.deleted_at is not None:
+                return anthropic_error(404, f"Model '{body['model']}' is not an enabled Claude model here.", "not_found_error")
+            upstream_model, key = alias.upstream_model, self.proxy.cipher.decrypt(alias.account.encrypted_key)
+        adapter = get_adapter("anthropic")
+        try:
+            r = await self.proxy.client.post(f"{adapter.base_url}/messages/count_tokens", json={**body, "model": upstream_model},
+                                             headers=adapter.headers(key, client_headers))
+        except httpx.HTTPError as exc:
+            return anthropic_error(502, f"Could not reach the provider ({type(exc).__name__}).", "api_error")
+        return Response(content=r.content, status_code=r.status_code, media_type="application/json")
 
     def _store_limits(self, target: Target, limits: dict) -> None:
         if not limits:

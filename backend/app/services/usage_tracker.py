@@ -27,6 +27,7 @@ class UsageRecord:
     estimated: bool = False
     client_disconnected: bool = False
     served_from_state: bool = False
+    client: str | None = None
 
 
 def usage_from_openai(usage: dict | None) -> dict:
@@ -48,8 +49,9 @@ def record(rec: UsageRecord) -> None:
             cached_tokens=rec.cached_tokens, tool_calls=rec.tool_calls, latency_ms=rec.latency_ms,
             http_status=rec.http_status, error_class=rec.error_class, quota_info_json=rec.quota_info,
             estimated=rec.estimated, client_disconnected=rec.client_disconnected, served_from_state=rec.served_from_state,
+            client=rec.client,
         ))
     log(logger, logging.INFO, "usage", alias=rec.alias_id, account_id=rec.account_id, model=rec.upstream_model,
         status=rec.http_status, error_class=rec.error_class, input=rec.input_tokens, output=rec.output_tokens,
         tool_calls=rec.tool_calls, ms=rec.latency_ms, estimated=rec.estimated, disconnected=rec.client_disconnected,
-        from_state=rec.served_from_state)
+        from_state=rec.served_from_state, client=rec.client)

@@ -290,3 +290,18 @@ is uppercase only.
   `subagent` and the shell tool `shell`; both count as built-in names on the weekly card. Tokens in OpenCode 2 are the
   totals of the session, not only since OpenCode started.
 
+## ADR-027 — Claude Code through the proxy, and usage by app
+- **Context**: Claude Code speaks the Anthropic Messages API and accepts a gateway through environment variables.
+  Checked with Claude Code 2.1.335: `POST /anthropic/v1/messages?beta=true`, bearer token, User-Agent
+  `claude-cli/...`. OpenCode 1.19.6 and 2.4.5 send a User-Agent starting with `opencode/`.
+- **Decision**:
+  - `oc-manager claude` sets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, the model variables and
+    `ANTHROPIC_CUSTOM_HEADERS` only for the process it starts. No settings file is written (simpler than the
+    `--settings` file of the plan, and the token never reaches disk again). A personal `ANTHROPIC_API_KEY` is removed
+    from that environment. All models come from one account, chosen by the user (rule 1).
+  - The proxy adds `POST /anthropic/v1/messages/count_tokens` (no usage recorded).
+  - `usage_events.client` keeps a label only: `opencode`, `claude-code` or `other`, from `X-FAM-Client` or the
+    User-Agent. Older rows stay empty and show as "Not recorded". No OpenCode config change is needed.
+  - Limits and quota windows stay account-wide: the provider counts every app.
+- **Consequences**: subscription logins are not routed. Other providers in Claude Code need a format adapter (later
+  phase). The label is for the dashboard, not a security control: any local program with the token can claim either.

@@ -52,6 +52,7 @@ You have a few Gemini API keys: a personal one, one for a side project, maybe a 
 - [The dashboard](#-the-dashboard)
 - [The Office tab](#-the-office-tab)
 - [When an account runs out of quota](#-when-an-account-runs-out-of-quota)
+- [Claude Code](#-claude-code)
 - [Everyday commands: `oc-manager`](#-everyday-commands-oc-manager)
 - [Security and privacy](#-security-and-privacy)
 - [Troubleshooting](#-troubleshooting)
@@ -362,6 +363,29 @@ Gemini limits are **per project and per model**, measured in requests and tokens
 
 ---
 
+## 🤖 Claude Code
+
+Your **Claude API key** accounts also work in Claude Code. Run it from your project folder:
+
+```bash
+oc-manager claude
+```
+
+- With several Claude accounts you choose one: `oc-manager claude --account "Work"`. It never picks or switches for you.
+- `--model <ID>` starts with another model. Other options go to Claude Code, for example `oc-manager claude -p "hello"`.
+- Only that process gets the settings, through environment variables. No Claude Code file is read or changed, and a
+  plain `claude` keeps working as before.
+- **Desktop app:** `oc-manager claude desktop` prints what to type in its third-party inference form.
+- Claude Pro and Max subscriptions stay inside Claude Code: Anthropic does not allow other tools to route them.
+- Gemini, OpenRouter and OpenAI accounts are not usable in Claude Code yet.
+- If Claude Code is not found, set `FAM_CLAUDE_BIN` to its path. When the app is installed in WSL, run the command
+  inside WSL, with Claude Code installed there.
+
+**Who spent what:** the Usage page has an **All apps / OpenCode / Claude Code** switch. Requests logged before this
+version show as *Not recorded*.
+
+---
+
 ## 🛠 Everyday commands: `oc-manager`
 
 Installed by the installer. Works from **any folder**, in WSL/Linux and Windows (cmd or PowerShell).
@@ -376,6 +400,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 | `oc-manager password [user]` | 🔑 Set or reset the dashboard password (no old password needed) |
 | `oc-manager sync` | 🔁 Rewrite the OpenCode config (then restart OpenCode) |
 | `oc-manager office [status\|on\|off\|demo]` | 🕹 The Office tab and its OpenCode plugin |
+| `oc-manager claude` | 🤖 Claude Code with your Claude accounts (see below) |
 | `oc-manager logs` | 📜 Follow the server log |
 | `oc-manager backup` | 💾 Encrypted backup into `backups/` |
 | `oc-manager restore <file> [--replace]` | ♻️ Restore a backup |
@@ -683,7 +708,7 @@ cd frontend && npm install && npm test && npm run build
 OpenCode plugin of the Office tab:
 
 ```bash
-node --test scripts/office-plugin.test.mjs scripts/office-plugin-v2.test.mjs
+node --test scripts/office-plugin.test.mjs scripts/office-plugin-v2.test.mjs scripts/claude-launch.test.mjs
 ```
 
 Configuration variables are documented in [`.env.example`](.env.example). Bulk import: copy `accounts.example.json` to `accounts.local.json`, fill it in, run `python3 scripts/import_accounts.py`, then delete it (it holds keys in clear text).

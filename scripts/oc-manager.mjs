@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { choose, claudeEnv, parseArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -111,6 +112,34 @@ async function officeDemo() {
   return 0
 }
 
+const PROXY_FOR_CLAUDE = `http://127.0.0.1:${PORT}/anthropic`
+
+/** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
+async function claude() {
+  if (rest[0] === 'desktop') {
+    console.log(`\n${bold('Claude desktop app')} (its models then go through this manager)\n`)
+    console.log('  1. Help > Troubleshooting > Enable developer mode')
+    console.log('  2. Developer > Configure third-party inference > Gateway')
+    console.log(`  3. Gateway base URL   ${cyan(PROXY_FOR_CLAUDE)}`)
+    console.log(`  4. Gateway API key    the value of FAM_API_TOKEN in ${path.join(ROOT, '.env')}`)
+    console.log(dim('\n  Add the Claude model IDs shown by the dashboard if the app asks for a model list.\n'))
+    return 0
+  }
+  if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
+  const own = parseArgs(rest)
+  const choice = choose(await api('GET', '/api/aliases'), own)
+  if (choice.error) { fail(choice.error); return 2 }
+  console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
+  const bin = process.env.FAM_CLAUDE_BIN || 'claude'
+  const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...own.rest]] : [bin, own.rest]
+  const child = spawnSync(cmd, args, { stdio: 'inherit', env: claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice }) })
+  if (child.error?.code === 'ENOENT') {
+    fail("Claude Code was not found. Install it (https://code.claude.com/docs/en/setup) or set FAM_CLAUDE_BIN to its path.")
+    return 127
+  }
+  return child.status ?? 1
+}
+
 const COMMANDS = {
   start: ['Start the proxy and the dashboard', async () => {
     if (needsSetup()) return 1
@@ -164,6 +193,7 @@ const COMMANDS = {
     ok(`${r.models.length} model(s) written as ${r.format}${r.extra_path ? ' (+ Windows copy)' : ''}. Restart OpenCode to see them.`)
     return r.extra_error ? 1 : 0
   }],
+  claude: ['Claude Code with your Claude accounts  [--account NAME] [--model ID] | desktop', () => (needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1

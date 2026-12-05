@@ -11,6 +11,7 @@ from app.config import Settings
 from app.database import get_db
 from app.models import UsageEvent
 from app.security.auth import require_admin
+from app.services.clients import UNRECORDED
 from app.services.error_classifier import TEMPORARY_LIMITS
 from app.utils import as_utc, utcnow
 
@@ -34,7 +35,7 @@ def stats(days: int = Query(14, ge=1, le=90), db: Session = Depends(get_db),
         day = as_utc(e.ts).astimezone(tz).date().isoformat()
         if day < day_list[0]:
             continue
-        r = rows[(day, e.account_id, e.alias_id, e.upstream_model)]
+        r = rows[(day, e.account_id, e.alias_id, e.upstream_model, e.client or UNRECORDED)]
         if e.served_from_state:  # answered by the proxy, never reached the provider
             r["rejected_locally"] += 1
             continue
@@ -48,7 +49,8 @@ def stats(days: int = Query(14, ge=1, le=90), db: Session = Depends(get_db),
             if e.error_class in limit_classes:
                 limit_history.append({"ts": as_utc(e.ts), "account_id": e.account_id, "alias_id": e.alias_id,
                                       "model": e.upstream_model, "error_class": e.error_class,
-                                      "quota": e.quota_info_json})
+                                      "quota": e.quota_info_json, "client": e.client or UNRECORDED})
     return {"timezone": settings.timezone, "days": day_list,
-            "rows": [{"day": d, "account_id": a, "alias_id": al, "model": m, **v} for (d, a, al, m), v in sorted(rows.items())],
+            "rows": [{"day": d, "account_id": a, "alias_id": al, "model": m, "client": c, **v}
+                     for (d, a, al, m, c), v in sorted(rows.items())],
             "errors_by_class": errors_by_class, "limit_history": limit_history[::-1][:200]}

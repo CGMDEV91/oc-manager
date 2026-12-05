@@ -118,6 +118,21 @@ describe('dashboard', () => {
     expect(screen.getAllByText('gemini-3.5-flash-lite').length).toBeGreaterThan(0)
   })
 
+  it('shows who spent what and filters by app', async () => {
+    const live = routes['/api/usage/live'] as any
+    const one = (requests: number, input_tokens: number) => ({ requests, input_tokens, output_tokens: 0, errors: 0 })
+    const clients = { quota_day: { opencode: one(3, 300), 'claude-code': one(1, 100) }, '7d': {}, '30d': {}, all: {} }
+    routes['/api/usage/live'] = { ...live, clients, accounts: [{ ...live.accounts[0], clients }] }
+    go('usage')
+    expect(await screen.findByRole('cell', { name: '75%' })).toBeTruthy()
+    expect(screen.getByRole('cell', { name: '25%' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Claude Code' }))
+    expect(screen.queryByRole('cell', { name: '75%' })).toBeNull()
+    expect(screen.getByRole('cell', { name: '25%' })).toBeTruthy()   // still its share of everything
+    expect(screen.getAllByRole('img', { name: 'Claude Code: 100 tokens' }).length).toBeGreaterThan(0)
+    routes['/api/usage/live'] = live
+  })
+
   it('adds accounts and models only from the accounts page', async () => {
     go('models')
     await screen.findByText('free-accounts/flash')

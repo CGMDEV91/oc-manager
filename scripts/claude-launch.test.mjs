@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { choose, claudeEnv, parseArgs } from './claude-launch.mjs'
+
+const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
+  ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
+const ONE = [alias('opus-a', 'claude-opus-x'), alias('sonnet-a', 'claude-sonnet-x'), alias('haiku-a', 'claude-haiku-x'),
+  alias('flash', 'gemini-flash', 3, { section: 'Free Accounts' })]
+
+test('our options are separated from the ones for Claude Code', () => {
+  assert.deepEqual(parseArgs(['--account', 'Work', '-p', 'hi', '--model=opus-a']), { account: 'Work', model: 'opus-a', rest: ['-p', 'hi'] })
+  assert.deepEqual(parseArgs(['--', '--model', 'x']), { account: null, model: null, rest: ['--model', 'x'] })
+})
+
+test('one account: Sonnet by default and each family on its own model', () => {
+  const c = choose(ONE)
+  assert.equal(c.main.alias_id, 'sonnet-a')
+  assert.deepEqual(c.families, { opus: 'opus-a', sonnet: 'sonnet-a', haiku: 'haiku-a', fable: 'sonnet-a' })
+  assert.equal(choose(ONE, { model: 'opus-a' }).main.alias_id, 'opus-a')
+})
+
+test('several accounts are never chosen for you, and models never mix accounts', () => {
+  const two = [...ONE, alias('sonnet-b', 'claude-sonnet-x', 2)]
+  assert.match(choose(two).error, /choose one with --account \(Account 1, Account 2\)/)
+  assert.deepEqual(Object.values(choose(two, { account: 'account 2' }).families), Array(4).fill('sonnet-b'))
+  assert.equal(choose(two, { model: 'sonnet-b' }).account, 'Account 2')
+})
+
+test('no Claude model, an unknown one or a disabled one is an error', () => {
+  assert.match(choose([ONE[3]]).error, /no enabled Claude model/i)
+  assert.match(choose(ONE, { model: 'flash' }).error, /No enabled Claude model 'flash'/)
+  assert.match(choose([alias('s', 'claude-sonnet-x', 1, { enabled: false })]).error, /no enabled/i)
+  assert.match(choose(ONE, { account: 'Nobody' }).error, /No Claude model for account/)
+})
+
+test('the environment points at the proxy and drops a personal API key', () => {
+  const env = claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'personal', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nx-fam-client: old' },
+    { url: 'http://127.0.0.1:8787/anthropic', token: 'local', choice: choose(ONE) })
+  assert.equal(env.ANTHROPIC_API_KEY, undefined)
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'local')
+  assert.equal(env.ANTHROPIC_MODEL, 'sonnet-a')
+  assert.equal(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'haiku-a')
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-FAM-Client: claude-code')
+  assert.equal(env.PATH, '/bin')
+})

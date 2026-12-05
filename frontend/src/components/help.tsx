@@ -17,6 +17,7 @@ export const HELP = {
       <ul>
         <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
         <li><b>Accounts</b>: one row each. Gemini shows the daily quota and when it resets. Claude and OpenAI show their per-minute limits. Google does not let an API key ask for the daily limit, so the percentage appears only after Google has reported it (when it is reached).</li>
+        <li><b>App</b> (top right): everything, only OpenCode or only Claude Code. Limit bars always count every app, because the provider does.</li>
         <li><b>By model</b>: every account together, grouped by provider model.</li>
       </ul>
       <p>When a model runs out of quota, OpenCode tells you which other models still have quota. You switch with <code>/models</code>. Nothing switches automatically.</p>
@@ -34,6 +35,7 @@ export const HELP = {
     </>
   ),
   byModel: <p>Requests, tokens and errors of every account added together, per provider model, in the selected period. The bar compares token use between models.</p>,
+  byApp: <p>Which coding app sent the requests. The app is recognised from each request; requests logged before this existed show as Not recorded.</p>,
   messages: <p>Notifications about this account only: limits reached, recoveries, credential problems and changes. Mark them as read in Notifications.</p>,
   limitHistory: <p>Every time the provider rejected a request of this account for a limit, in the period shown.</p>,
   accounts: (

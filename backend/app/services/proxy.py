@@ -150,7 +150,7 @@ class Proxy:
         return {"object": "list", "data": data}
 
     # ---------------------------------------------------- /v1/chat/completions
-    def prepare(self, body: dict, provider: str, needs_tools: bool, has_images: bool):
+    def prepare(self, body: dict, provider: str, needs_tools: bool, has_images: bool, client: str | None = None):
         """Checks shared by every route. Returns (Target, UsageRecord) or an OpenAI-format error response."""
         alias_id = body.get("model")
         with session_scope() as s:
@@ -171,7 +171,7 @@ class Proxy:
             if has_images and not alias.cap_vision:
                 return openai_error(400, f"{alias.display_name} does not support images.", "invalid_request_error", "vision_not_supported")
 
-            base = UsageRecord(acc.id, alias.alias_id, alias.upstream_model, bool(body.get("stream")), 0)
+            base = UsageRecord(acc.id, alias.alias_id, alias.upstream_model, bool(body.get("stream")), 0, client=client)
             # Known-bad state: answer locally, do not hit the provider.
             if acc.status == AccountStatus.auth_failed:
                 base.http_status, base.error_class, base.served_from_state = 403, ErrorClass.auth_error.value, True
@@ -192,10 +192,10 @@ class Proxy:
                             acc.provider.value, self.cipher.decrypt(acc.encrypted_key), alias.cap_tools, alias.cap_vision)
         return target, base
 
-    async def chat(self, body: dict) -> Response:
+    async def chat(self, body: dict, client: str | None = None) -> Response:
         needs_tools = bool(body.get("tools"))
         t0 = time.monotonic()
-        prepared = self.prepare(body, "gemini", needs_tools, _has_images(body.get("messages")))
+        prepared = self.prepare(body, "gemini", needs_tools, _has_images(body.get("messages")), client)
         if not isinstance(prepared, tuple):
             return prepared
         target, base = prepared

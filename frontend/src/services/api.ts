@@ -81,7 +81,7 @@ export type ErrorEvent = {
 }
 export type StatRow = {
   day: string; account_id: number; alias_id: string; model: string; requests: number; input_tokens: number
-  output_tokens: number; errors: number; rejected_locally: number; estimated: number
+  output_tokens: number; errors: number; rejected_locally: number; estimated: number; client?: string
 }
 export type Stats = {
   timezone: string; days: string[]; rows: StatRow[]; errors_by_class: Record<string, number>
@@ -89,6 +89,8 @@ export type Stats = {
 }
 export type Totals = { requests: number; input_tokens: number; output_tokens: number; errors: number }
 export type Period = 'quota_day' | '7d' | '30d' | 'all'
+/** Totals by the app that sent the requests (opencode, claude-code, other, unrecorded). */
+export type ClientSplit = Record<Period, Record<string, Totals>>
 export type LiveWindow = {
   dimension: 'rpm' | 'tpm' | 'rpd' | 'tpd'; window: 'minute' | 'quota_day'; used: number; limit: number | null
   limit_source: string | null; percent: number | null; resets_at: string | null; blocked_until: string | null
@@ -96,11 +98,11 @@ export type LiveWindow = {
 export type LiveAccount = {
   id: number; display_name: string; provider: string; tier: 'free' | 'paid'; status: string; enabled: boolean; quota_scope: string
   recovery_at: string | null; recovery_estimated: boolean; last_used_at: string | null
-  models: { model: string; aliases: string[]; windows: LiveWindow[]; totals: Record<Period, Totals> }[]; totals: Record<Period, Totals>
+  models: { model: string; aliases: string[]; windows: LiveWindow[]; totals: Record<Period, Totals>; clients?: ClientSplit }[]; totals: Record<Period, Totals>; clients?: ClientSplit
   last_limit?: { ts: string; model: string; error_class: string; dimension: LiveWindow['dimension'] | null; limit: number | null } | null
 }
-export type LiveModel = { model: string; accounts: number[]; totals: Record<Period, Totals> }
+export type LiveModel = { model: string; accounts: number[]; totals: Record<Period, Totals>; clients?: ClientSplit }
 export type Live = {
   now: string; timezone: string; quota_day: { start: string; resets_at: string }
-  accounts: LiveAccount[]; models: LiveModel[]; totals: Record<Period, Totals>
+  accounts: LiveAccount[]; models: LiveModel[]; totals: Record<Period, Totals>; clients?: ClientSplit
 }
