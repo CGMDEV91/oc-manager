@@ -37,3 +37,30 @@ export function save(name: string, text: string): void {
   a.click()
   URL.revokeObjectURL(a.href)
 }
+
+/** One paste into PowerShell: asks for the project folder and leaves a shortcut on the desktop. A shortcut starts
+ *  cmd.exe itself, so it works even where .cmd files are set to open in an editor. */
+export function windowsShortcut(app: AppInfo, model: string, name: string): string {
+  const title = `Claude ${name.replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim()}`.slice(0, 80)
+  const launcher = windowsLauncher(app, model).split('\r\n').filter((line) => line !== 'cd /d "%~dp0"').join('\n').trimEnd()
+  return `& {
+Add-Type -AssemblyName System.Windows.Forms
+$pick = New-Object System.Windows.Forms.FolderBrowserDialog
+$pick.Description = 'Folder where Claude Code will work'
+if ($pick.ShowDialog() -ne 'OK') { Write-Host 'Cancelled. Nothing was created.'; return }
+$store = Join-Path $env:LOCALAPPDATA 'oc-manager-launchers'
+New-Item -ItemType Directory -Force $store | Out-Null
+$file = Join-Path $store 'claude-${model}.cmd'
+$text = @'
+${launcher}
+'@
+[IO.File]::WriteAllText($file, ($text -replace "\`r?\`n", "\`r\`n") + "\`r\`n")
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) '${title}.lnk'))
+$link.TargetPath = $env:ComSpec
+$link.Arguments = '/c "' + $file + '"'
+$link.WorkingDirectory = $pick.SelectedPath
+$link.Save()
+Write-Host "Done: '${title}' is on your desktop and works in $($pick.SelectedPath)"
+}
+`
+}

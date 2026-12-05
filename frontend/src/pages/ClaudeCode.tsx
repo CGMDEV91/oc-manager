@@ -5,7 +5,7 @@ import { Select } from '../components/select'
 import { Card, ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import type { Alias } from '../services/api'
-import { save, shellLauncher, windowsLauncher, type AppInfo } from '../services/launchers'
+import { save, shellLauncher, windowsLauncher, windowsShortcut, type AppInfo } from '../services/launchers'
 
 function Command({ text, label = 'Command' }: { text: string; label?: string }) {
   const [state, setState] = useState('Copy')
@@ -41,16 +41,23 @@ export default function ClaudeCode() {
             <Select label="Model for the commands below" value={id} onChange={setPicked} options={usable.map((a) => ({ value: a.alias_id, label: a.display_name }))} />
           </div>
         ) : <p>No model is ready for Claude Code. In <a className="link" href="#models">Models</a>, press <b>Use in Claude Code</b> on one.</p>}
+        {model && app?.dir && app.distro && (
+          <div className="mt-4 space-y-2 text-sm">
+            <p className="font-semibold">Windows: a shortcut on your desktop (easiest)</p>
+            <p>Copy this, paste it into PowerShell and press Enter. Choose your project folder when it asks. Then double click the new icon.</p>
+            <div className="max-h-28 overflow-hidden"><Command label="Shortcut command" text={windowsShortcut(app as AppInfo, id, model.display_name)} /></div>
+          </div>
+        )}
         {model && (app?.dir ? (
           <div className="mt-3 flex flex-wrap gap-2">
-            {app.distro && <button type="button" className="btn btn-primary" onClick={() => save(`claude-${id}.cmd`, windowsLauncher(app as AppInfo, id))}>Download Windows launcher</button>}
+            {app.distro && <button type="button" className="btn" onClick={() => save(`claude-${id}.cmd`, windowsLauncher(app as AppInfo, id))}>Download Windows launcher</button>}
             <button type="button" className="btn" onClick={() => save(`claude-${id}.sh`, shellLauncher(app as AppInfo, id))}>Download WSL / Linux launcher</button>
           </div>
         ) : <p className="mt-3 text-sm">For double-click launchers, run <code>{APP} models</code> once in the app's folder and reload.</p>)}
         {model && app?.dir && (
           <ul className="muted mt-2 list-disc pl-5 text-xs">
             <li>Put the file in the folder you want to work in. It holds no key; the app must be running.</li>
-            <li><b>Windows</b>: double-click it. It uses the Claude Code installed in Windows. Windows may warn you because it was downloaded.</li>
+            <li><b>Windows launcher file</b>: double-click it (if it opens in an editor, use the shortcut instead). It uses the Claude Code installed in Windows. Windows may warn you because it was downloaded.</li>
             <li><b>WSL / Linux</b>: run <code>bash claude-{id}.sh</code>. Claude Code must be installed there too.</li>
           </ul>
         )}
