@@ -298,3 +298,20 @@ Not seen in `run` mode: `question.asked` (no `question` tool in `run`), `permiss
     `ERR`. Only the number leaves. The `busy` between retries does not clear the bubble before its minimum time.
 - Loading: a `"plugin"` entry in **our own** generated config, as a relative directory
   (`./plugins/fam-office`), next to the config file. This works the same for the WSL file and its Windows copy.
+
+### 5.5 The Office plugin end to end [verified]
+
+Checked on **2026-12-05**, OpenCode 1.19.6 (WSL, `opencode run`), isolated XDG directories, the scripted stub as
+provider, and a test backend that generated the OpenCode config.
+
+- The `plugin` arrays of the user's global config and of `OPENCODE_CONFIG` are **both loaded**: ours does not replace
+  the user's plugins.
+- Reached the stream: session start (with parent for a subagent), busy, tool start/end, skill, permission
+  asked/replied, retry errors (429), the final error and idle.
+- `opencode run` exits right after its last events: a 150 ms batching delay lost them. Idle, error, wait and session
+  end are now sent at once.
+- Time of a whole run, 4 runs each, in ms: server up 2831-3746, server down 2913-3246, `FAM_OFFICE=off` 2927-3683,
+  no plugin 3255-3524. No measurable cost, and nothing printed with the server down.
+- Not verified: OpenCode on Windows or Desktop, the TUI, `question.asked`, an Esc abort, OpenCode 2.x (no plugin
+  entry is written for the v2 format).
+

@@ -20,11 +20,12 @@ def apply(settings: Settings, stored: dict, defaults: dict) -> None:
     # Only the file name is editable: the dashboard must not be able to write anywhere on disk.
     settings.opencode_config_path = base.with_name(stored.get("opencode_config_filename") or base.name)
     settings.quota_thresholds = stored.get("quota_thresholds") or defaults["quota_thresholds"]
+    settings.office_plugin = stored.get("office_plugin", defaults["office_plugin"])
 
 
 def defaults_from(settings: Settings) -> dict:
     return {"opencode_format": settings.opencode_format, "opencode_config_path": settings.opencode_config_path,
-            "quota_thresholds": list(settings.quota_thresholds)}
+            "quota_thresholds": list(settings.quota_thresholds), "office_plugin": settings.office_plugin}
 
 
 def save(session: Session, values: dict) -> dict:

@@ -1,0 +1,96 @@
+// node --test scripts/office-plugin.test.mjs
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as mod from '../backend/app/opencode_plugin/index.js'
+
+const URL_ = 'http://127.0.0.1:8787/office/events'
+const SECRET = 'SECRET refactor /home/someone/project'
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function start({ reply = () => new Response('{}'), env = {}, url = URL_ } = {}) {
+  process.env.FAM_API_TOKEN = 'test-token'
+  delete process.env.FAM_OFFICE
+  Object.assign(process.env, env)
+  const requests = []
+  globalThis.fetch = async (target, init) => { requests.push({ target, init, body: JSON.parse(init.body) }); return reply() }
+  const hooks = await mod.default({}, { url })
+  const send = async (type, properties) => hooks.event?.({ event: { type, properties } })
+  const events = async () => { await sleep(400); return requests.flatMap((r) => r.body.events) }
+  return { hooks, send, events, requests }
+}
+const tool = (status, name, extra = {}) => ({ part: { type: 'tool', sessionID: 'ses_1', callID: `c-${name}`, tool: name, state: { status, ...extra } } })
+
+test('exports only the plugin and uses only the event hook', async () => {
+  assert.deepEqual(Object.keys(mod), ['default'])
+  const { hooks } = await start()
+  assert.deepEqual(Object.keys(hooks), ['event'])
+})
+
+test('maps a whole turn and never lets text through', async () => {
+  const { send, events, requests } = await start()
+  await send('session.created', { info: { id: 'ses_1', agent: 'Build', title: SECRET, directory: SECRET } })
+  await send('session.created', { info: { id: 'ses_2', parentID: 'ses_1', agent: 'explore' } })
+  for (let i = 0; i < 3; i++) await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
+  await send('message.part.updated', tool('pending', 'read'))
+  await send('message.part.updated', tool('running', 'read', { input: { filePath: SECRET } }))
+  await send('message.part.updated', tool('running', 'read', { input: { filePath: SECRET } }))
+  await send('message.part.updated', tool('completed', 'read', { output: SECRET }))
+  await send('message.part.updated', tool('completed', 'read', { output: SECRET }))
+  await send('message.part.updated', tool('error', 'skill', { input: { name: 'git-release', other: SECRET }, error: SECRET }))
+  await send('message.part.updated', { part: { type: 'text', sessionID: 'ses_1', text: SECRET } })
+  await send('permission.asked', { sessionID: 'ses_1', patterns: [SECRET], metadata: { command: SECRET } })
+  await send('permission.replied', { sessionID: 'ses_1', reply: 'once' })
+  await send('question.asked', { sessionID: 'ses_1', questions: [SECRET] })
+  await send('question.rejected', { sessionID: 'ses_1' })
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'retry', message: `429 ${SECRET}` } })
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
+  await send('session.error', { sessionID: 'ses_1', error: { name: 'APIError', data: { statusCode: 500, message: SECRET, responseBody: SECRET } } })
+  await send('session.error', { sessionID: 'ses_1', error: { name: 'UnknownError', data: { message: SECRET } } })
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'idle' } })
+  await send('session.idle', { sessionID: 'ses_1' })
+  await send('session.error', { sessionID: 'ses_2', error: { name: 'MessageAbortedError', data: {} } })
+  await send('session.deleted', { info: { id: 'ses_2' } })
+  const all = await events()
+  assert.deepEqual(all.map((e) => e.type), ['session.start', 'session.start', 'busy', 'tool.start', 'tool.end', 'skill.start',
+    'skill.end', 'wait.permission', 'wait.done', 'wait.question', 'wait.done', 'error', 'busy', 'error', 'error', 'idle', 'idle', 'session.end'])
+  assert.equal(all[0].agent, 'build')
+  assert.equal(all[1].parent, 'ses_1')
+  assert.equal(all.find((e) => e.type === 'tool.start').tool, 'read')
+  assert.equal(all.find((e) => e.type === 'skill.start').skill, 'git-release')
+  assert.deepEqual(all.filter((e) => e.type === 'error').map((e) => [e.code, !!e.retry]), [[429, true], [500, false], ['ERR', false]])
+  const allowed = ['seq', 'ts', 'type', 'session', 'parent', 'agent', 'tool', 'skill', 'code', 'retry']
+  for (const e of all) for (const key of Object.keys(e)) assert.ok(allowed.includes(key), key)
+  assert.deepEqual(all.map((e) => e.seq), all.map((_, i) => i + 1))
+  assert.ok(!JSON.stringify(requests.map((r) => r.body)).includes('SECRET'))
+  for (const r of requests) {
+    assert.equal(r.target, URL_)
+    assert.equal(r.init.headers.authorization, 'Bearer test-token')
+    assert.match(r.body.src, /^[0-9a-f]{8}$/)
+    assert.ok(r.body.events.length <= 20)
+  }
+})
+
+test('never throws, never waits for the network and stops trying when the server is down', async () => {
+  const { send, requests } = await start({ reply: () => new Promise(() => {}) })
+  const from = performance.now()
+  for (let i = 0; i < 100; i++) await send('session.status', { sessionID: `s${i}`, status: { type: 'busy' } })
+  await send('message.part.updated', undefined)
+  await send('session.created', { info: null })
+  assert.ok(performance.now() - from < 50)
+  await sleep(300)
+  assert.equal(requests.length, 1)  // one in flight at a time, so events keep their order
+
+  const down = await start({ reply: () => { throw new Error('refused') } })
+  for (let i = 0; i < 6; i++) {
+    await down.send('session.status', { sessionID: `s${i}`, status: { type: 'busy' } })
+    await sleep(200)
+  }
+  assert.equal(down.requests.length, 3)
+})
+
+test('does nothing when switched off, without a token or for another computer', async () => {
+  assert.deepEqual((await start({ env: { FAM_OFFICE: 'off' } })).hooks, {})
+  assert.deepEqual((await start({ env: { FAM_API_TOKEN: '' } })).hooks, {})
+  assert.deepEqual((await start({ url: 'http://example.com/office/events' })).hooks, {})
+  assert.deepEqual((await start({ url: 'not a url' })).hooks, {})
+})

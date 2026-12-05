@@ -187,3 +187,30 @@ def test_live_stream_over_http(settings):
         server.should_exit = True
         thread.join(10)
     assert not thread.is_alive()
+
+
+def test_sync_installs_the_plugin_next_to_the_generated_config_and_can_switch_it_off(client, settings):
+    path = settings.opencode_config_path
+    folder = path.parent / "plugins" / "fam-office"
+    assert json.loads(path.read_text())["plugin"] == ["./plugins/fam-office"]
+    assert (folder / "index.js").read_text().startswith("// OpenCode plugin")
+    assert json.loads((folder / "package.json").read_text())["main"] == "index.js"
+    assert json.loads((folder / "config.json").read_text()) == {"url": "http://127.0.0.1:8787/office/events"}
+    assert API_TOKEN not in "".join(p.read_text() for p in folder.iterdir())
+
+    assert client.put("/api/settings", json={"office_plugin": False}, headers=ADMIN).json()["office_plugin"] is False
+    assert client.post("/api/opencode/sync", headers=ADMIN).json()["ok"]
+    assert "plugin" not in json.loads(path.read_text())
+    client.put("/api/settings", json={"office_plugin": True}, headers=ADMIN)
+    client.post("/api/opencode/sync", headers=ADMIN)
+    assert "plugin" in json.loads(path.read_text())
+
+
+def test_a_config_whose_plugin_cannot_be_written_does_not_name_it(client, settings):
+    blocked = settings.opencode_config_path.parent / "plugins"
+    for p in sorted(blocked.rglob("*"), reverse=True):
+        p.unlink() if p.is_file() else p.rmdir()
+    blocked.rmdir()
+    blocked.write_text("not a folder")
+    assert client.post("/api/opencode/sync", headers=ADMIN).json()["ok"]
+    assert "plugin" not in json.loads(settings.opencode_config_path.read_text())

@@ -1,7 +1,8 @@
 # Pixel Office: plan
 
 Status: **approved 2026-12-05. Phase 0 done** (results in `research.md` §5). Phase 1 done. Phase 2 (backend hub and
-live stream) done, pending review.
+live stream) done. Phase 3
+(plugin and installer) done, pending review.
 
 A new dashboard tab, **Office**, that shows each OpenCode agent as an original pixel-art character working in a
 small top-down office, with a handheld-console look (240x160, 16x16 tiles). Characters react live to what the agents

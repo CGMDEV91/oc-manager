@@ -50,6 +50,7 @@ You have a few Gemini API keys: a personal one, one for a side project, maybe a 
 - [Step 3: Run the installer](#-step-3-run-the-installer)
 - [Step 4: Use it in OpenCode](#-step-4-use-it-in-opencode)
 - [The dashboard](#-the-dashboard)
+- [The Office tab](#-the-office-tab)
 - [When an account runs out of quota](#-when-an-account-runs-out-of-quota)
 - [Everyday commands: `oc-manager`](#-everyday-commands-oc-manager)
 - [Security and privacy](#-security-and-privacy)
@@ -268,6 +269,7 @@ Not sure what a section does? Every page and card has a **How does this work?** 
 | **Errors** | Every failed request by model and account, filtered by level (warnings are limits, errors need attention) and period. Every error figure in the dashboard links here. |
 | **Accounts** | **The one place to add things.** **Add account** takes a Gemini, Claude, OpenAI or OpenRouter key, lists the models it can use and creates the ones you tick. Each row has an **Operations** menu: add or remove models, test, quota, edit, disable, delete. |
 | **Models** | The list of models OpenCode sees and the section each one is in: enable, disable or delete them. |
+| **Office** | Your OpenCode agents as pixel-art characters, live. See [below](#-the-office-tab). |
 | **Notifications** | Alerts when an account hits a limit or recovers, with a level filter and **Clear all** (also resets the error figures). |
 | **Settings** | Sync the OpenCode config and notification options. |
 
@@ -294,6 +296,21 @@ Prefer light mode? Click the ☀️ button in the top right.
 <img src="docs/images/usage-light.png" alt="Usage page in light mode" width="900">
 
 </details>
+
+---
+
+## 🕹 The Office tab
+
+Each OpenCode session (subagents too) appears as a character: at its PC while it works, at the drawer when it uses a skill, with a yellow **!** when it waits for your permission and a red bubble with the error code when something fails. **Demo** lets you try every behaviour without OpenCode.
+
+It works through a small plugin that the app writes next to **its own** OpenCode config (your `opencode.json` is not touched). After installing or updating, restart OpenCode so it loads it.
+
+- **Sent:** states, opaque session IDs, agent, tool and skill names, error codes. Only to this computer, kept in memory only.
+- **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
+- **Switch it off:** `oc-manager office off` (then restart OpenCode), or set `FAM_OFFICE=off` in OpenCode's environment.
+- **Check it:** `oc-manager office status`, or `oc-manager office demo` to see test activity.
+
+The plugin is written for the OpenCode 1.x config format. With 2.x it is not added yet.
 
 ---
 
@@ -325,6 +342,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 | `oc-manager open` | 🌐 Open the dashboard in your browser |
 | `oc-manager password [user]` | 🔑 Set or reset the dashboard password (no old password needed) |
 | `oc-manager sync` | 🔁 Rewrite the OpenCode config (then restart OpenCode) |
+| `oc-manager office [status\|on\|off\|demo]` | 🕹 The Office tab and its OpenCode plugin |
 | `oc-manager logs` | 📜 Follow the server log |
 | `oc-manager backup` | 💾 Encrypted backup into `backups/` |
 | `oc-manager restore <file> [--replace]` | ♻️ Restore a backup |
@@ -627,6 +645,12 @@ Frontend (`npm run dev` proxies `/api` to the backend; stop the `frontend` conta
 
 ```bash
 cd frontend && npm install && npm test && npm run build
+```
+
+OpenCode plugin of the Office tab:
+
+```bash
+node --test scripts/office-plugin.test.mjs
 ```
 
 Configuration variables are documented in [`.env.example`](.env.example). Bulk import: copy `accounts.example.json` to `accounts.local.json`, fill it in, run `python3 scripts/import_accounts.py`, then delete it (it holds keys in clear text).

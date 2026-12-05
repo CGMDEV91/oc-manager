@@ -222,6 +222,10 @@ async function uninstall(win, unix) {
   removeCommand(win, unix), ok('oc-manager command removed')
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
+    // The Office plugin: only the files the app wrote.
+    const plugin = path.join(dir, 'plugins', 'fam-office')
+    for (const name of ['index.js', 'package.json', 'config.json']) fs.rmSync(path.join(plugin, name), { force: true })
+    for (const empty of [plugin, path.dirname(plugin)]) try { fs.rmdirSync(empty) } catch { /* absent, or has other files */ }
     try { fs.rmdirSync(dir) } catch { warn(`${dir} has other files: left in place`) }
   }
   if (configDirs.length) ok('Generated OpenCode config removed')

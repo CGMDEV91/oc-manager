@@ -34,9 +34,11 @@ const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: ROOT, stdio: 'i
 const compose = (...args) => sh('docker', ['compose', ...args])
 const needsSetup = () => { if (env.FAM_MASTER_KEY) return false; fail(`Not installed yet. Run: ${bold('oc-manager setup')}`); return true }
 
-async function api(method, route) {
+async function api(method, route, body) {
   const res = await fetch(`http://127.0.0.1:${PORT}${route}`, {
-    method, headers: { authorization: `Bearer ${env.FAM_ADMIN_TOKEN}` }, signal: AbortSignal.timeout(30_000),
+    method, signal: AbortSignal.timeout(30_000),
+    headers: { authorization: `Bearer ${env.FAM_ADMIN_TOKEN}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
   })
   if (!res.ok) throw new Error(`${route}: HTTP ${res.status}`)
   return res.json()
@@ -53,6 +55,30 @@ function ensureDirs() {
   const base = env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config')
   for (const d of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(base, 'opencode'),
     path.join(base, 'opencode-accounts-manager')]) fs.mkdirSync(d, { recursive: true })
+}
+
+/** Adds or removes the plugin in the generated OpenCode config. */
+async function officeSwitch(on) {
+  await api('PUT', '/api/settings', { office_plugin: on })
+  const r = await api('POST', '/api/opencode/sync')
+  if (!r.ok) { fail(r.error); return 1 }
+  if (r.extra_error) fail(`Windows copy: ${r.extra_error}`)
+  ok(`Office plugin ${on ? 'on' : 'off'}. Restart OpenCode to apply.`)
+  return r.extra_error ? 1 : 0
+}
+
+async function officeStatus() {
+  const settings = await api('GET', '/api/settings')
+  const config = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', settings.opencode_config_filename)
+  let listed = false
+  try { listed = (JSON.parse(fs.readFileSync(config, 'utf8')).plugin ?? []).includes('./plugins/fam-office') } catch { /* no config yet */ }
+  const files = ['index.js', 'package.json', 'config.json'].every((f) => fs.existsSync(path.join(path.dirname(config), 'plugins', 'fam-office', f)))
+  const { sessions } = await api('GET', '/api/office/state')
+  settings.office_plugin ? ok('Plugin switched on') : fail('Plugin switched off (oc-manager office on)')
+  listed && files ? ok(`Plugin installed next to ${config}`) : fail('Plugin not in the OpenCode config (oc-manager sync)')
+  console.log(dim(`  ${sessions.length} session(s) in the office right now. OpenCode loads the plugin when it starts.`))
+  if (process.env.FAM_OFFICE?.toLowerCase() === 'off') fail('FAM_OFFICE=off is set in this terminal')
+  return settings.office_plugin && listed && files ? 0 : 1
 }
 
 /** Posts a short scripted turn to the Office tab with the local proxy token, to check the live path. */
@@ -162,11 +188,12 @@ const COMMANDS = {
     compose('up', '-d', '--wait')
     return code
   }],
-  office: ['Office tab tools  demo  (posts a scripted activity burst)', async () => {
+  office: ['Office tab  status | on | off | demo', async () => {
     if (needsSetup()) return 1
-    if (rest[0] !== 'demo') { fail('Usage: oc-manager office demo'); return 2 }
+    const action = { status: officeStatus, on: () => officeSwitch(true), off: () => officeSwitch(false), demo: officeDemo }[rest[0] || 'status']
+    if (!action) { fail('Usage: oc-manager office [status|on|off|demo]'); return 2 }
     if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
-    return officeDemo()
+    return action()
   }],
   update: ['Pull the latest version and rebuild', () => {
     if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) return 1

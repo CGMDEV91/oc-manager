@@ -21,6 +21,8 @@ from app.services import model_registry, sections
 logger = logging.getLogger("fam.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
 TOKEN_ENV = "FAM_API_TOKEN"
+PLUGIN_SOURCE = Path(__file__).resolve().parent.parent / "opencode_plugin"
+PLUGIN_ENTRY = "./plugins/fam-office"   # relative to the config file that names it, so a copy works anywhere
 
 
 @dataclass
@@ -168,6 +170,35 @@ def atomic_write_json(path: Path, data: dict) -> None:
         raise
 
 
+def install_plugin(settings: Settings, config_path: Path) -> None:
+    """Copies the Office plugin next to a generated config file, with the address it reports to."""
+    target = config_path.parent / PLUGIN_ENTRY
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ("index.js", "package.json"):
+        _write_if_changed(target / name, (PLUGIN_SOURCE / name).read_text(encoding="utf-8"))
+    url = settings.public_base_url.rstrip("/") + "/office/events"
+    _write_if_changed(target / "config.json", json.dumps({"url": url}) + "\n")
+
+
+def _write_if_changed(path: Path, text: str) -> None:
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def write_config(settings: Settings, path: Path, cfg: dict) -> None:
+    """The plugin entry is only written when its files are in place. v2 plugin loading is not verified yet."""
+    if settings.office_plugin and "provider" in cfg:
+        try:
+            install_plugin(settings, path)
+            cfg["plugin"] = [PLUGIN_ENTRY]
+        except OSError as exc:
+            log(logger, logging.WARNING, "office_plugin_not_written", error=f"{type(exc).__name__}: {exc}")
+    atomic_write_json(path, cfg)
+
+
 def preview(session: Session, settings: Settings) -> tuple[dict, str, str]:
     fmt, src = detect_format(settings)
     enabled, disabled = read_user_provider_filters(settings.opencode_global_config_dir)
@@ -179,7 +210,7 @@ def sync(session: Session, settings: Settings) -> SyncResult:
     path = settings.opencode_config_path.expanduser()
     try:
         cfg, fmt, src = preview(session, settings)
-        atomic_write_json(path, cfg)
+        write_config(settings, path, cfg)
         models = sorted(f"{pid}/{m}" for pid, prov in (cfg.get("provider") or cfg.get("providers")).items()
                         for m in prov["models"])
         res = SyncResult(True, str(path), fmt, src, models, cfg.get("enabled_providers"))
@@ -201,7 +232,7 @@ def _sync_extra(session: Session, settings: Settings, fmt: str, res: SyncResult)
             enabled, disabled = read_user_provider_filters(Path(settings.opencode_extra_global_config_dir))
         cfg = build_config(settings, model_registry.enabled_aliases(session), fmt, enabled, disabled,
                            settings.opencode_extra_allowed_dirs)
-        atomic_write_json(Path(settings.opencode_extra_config_path).expanduser(), cfg)
+        write_config(settings, Path(settings.opencode_extra_config_path).expanduser(), cfg)
     except Exception as exc:  # the main file is already written
         res.extra_error = f"{type(exc).__name__}: {exc}"
         log(logger, logging.ERROR, "opencode_extra_sync_failed", error=res.extra_error)
