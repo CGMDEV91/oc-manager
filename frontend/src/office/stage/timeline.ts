@@ -40,6 +40,7 @@ export type PetStyle = { kind: PetKind; grow: number; alt: boolean; wear: Partia
 let style: PetStyle = { kind: 'cat', grow: 1, alt: false, wear: {} }
 export const GROWTH = { baby: 0.82, young: 0.92, adult: 1 }
 export const setPetStyle = (next: Partial<PetStyle>) => { style = { ...style, ...next } }
+export const getPetStyle = (): PetStyle => style
 export const petTheme = () => style.wear.room
 
 export const CX = 160

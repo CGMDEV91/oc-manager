@@ -7,7 +7,8 @@ import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetA
 import { practicePet, type DemoPet } from './petDemo'
 import { FOODS, ITEMS, itemLabel, MILESTONES, PLACE_LABEL, SLOTS, STAGE_LABEL, TRICKS, type Slot } from './petShop'
 import { playPet, unlockAudio, type PetCue, type SoundPrefs } from './sounds'
-import { DURATION, drawView, GROWTH, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
+import { itemThumb } from './stage/thumbs'
+import { DURATION, drawView, GROWTH, paint, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
 import { GAMES, gameResult, gameScore, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
 import { recognise, type Point } from './stage/gesture'
 import { viewAt } from './stage/timeline'
@@ -38,6 +39,14 @@ const foodLabel = (id: string) => FOODS.find((f) => f.id === id)?.label ?? id
 const trickLabel = (id: string) => TRICKS.find((t) => t.id === id)?.label ?? id
 const lookOf = (s: PetState) => s.looks[s.stage] ?? (s.stage === 'adult' ? s.looks.young : undefined)
 
+/** The picture of an item in the shop: the pet wearing it, rendered with the stage art. */
+function Thumb({ kind, slot, id }: { kind: PetKind; slot: Slot; id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const r = itemThumb(kind, slot, id)
+  useEffect(() => { const ctx = ref.current?.getContext('2d'); if (ctx) paint(ctx, r) }, [r])
+  return <canvas ref={ref} aria-hidden="true" width={r.w} height={r.h} className={`pet-thumb ${slot === 'room' ? 'pet-thumb-wide' : ''}`} />
+}
+
 export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onChange }: {
   kind: PetKind; name: string; reduced: boolean; demo?: boolean; sound?: SoundPrefs; onClose: () => void; onChange?: (s: PetState) => void
 }) {
@@ -58,6 +67,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
   const [mode, setMode] = useState<Mode>('care')
   const [gameHint, setGameHint] = useState('')
   const [shopSlot, setShopSlot] = useState<Slot>('hat')
+  const [shopPick, setShopPick] = useState('')
   const [growLook, setGrowLook] = useState<'a' | 'b'>('a')
   const anim = useRef<Playing | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -77,12 +87,17 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
 
   const show = useCallback((s: PetState) => { latest.current = s; setState(s); onChange?.(s) }, [onChange])
 
+  // In the shop the chosen item is tried on, before it is bought.
+  const preview = (s: PetState) => {
+    const it = mode === 'shop' && ITEMS.find((i) => i.id === shopPick)
+    return it ? { ...s.wearing, [it.slot]: it.id } : s.wearing
+  }
   // How it looks: its size for its age, its second look and what it wears, for the stage.
   useEffect(() => {
     if (!state) return
     const next = mode === 'grow' ? state.can_grow ?? state.stage : state.stage
-    setPetStyle({ kind, grow: GROWTH[next], alt: (mode === 'grow' ? growLook : lookOf(state)) === 'b', wear: state.wearing })
-  }, [state, kind, mode, growLook])
+    setPetStyle({ kind, grow: GROWTH[next], alt: (mode === 'grow' ? growLook : lookOf(state)) === 'b', wear: preview(state) })
+  }, [state, kind, mode, growLook, shopPick])
 
   useEffect(() => {
     let live = true
@@ -229,7 +244,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
     requestAnimationFrame(() => canvas.current?.focus())
   }
   const stop = () => { game.current = null; inputs.current = []; setMode('play'); setNote('Game stopped. It did not count as a play round.') }
-  const go = (next: Mode) => { setNote(''); setError(''); setMode(next) }
+  const go = (next: Mode) => { setNote(''); setError(''); setShopPick(''); setMode(next) }
 
   const stagePoint = (ev: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>) => {
     const r = ev.currentTarget.getBoundingClientRect()
@@ -314,7 +329,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       : mode === 'play' ? note || 'Choose a game. A finished game is one play round and earns stars.'
         : mode === 'food' ? `Choose a treat. ${state?.favourite ? `Its favourite is ${foodLabel(state.favourite)}.` : 'Its favourite is found by trying.'}`
           : mode === 'tricks' ? note || 'Draw on the screen: down Sit, up High five, sideways Bow, circle Spin, zigzag Roll over.'
-            : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Pick a kind, then an item to buy or wear it. Finish games under Play to earn stars.`
+            : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Choose an item to try it on. Finish games under Play to earn stars.`
               : mode === 'grow' ? 'It can grow up! Compare the two looks, then choose one.'
                 : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
   hud.current = {
@@ -350,18 +365,40 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       {backTo('care')}
     </>
   } else if (mode === 'shop') {
+    const it = ITEMS.find((i) => i.id === shopPick)
+    const owned = !!it && !!state?.owned.includes(it.id), worn = !!it && state?.wearing[it.slot] === it.id, price = it ? state?.prices[it.id] ?? 0 : 0
+    const short = !!it && !owned && (state?.stars ?? 0) < price
     pads = <>
-      {SLOTS.map((s) => pad(s.id, { label: s.label, icon: s.icon, on: shopSlot === s.id, onClick: () => setShopSlot(s.id) }))}
+      {it && pad('do', {
+        label: owned ? (worn ? 'Take off' : 'Wear') : short ? `Needs ${price} ★` : `Buy for ${price} ★`, main: true, disabled: short || !state,
+        onClick: () => void run(owned ? 'wear' : 'buy', { option: it.id }),
+      })}
       {backTo('care')}
     </>
-    items = state && ITEMS.filter((i) => i.slot === shopSlot).map((i) => {
-      const owned = state.owned.includes(i.id), worn = state.wearing[i.slot] === i.id, price = state.prices[i.id] ?? 0
-      return pad(i.id, {
-        label: `${i.label} ${owned ? (worn ? '(on)' : '') : `${price}★`}`, main: !owned, on: worn, disabled: !owned && state.stars < price,
-        title: owned ? (worn ? 'Take it off' : 'Wear it') : state.stars < price ? `Costs ${price} stars` : `Buy for ${price} stars`,
-        onClick: () => void run(owned ? 'wear' : 'buy', { option: i.id }),
-      })
-    })
+    items = state && (
+      <div className="pet-shop">
+        <div role="tablist" aria-label="Kinds of things" className="pet-tabs">
+          {SLOTS.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={shopSlot === t.id} aria-controls="pet-shop-items" onClick={() => { setShopSlot(t.id); setShopPick('') }}>
+              <span aria-hidden="true">{t.icon}</span> {t.label}
+            </button>
+          ))}
+        </div>
+        <div id="pet-shop-items" role="tabpanel" aria-label={SLOTS.find((t) => t.id === shopSlot)?.label} className="pet-slots">
+          {ITEMS.filter((i) => i.slot === shopSlot).map((i) => {
+            const mine = state.owned.includes(i.id), on = state.wearing[i.slot] === i.id, cost = state.prices[i.id] ?? 0
+            return (
+              <button key={i.id} type="button" aria-pressed={shopPick === i.id} className={`pet-slot ${shopPick === i.id ? 'pet-slot-on' : ''}`}
+                title={mine ? (on ? 'Wearing it' : 'Yours: choose it to wear it') : `${cost} stars`} onClick={() => setShopPick(shopPick === i.id ? '' : i.id)}>
+                <Thumb kind={kind} slot={i.slot} id={i.id} />
+                <span className="pet-slot-name">{i.label}</span>
+                <span className={`pet-slot-tag ${mine ? 'pet-slot-mine' : state.stars < cost ? 'pet-slot-short' : ''}`}>{on ? 'Wearing' : mine ? 'Owned' : `★ ${cost}`}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
   } else if (mode === 'grow') {
     pads = <>
       {pad('a', { label: 'Look A', on: growLook === 'a', onClick: () => setGrowLook('a') })}
@@ -405,8 +442,8 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
         {state && <span>{plural(state.treats, 'treat', 'treats')}, {plural(state.stars, 'star', 'stars')}, bond {plural(state.bond, 'day', 'days')}</span>}
         <span aria-live="polite" role={error ? 'alert' : 'status'}>{line}</span>
       </div>
-      <div className="pet-pads" role="group" aria-label={mode === 'play' ? 'Choose a game' : mode === 'shop' ? 'Kinds of things to wear' : 'Actions'}>{pads}</div>
-      {items && <div className="pet-pads" role="group" aria-label="Items">{items}</div>}
+      <div className="pet-pads" role="group" aria-label={mode === 'play' ? 'Choose a game' : mode === 'shop' ? 'Shop' : 'Actions'}>{pads}</div>
+      {items}
       <details className="pet-help">
         <summary>How does it work?</summary>
         <ul>
