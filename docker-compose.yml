@@ -34,7 +34,8 @@ services:
       start_period: 5s
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    restart: unless-stopped
+    # Started by hand with `oc-manager start`, not with the computer; it is restarted only if it crashes.
+    restart: on-failure
     logging: { options: { max-size: "10m", max-file: "3" } }
 
   frontend:
@@ -53,5 +54,6 @@ services:
       timeout: 5s
       retries: 5
     security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
+    # Started by hand with `oc-manager start`, not with the computer; it is restarted only if it crashes.
+    restart: on-failure
     logging: { options: { max-size: "10m", max-file: "3" } }

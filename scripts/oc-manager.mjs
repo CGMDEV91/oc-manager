@@ -213,15 +213,19 @@ async function claude() {
 }
 
 const COMMANDS = {
-  start: ['Start the proxy and the dashboard', async () => {
-    if (needsSetup()) return 1
+  start: ['Start the proxy and the dashboard (installs it the first time), then show a summary', async () => {
+    if (!env.FAM_MASTER_KEY) {   // never installed here: the installer sets it up and starts it
+      console.log(`${bold('OC Manager is not installed yet.')} Starting the installer...\n`)
+      return sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])
+    }
     ensureDirs()
-    if (compose('up', '-d', '--wait')) return 1
+    if (compose('up', '-d', '--wait')) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
+    await COMMANDS.describe[1]()
     return 0
   }],
-  stop: ['Stop them (data is kept)', () => compose('stop')],
+  stop: ['Stop them (data is kept). They stay stopped until the next oc-manager start', () => compose('stop')],
   restart: ['Restart them', () => compose('restart')],
   status: ['Show whether it runs, and each account right now', async () => {
     if (needsSetup()) return 1

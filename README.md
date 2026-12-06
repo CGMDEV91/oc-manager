@@ -419,7 +419,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 
 | Command | What it does |
 |---|---|
-| `oc-manager start` | ▶️ Start the proxy and the dashboard |
+| `oc-manager start` | ▶️ Start the proxy and the dashboard (installs it the first time) and show a summary |
 | `oc-manager stop` | ⏹ Stop them (your data is kept) |
 | `oc-manager restart` | 🔄 Restart them |
 | `oc-manager status` | 🩺 Is it running? How is each account doing right now? |
@@ -440,7 +440,8 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows 
 
 ### Everyday use
 
-Start the app, for example after rebooting your computer:
+It does not start by itself with the computer. Start it when you need it, for example after rebooting (the first
+time, on a computer where it was never installed, this runs the installer). It ends with a summary like `oc-manager describe`:
 
 ```bash
 oc-manager start
