@@ -68,11 +68,12 @@ export function claudeEnv(base, { url, token, choice }) {
 }
 
 /** The same for a Claude Code on Windows whose app lives in WSL: each hook runs inside the distribution. The script is
- *  one quoted argument, so Git Bash does not rewrite its Linux paths. */
+ *  one quoted argument. */
 export function windowsOfficeSettings(distro, node, script) {
   const safe = [distro, node, script].every((v) => /^[A-Za-z0-9_./ -]+$/.test(v))
   if (!safe) return null
-  const hook = { type: 'command', command: `wsl.exe -d "${distro}" -- bash -c "exec '${node}' '${script}'"`, async: true, timeout: 20 }
+  // PowerShell, not Git Bash: it is always there, also where Git is missing or broken.
+  const hook = { type: 'command', shell: 'powershell', command: `wsl.exe -d "${distro}" -- bash -c "exec '${node}' '${script}'"`, async: true, timeout: 20 }
   return { hooks: Object.fromEntries(HOOK_EVENTS.map((event) => [event, [{ hooks: [hook] }]])) }
 }
 

@@ -81,5 +81,6 @@ test('the delegate skill runs only on request and quotes the paths', () => {
 test('the Windows hook runs inside WSL and refuses odd paths', () => {
   const s = windowsOfficeSettings('Ubuntu', '/usr/bin/node', '/opt/a b/claude-hook.mjs')
   assert.equal(s.hooks.SubagentStart[0].hooks[0].command, `wsl.exe -d "Ubuntu" -- bash -c "exec '/usr/bin/node' '/opt/a b/claude-hook.mjs'"`)
+  assert.equal(s.hooks.Stop[0].hooks[0].shell, 'powershell')
   assert.equal(windowsOfficeSettings('Ubuntu', '/usr/bin/node', '/opt/$(x)/claude-hook.mjs'), null)
 })
