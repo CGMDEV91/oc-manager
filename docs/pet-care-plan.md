@@ -131,8 +131,10 @@ action every day, bond 30.
 ## Art and games (ADR-036)
 
 - The care window draws its own 320x200 stage (`frontend/src/office/stage`): a room with the sky of the hour and
-  colours that follow the mood, and the pet in chunky front-view pixel art (big head, dark outline, flat colours). All four
-  species get every action. The mouse pointer on the stage is an open white hand that strokes the pet.
+  colours that follow the mood, and the pet in front-view pixel art (big head, dark outline, cel shading). All four
+  species get every action. The mouse pointer on the stage is a white pointing glove that strokes the pet.
+- The window is a small handheld console: the status and bars are on the screen, the buttons below it, no scroll.
+- Further improvements are planned in `docs/pet-improvement-plan.md`.
 - In the Office demo the window uses a practice pet in the browser that can be woken at any time.
 - Recovering faster is planned in `docs/pet-recovery-plan.md`.
 - Play opens three minigames. Only a finished game counts as one play round (`play` with `game`):

@@ -4,36 +4,25 @@ import { Modal } from '../components/modal'
 import { PET_KINDS, type PetKind } from './petArt'
 import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetState } from './petCare'
 import { GAMES, gameResult, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
-import { DURATION, drawView, onPet, STAGE_H, STAGE_W, type View } from './stage'
+import { DURATION, drawView, onPet, STAGE_H, STAGE_W, type Hud, type View } from './stage'
 import { DemoPet } from './petDemo'
 import { viewAt } from './stage/timeline'
 
-const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string; colour: string }[] = [
-  { key: 'mood', label: 'Mood', colour: '#ff6f9c' },
-  { key: 'energy', label: 'Energy', colour: '#ffc43d' },
-  { key: 'fullness', label: 'Fullness', colour: '#5fbf6a' },
+const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string }[] = [
+  { key: 'mood', label: 'Mood' }, { key: 'energy', label: 'Energy' }, { key: 'fullness', label: 'Fullness' },
 ]
-
-function Bar({ label, value, colour }: { label: string; value: number; colour: string }) {
-  return (
-    <div>
-      <div className="flex justify-between text-xs"><span className="font-semibold">{label}</span><span className="num muted">{value}</span></div>
-      <div className="pet-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
-        <span style={{ width: `${value}%`, background: colour }} />
-      </div>
-    </div>
-  )
-}
 
 function hint(s: PetState) {
   if (s.asleep) return s.wakes_in_s ? `Sleeping, awake in about ${minutes(s.wakes_in_s)} min. You can still pet it.` : 'Sleeping.'
-  return { happy: 'Having a great day.', content: 'Pet it, give it a treat or play a game with it.', bored: 'It wants attention: play a game with it or pet it.',
-    hungry: 'A treat would help.', tired: 'Let it rest, or it will fall asleep after a little more play.', sleeping: 'Sleeping.' }[s.status]
+  return { happy: 'Having a great day.', content: 'Pet it, give it a treat or play a game.', bored: 'It wants attention: play a game or pet it.',
+    hungry: 'A treat would help.', tired: 'Let it rest, or it falls asleep after a little more play.', sleeping: 'Sleeping.' }[s.status]
 }
 
 const KEYS: Record<string, Input['key']> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'act', ' ': 'act' }
 
 type Mode = 'care' | 'pick' | 'game'
+
+const ICON: Record<PetAction, string> = { pet: '✋', treat: '🍪', play: '🎾', rest: '🌙', wake: '☀️' }
 
 export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }: {
   kind: PetKind; name: string; reduced: boolean; demo?: boolean; onClose: () => void; onChange?: (s: PetState) => void
@@ -62,6 +51,7 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
   const inputs = useRef<Input[]>([])
   const view = useRef<View | null>(null)
   const pointer = useRef<{ x: number; y: number } | null>(null)
+  const hud = useRef<Hud | undefined>(undefined)
 
   const show = useCallback((s: PetState) => { latest.current = s; setState(s); onChange?.(s) }, [onChange])
   useEffect(() => {
@@ -96,7 +86,7 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
         const a = anim.current
         view.current = viewAt({ ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced, pointer: pointer.current })
       }
-      if (ctx && view.current) drawView(ctx, view.current)
+      if (ctx && view.current) drawView(ctx, view.current, hud.current)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -119,6 +109,13 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
       setBusy(false)
     }
   }
+
+  // A message from the last game or action stays on the screen for a few seconds.
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(''), 6000)
+    return () => clearTimeout(timer)
+  }, [note])
 
   finish.current = (g: Game) => {
     setMode('care')
@@ -171,68 +168,56 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
   const status = state ? STATUS[state.status] : null
   const actions: { action: PetAction; label: string }[] = [
     { action: 'pet', label: 'Pet' },
-    { action: 'treat', label: `Give treat (${state?.treats ?? 0})` },
+    { action: 'treat', label: 'Treat' },
     { action: 'play', label: 'Play' },
     state?.asleep ? { action: 'wake', label: 'Wake up' } : { action: 'rest', label: 'Rest' },
   ]
   const reasons = state ? [...new Set(actions.map((a) => blocked(a.action, state)).filter(Boolean))] : []
 
-  const footer = mode === 'game'
-    ? <button type="button" className="btn" onClick={stop}>Stop</button>
+  const line = error || (mode === 'game' ? gameHint : mode === 'pick' ? 'Choose a game. A finished game is one play round.' : note || (state ? [hint(state), ...reasons].join(' ') : 'Loading'))
+  hud.current = state ? {
+    name: name || species, status: status?.label ?? '', mood: state.mood, energy: state.energy, fullness: state.fullness,
+    treats: state.treats, bond: state.bond, line, alert: !!error,
+  } : { name: name || species, status: '', mood: 0, energy: 0, fullness: 0, treats: 0, bond: 0, line, alert: !!error }
+
+  const buttons = mode === 'game'
+    ? <button type="button" className="pet-pad" onClick={stop}><span aria-hidden="true">■</span>Stop</button>
     : mode === 'pick'
-      ? <button type="button" className="btn" onClick={() => setMode('care')}>Back</button>
-      : actions.map(({ action, label }) => (
-        <button key={action} type="button" className={`btn ${action === 'play' || action === 'treat' ? 'btn-primary' : ''}`}
-          disabled={!state || busy || !!blocked(action, state)} onClick={() => (action === 'play' ? setMode('pick') : void run(action))}>{label}</button>
-      ))
+      ? <>
+        {GAMES.map((g) => (
+          <button key={g.id} type="button" className="pet-pad pet-pad-main" title={g.blurb} onClick={() => play(g.id)}>
+            <span aria-hidden="true">{g.icon}</span>{g.title}
+          </button>
+        ))}
+        <button type="button" className="pet-pad" onClick={() => setMode('care')}><span aria-hidden="true">◀</span>Back</button>
+      </>
+      : actions.map(({ action, label }) => {
+        const why = state ? blocked(action, state) : ''
+        return (
+          <button key={action} type="button" className={`pet-pad ${action === 'play' || action === 'treat' ? 'pet-pad-main' : ''}`} title={why || undefined}
+            disabled={!state || busy || !!why} onClick={() => (action === 'play' ? setMode('pick') : void run(action))}>
+            <span aria-hidden="true">{ICON[action]}</span>{label}
+          </button>
+        )
+      })
 
   return (
     <Modal label={`Look after ${name || species}`} title={name || species} subtitle={name ? species : 'Give it a name next to the Pet box in the Office'} onClose={onClose}
-      footer={footer}>
-      <div className="space-y-4 text-sm">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="text-3xl">{status?.face ?? '…'}</span>
-          <div>
-            <div className="font-semibold">{status?.label ?? 'Loading'}</div>
-            <div className="muted text-xs">{state ? hint(state) : ''}</div>
-          </div>
-        </div>
+      className="pet-console">
+      <div className="pet-screen">
         <canvas ref={canvas} className="pet-stage" width={STAGE_W} height={STAGE_H} role="img" tabIndex={mode === 'game' ? 0 : -1}
           aria-label={mode === 'game' ? `Game: ${gameHint}` : `${name || species}, ${status?.label.toLowerCase() ?? 'loading'}`}
           onPointerMove={stroke} onPointerLeave={() => { pointer.current = null }} onClick={click} onKeyDown={key} />
-        {mode === 'game' && <p className="text-xs font-semibold" aria-live="polite">{gameHint}</p>}
-        {mode === 'pick' && (
-          <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Choose a game">
-            {GAMES.map((g) => (
-              <button key={g.id} type="button" className="pet-game" onClick={() => play(g.id)}>
-                <span aria-hidden="true" className="text-2xl">{g.icon}</span>
-                <span className="font-semibold">{g.title}</span>
-                <span className="muted text-xs">{g.blurb}</span>
-              </button>
-            ))}
-            <p className="muted text-xs sm:col-span-3">Each finished game is one play round: it lifts the mood and uses some energy. Stopping half way counts nothing.</p>
-          </div>
-        )}
-        {demo && <p className="notice text-xs">Demo: a practice pet that lives only in this page. Nothing is saved, it starts with 20 treats, and you can wake it up at any time.</p>}
-        {mode === 'care' && state && (
-          <>
-            {note && <p className="text-xs font-semibold" role="status">{note}</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {BARS.map((b) => <Bar key={b.key} label={b.label} value={state[b.key]} colour={b.colour} />)}
-              <div>
-                <div className="flex justify-between text-xs"><span className="font-semibold">Bond</span><span className="num muted">{state.bond} {state.bond === 1 ? 'day' : 'days'}</span></div>
-                <div className="muted text-xs">One point for each day you look after it.</div>
-              </div>
-            </div>
-            <p className="muted text-xs">
-              Treats come from finished work: a finished turn, a skill or a recovered error. {state.treats_today} of {state.treats_per_day} earned
-              today, {state.treats} of {state.treat_stock} kept. It never gets sick and nothing bad happens if you are away.
-            </p>
-            {reasons.map((r) => <p key={r} className="text-xs" role="status">{r}</p>)}
-          </>
-        )}
-        {error && <p className="text-xs" role="alert" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
       </div>
+      {/* The same numbers as on the screen, for screen readers. */}
+      <div className="sr-only">
+        {status && <span>{status.label}</span>}
+        {state && BARS.map((b) => <span key={b.key} role="meter" aria-label={b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state[b.key]}>{b.label} {state[b.key]}</span>)}
+        {state && <span>{state.treats} treats, bond {state.bond} {state.bond === 1 ? 'day' : 'days'}</span>}
+        <span aria-live="polite" role={error ? 'alert' : 'status'}>{line}</span>
+      </div>
+      <div className="pet-pads" role="group" aria-label={mode === 'pick' ? 'Choose a game' : 'Actions'}>{buttons}</div>
+      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that lives only in this page. Nothing is saved.</p>}
     </Modal>
   )
 }

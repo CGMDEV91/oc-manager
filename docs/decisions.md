@@ -405,11 +405,15 @@ is uppercase only.
   read. The user wanted cute anime-style animals in a handheld console pixel style when the pet is shown big, a hand
   that reads clearly, and a choice of games.
 - Decision: the care window has its own 320x200 stage, drawn by a small renderer on a Uint32Array (`office/stage`).
-  Pets are chunky front-view pixel art (an art pixel is 3x3 stage pixels): big head, dark brown outline, flat
-  colours with one shade, round black eyes with a shine, a pink nose; the robot stays a robot with a screen face. They
-  are rigs of parts moved by a pose made of numbers (sitting, walking, lying down, paws up). The Office room
-  keeps its small sprites. On the stage the mouse pointer is an open white hand (the system cursor is hidden there);
-  moving it over the pet strokes it, and the Pet button strokes with the same hand. In the Office demo the window uses
+  Dog, cat and critter are front-view pixel art (an art pixel is 2x2 stage pixels): big head, dark brown outline, cel
+  shading, round eyes with a shine (small dot eyes and hanging ears for the dog). The robot is a smooth chibi robot
+  with a screen face, LED eyes and an antenna (`robot.ts`). They are rigs of parts moved by a pose made of numbers
+  (sitting, walking, lying down, paws up). The Office room keeps its small sprites. On the stage the mouse pointer is
+  a white cartoon glove that points (the system cursor is hidden there); moving it over the pet strokes it, and the Pet
+  button strokes with the glove pointing down. The window looks like a small handheld console: name, status, treats,
+  bond and the three bars are drawn on the screen itself (`hud.ts`, with the same values for screen readers), the
+  bottom line of the screen shows the hint, game message or reason, the action buttons sit under the screen, and the
+  screen fits the height of the browser so the window never scrolls. In the Office demo the window uses
   a practice pet kept in the browser (`petDemo.ts`, same rules), which can be woken at any time and saves nothing.
   Play opens three minigames (Fetch, Hide and seek, Bubbles), each a
   state machine tested without a canvas; only a finished game is sent to the server, as `play` with its `game`, with

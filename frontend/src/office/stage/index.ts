@@ -2,6 +2,7 @@
  * The stage of the care window, 320x200 pixels shown scaled up: the room, the pet and the props. The Office room keeps
  * its small sprites; this bigger stage has its own art (docs/pet-care-plan.md, "Art and games").
  */
+import { drawHud, type Hud } from './hud'
 import { BEHIND, drawProp } from './props'
 import { Raster } from './raster'
 import { drawPet } from './rig'
@@ -10,6 +11,7 @@ import { headTop, viewAt, type StageOpts, type View } from './timeline'
 
 export { DURATION, type StageOpts, type View } from './timeline'
 export { FLOOR, STAGE_H, STAGE_W } from './scene'
+export type { Hud } from './hud'
 
 const frame = new Raster(STAGE_W, STAGE_H)
 const petLayer = new Raster(STAGE_W, STAGE_H)
@@ -35,7 +37,11 @@ export function paint(ctx: CanvasRenderingContext2D, r: Raster) {
   ctx.putImageData(img, 0, 0)
 }
 
-export const drawView = (ctx: CanvasRenderingContext2D, v: View) => paint(ctx, renderView(v))
+export function drawView(ctx: CanvasRenderingContext2D, v: View, hud?: Hud) {
+  const r = renderView(v)
+  if (hud) drawHud(r, hud)
+  paint(ctx, r)
+}
 export const drawStage = (ctx: CanvasRenderingContext2D, o: StageOpts) => drawView(ctx, viewAt(o))
 
 /** True when a stage point is on the pet (its head or body), for stroking it with the mouse. */

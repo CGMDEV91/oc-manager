@@ -7,6 +7,7 @@ import { blocked, careOf, type PetState } from '../office/petCare'
 import { DemoPet } from '../office/petDemo'
 import { DURATION, renderView, STAGE_H, STAGE_W } from '../office/stage'
 import { gameResult, gameView, SLOT_X, startGame, stepGame, type Game } from '../office/stage/games'
+import { drawHud, wrap } from '../office/stage/hud'
 import { ellipse, ramp, Raster } from '../office/stage/raster'
 import { FLOOR } from '../office/stage/scene'
 import { viewAt } from '../office/stage/timeline'
@@ -16,6 +17,16 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const STATE: PetState = { mood: 70, energy: 100, fullness: 70, bond: 0, asleep: false, status: 'content', wakes_in_s: null, can_wake: false,
   treats: 0, treats_today: 0, treats_per_day: 10, treat_stock: 20 }
+
+it('draws the status on the screen and wraps the bottom line at spaces', () => {
+  expect(wrap('one two three four', 9)).toEqual(['one two', 'three', 'four'])
+  const r = new Raster(STAGE_W, STAGE_H)
+  drawHud(r, { name: 'Miso', status: 'Happy', mood: 50, energy: 100, fullness: 0, treats: 3, bond: 2, line: 'Having a great day.' })
+  const drawn = (y0: number, y1: number) => r.data.slice(y0 * STAGE_W, y1 * STAGE_W).some((c) => c !== 0)
+  expect(drawn(0, 24)).toBe(true)
+  expect(drawn(STAGE_H - 14, STAGE_H)).toBe(true)
+  expect(drawn(60, 120)).toBe(false)   // the middle stays free for the pet
+})
 
 it('fills shapes with three tones and a line in a darker tone of their own colour', () => {
   const r = new Raster(20, 20), c = ramp('#ff8000')
@@ -112,7 +123,7 @@ it('shows the bars, plays a whole game and counts it once, and explains a refusa
   render(<PetCare kind="cat" name="Miso" reduced onClose={() => {}} onChange={changed} />)
   expect(await screen.findByText('Content')).toBeTruthy()
   expect(screen.getByRole('meter', { name: 'Energy' }).getAttribute('aria-valuenow')).toBe('100')
-  expect((screen.getByRole('button', { name: 'Give treat (0)' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Treat' }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText(/No treats yet/)).toBeTruthy()
 
   // Stopping a game counts nothing.
