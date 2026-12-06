@@ -32,7 +32,7 @@ const robot: Frames = {
 
 export const PET_ART: Record<PetKind, { frames: Frames; colours: Record<string, string> }> = {
   critter: { frames: PET_FRAMES, colours: PET_COLOURS },
-  cat: { frames: cat, colours: { o: '#1d1628', c: '#8d8f9e', b: '#f0eef4', l: '#f2a0b4', e: '#2f6b3f' } },
+  cat: { frames: cat, colours: { o: '#3e2418', c: '#f2c48a', b: '#fff8f0', l: '#f2a0b4', e: '#3e2418' } },
   dog: { frames: dog, colours: { o: '#1d1628', c: '#c58a4e', b: '#f6e6c8', l: '#7a4c2e', e: '#1d1628' } },
   robot: { frames: robot, colours: { o: '#1d1628', c: '#a8b4c8', b: '#dde3ee', l: '#5fd0c4', e: '#e5484d' } },
 }

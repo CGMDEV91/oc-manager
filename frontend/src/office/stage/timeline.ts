@@ -74,7 +74,7 @@ function momentOf(o: StageOpts): View {
       })
       const top = headTop(p)
       const stroke = still ? 0 : Math.sin(e / 150) * 11
-      return done(p, [{ k: 'hand', x: headX(p) - 4 + stroke, y: top + 4, tilt: (p.look < -0.05 ? -1 : 1) * 1.05 + stroke / 50 }, ...hearts(headX(p), top, e, still), ...(asleep ? zs(headX(p) + 28, top + 6, o.t, still) : [])])
+      return done(p, [{ k: 'hand', x: headX(p) - 4 + stroke, y: top + 5, tilt: stroke / 60 }, ...hearts(headX(p), top, e, still), ...(asleep ? zs(headX(p) + 28, top + 6, o.t, still) : [])])
     }
     case 'treat': {
       if (e < 700) {

@@ -101,6 +101,8 @@ export type Fill = {
   clip?: boolean
   /** How much of the shape is in shadow, 0 to 1. Default 0.5. */
   shadow?: number
+  /** Chunky pixel art: one flat tone with a single shade along the lower edge, no highlight, no dither. */
+  rim?: boolean
 }
 
 export class Raster {
@@ -144,7 +146,10 @@ export class Raster {
         }
         if (o.clip && !this.data[at]) continue
         let c = ramp.base
-        if (!o.flat) {
+        if (o.rim) {
+          const nx = (x + 0.5 - s.cx) / s.rx, ny = (y + 0.5 - s.cy) / s.ry
+          if (ny * 0.85 + nx * 0.3 > 0.68) c = ramp.lo
+        } else if (!o.flat) {
           const nx = (x + 0.5 - s.cx) / s.rx, ny = (y + 0.5 - s.cy) / s.ry
           const toShade = nx * 0.45 + ny * 0.8, toLight = -(nx * 0.55 + ny * 0.75)
           if (toShade > dark + 0.12) c = ramp.lo

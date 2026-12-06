@@ -25,7 +25,7 @@ export type Prop =
 export const BEHIND = new Set<Prop['k']>(['bag', 'cushion', 'marker'])
 
 const INK = hex('#2a1626'), WHITE = hex('#ffffff')
-const GLOVE = { ...ramp('#ffffff', '#2a2040'), lo: hex('#c6cce4') }, CUFF = ramp('#ffd86a', '#2a2040')
+const GLOVE = { ...ramp('#ffffff', '#3e2418'), lo: hex('#d6d8e8') }, CUFF = ramp('#ffd86a', '#2a2040')
 const COOKIE = ramp('#e9b46c', '#6a3a1a'), KRAFT = ramp('#d9a25a', '#5a3a1a'), RED = ramp('#ef5a5f', '#6a1a26')
 const CARD = ramp('#d8a468', '#5a3818'), TAPE = ramp('#f2d9a8', '#8a6a3a'), CUSHION = ramp('#9a7ae0', '#3a2a6a')
 const BUBBLE_EDGE = hex('#5fb8f0'), BUBBLE_IN = hex('#d2f2ff')
@@ -56,25 +56,37 @@ export function text(r: Raster, s: string, x: number, y: number, colour: number,
 
 /** The hand: an open white glove seen from the palm, fingers up, like a pointer cursor with the hand spread. It is the
  *  mouse pointer on the stage and the hand that strokes the pet. (x, y) is the middle of the palm. */
-function hand(l: Raster, x: number, y: number, tilt = 0) {
+function hand(l: Raster, x: number, y: number, tilt = 0, k = 1) {
   const c = Math.cos(tilt), sn = Math.sin(tilt)
-  const P = (dx: number, dy: number): [number, number] => [x + dx * c - dy * sn, y + dx * sn + dy * c]
-  const cap = (a: [number, number], b: [number, number], rr: number) => capsule(a[0], a[1], b[0], b[1], rr)
-  l.shape(rect(x - 9, y + 11, 18, 7), CUFF, { flat: true })
+  const P = (dx: number, dy: number): [number, number] => [x + (dx * c - dy * sn) * k, y + (dx * sn + dy * c) * k]
+  const cap = (a: [number, number], b: [number, number], rr: number) => capsule(a[0], a[1], b[0], b[1], rr * k)
+  const [cx, cy] = P(0, 14)
+  l.shape(ellipse(cx, cy, 8 * k, 3.5 * k, tilt), CUFF, { flat: true })
   const [px, py] = P(0, 3)
-  l.shape(ellipse(px, py, 10, 9.5, tilt), GLOVE, { shadow: 0.3 })
+  l.shape(ellipse(px, py, 10 * k, 9.5 * k, tilt), GLOVE, { rim: true })
   // Fingers, spread a little: index, middle, ring, little.
   for (const [fx, len, lean] of [[-6, 13, -1.6], [-2, 15, -0.5], [2.5, 14, 0.6], [6.5, 10, 1.8]]) {
-    l.shape(cap(P(fx, -2), P(fx + lean, -2 - len), 2.6), GLOVE, { shadow: 0.25 })
+    l.shape(cap(P(fx, -2), P(fx + lean, -2 - len), 2.6), GLOVE, { rim: true })
   }
-  l.shape(cap(P(-7, 6), P(-15, -2), 2.8), GLOVE, { shadow: 0.25 })   // thumb
-  // Palm lines.
-  for (const [dx, dy] of [[-3, 4], [-2, 5], [-1, 5], [0, 5], [1, 4], [2, 6], [3, 7]]) { const [a, b] = P(dx, dy); l.set(a, b, GLOVE.lo) }
+  l.shape(cap(P(-7, 6), P(-15, -2), 2.8), GLOVE, { rim: true })   // thumb
+}
+
+// Half resolution layer, so the hand has the same chunky pixels as the pets (2x2 here, 3x3 for the pets).
+const half = new Raster(Math.ceil(STAGE_W / 2), Math.ceil(STAGE_H / 2))
+
+function chunkyHand(r: Raster, x: number, y: number, tilt: number) {
+  half.clear()
+  hand(half, x / 2, y / 2, tilt, 0.75)
+  half.outline(-0.85)
+  for (let yy = 0; yy < half.h; yy++) for (let xx = 0; xx < half.w; xx++) {
+    const c = half.data[yy * half.w + xx]
+    if (c) r.fillRect(xx * 2, yy * 2, 2, 2, c)
+  }
 }
 
 export function drawProp(r: Raster, p: Prop) {
   switch (p.k) {
-    case 'hand': return outlined(r, (l) => hand(l, p.x, p.y, p.tilt ?? 0))
+    case 'hand': return chunkyHand(r, p.x, p.y, p.tilt ?? 0)
     case 'heart': return r.grid(HEART, { k: DEEP, p: PINK, w: WHITE }, p.x - 4, p.y - 4)
     case 'sparkle': {
       const n = p.big ? 4 : 2

@@ -22,7 +22,6 @@ export function renderView(v: View, out: Raster = frame): Raster {
     if (v.pet.lift >= 0) shadow(out, v.pet.x, v.pet.lie > 0.5 ? 80 : 60, v.pet.lift)
     petLayer.clear()
     drawPet(petLayer, v.kind, v.pet, FLOOR, v.t)
-    petLayer.outline(-0.75)
     if (v.petClip !== undefined) petLayer.data.fill(0, Math.max(0, Math.round(v.petClip)) * STAGE_W)
     out.blit(petLayer, 0, 0)
   }

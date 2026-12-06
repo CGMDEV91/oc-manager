@@ -131,7 +131,7 @@ action every day, bond 30.
 ## Art and games (ADR-036)
 
 - The care window draws its own 320x200 stage (`frontend/src/office/stage`): a room with the sky of the hour and
-  colours that follow the mood, and the pet as a puppy-like animal in three quarters with big glossy eyes. All four
+  colours that follow the mood, and the pet in chunky front-view pixel art (big head, dark outline, flat colours). All four
   species get every action. The mouse pointer on the stage is an open white hand that strokes the pet.
 - In the Office demo the window uses a practice pet in the browser that can be woken at any time.
 - Recovering faster is planned in `docs/pet-recovery-plan.md`.
