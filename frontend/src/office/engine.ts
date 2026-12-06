@@ -12,7 +12,7 @@ import type { Energy } from './energy'
 import { characterAt } from './labels'
 import { Pet } from './pet'
 import type { PetKind } from './petArt'
-import { paintRoom, render } from './render'
+import { paintRoom, render, type Level } from './render'
 import { DETAIL, SCREEN_H, SCREEN_W, type OfficeEvent, type Scene, type SessionSnapshot } from './types'
 import { World } from './world'
 
@@ -33,6 +33,9 @@ export class OfficeEngine {
   readonly antics = new Antics()
   petKind: PetKind = 'critter'
   petName = ''
+  /** Shown in the name tags. */
+  levels = new Map<string, Level>()
+  petLevel: Level | null = null
   private lit: { key: string; at: number; light: Light } | null = null
   showPet = true
   pet: Pet
@@ -174,7 +177,7 @@ export class OfficeEngine {
     this.dialog.update(now, this.reduced)
     const wipe = this.wipeAmount(now)
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
-      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity, antics: this.antics, petKind: this.petKind, petName: this.petName,
+      pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity, antics: this.antics, petKind: this.petKind, petName: this.petName, levels: this.levels, petLevel: this.petLevel,
     })
     this.raf = requestAnimationFrame(this.frame)
   }

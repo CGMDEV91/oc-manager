@@ -19,11 +19,15 @@ export function characterAt(figures: Figure[], at: Pt): string | null {
 
 /** Centred under the feet; over the head on the bottom row, and always inside the screen. */
 export function placeLabel(pos: Pt, text: string, sub: boolean): Label {
-  const w = textWidth(text) + 4 + (sub ? BADGE_W : 0)
+  return placeBox(pos, textWidth(text) + 4 + (sub ? BADGE_W : 0), LABEL_H)
+}
+
+/** A box of any size, placed like a name tag. */
+export function placeBox(pos: Pt, w: number, h: number): Label {
   const below = Math.round(pos.y) + TILE + 5  // under the energy bar
   return {
     x: Math.max(0, Math.min(SCREEN_W - w, Math.round(pos.x) + TILE / 2 - Math.floor(w / 2))),
-    y: below + LABEL_H <= SCREEN_H - TILE ? below : Math.max(0, Math.round(pos.y) - 8 - LABEL_H),
-    w, h: LABEL_H,
+    y: below + h <= SCREEN_H - TILE ? below : Math.max(0, Math.round(pos.y) - 8 - h),
+    w, h,
   }
 }

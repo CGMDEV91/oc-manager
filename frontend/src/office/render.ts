@@ -13,7 +13,7 @@ import { PET_ART, type PetKind } from './petArt'
 import type { Light } from './daylight'
 import { UNKNOWN, type Energy } from './energy'
 import type { Pet } from './pet'
-import { BADGE_W, characterAt, placeLabel, type Label } from './labels'
+import { characterAt, placeBox, type Label } from './labels'
 import { DETAIL, SCREEN_H, SCREEN_W, TILE, type Furniture, type Scene } from './types'
 import { activityOf, type Character, type World } from './world'
 
@@ -21,7 +21,10 @@ type Ctx = CanvasRenderingContext2D
 const OUT = '#1d1628'
 
 export type Dialog = { text: string; shown: number; visible: boolean }
-export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null; antics?: Antics; petKind?: PetKind; petName?: string }
+export type RenderOpts = { energy?: Map<string, Energy>; selected?: string | null; pointer?: { x: number; y: number } | null; debug?: boolean; looks?: Record<string, Look>; dialog?: Dialog; wipe?: number; reducedMotion?: boolean; light?: Light; activity?: boolean; pet?: Pet | null; antics?: Antics; petKind?: PetKind; petName?: string
+  /** Level of each agent name and of the pet, with how far it is to the next one (0..1). */
+  levels?: Map<string, Level>; petLevel?: Level | null }
+export type Level = { level: number; frac: number }
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, outline: string | null = OUT) {
   if (!outline) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); return }
@@ -559,19 +562,37 @@ function drawZzz(ctx: Ctx, w: World, c: Character, t: number, reduced: boolean) 
 }
 
 /** Name tag of the character under the pointer, or of the selected one. Returns where it is, so that bubbles stay off it. */
-function drawLabel(ctx: Ctx, w: World, chars: Character[], { pointer, selected }: RenderOpts): Label[] {
+function drawLabel(ctx: Ctx, w: World, chars: Character[], { pointer, selected, levels }: RenderOpts): Label[] {
   const id = (pointer && characterAt(chars.map((c) => ({ id: c.id, pos: w.pixel(c) })), pointer)) ?? selected
   const c = id ? w.chars.get(id) : undefined
   if (!c) return []
-  const sub = !!c.parent
-  const l = placeLabel(w.pixel(c), c.label, sub)
+  return [drawTag(ctx, w.pixel(c), c.label, levels?.get(c.agent) ?? null, !!c.parent)]
+}
+
+const BAR_W = 12
+const smallWidth = (text: string) => textWidth(text) / 2
+/** Text at half size: one dot of the font is one pixel of the screen. */
+function drawSmall(ctx: Ctx, text: string, x: number, y: number, colour: string) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(0.5, 0.5); drawText(ctx, text, 0, 0, colour); ctx.restore()
+}
+
+/** A small tag: the name, and under it the level with a bar to the next one. */
+function drawTag(ctx: Ctx, at: { x: number; y: number }, name: string, level: Level | null, sub: boolean): Label {
+  const badge = sub ? 3.5 : 0
+  const lv = level ? `LV${level.level}` : ''
+  const inner = Math.max(smallWidth(name) + badge, level ? smallWidth(lv) + 1.5 + BAR_W : 0)
+  const l = placeBox(at, Math.ceil(inner + 3), level ? 10 : 6)
   ctx.fillStyle = 'rgba(29,22,40,0.9)'; ctx.fillRect(l.x, l.y, l.w, l.h)
-  if (sub) {  // subagent badge: a small "child of" arrow
-    ctx.fillStyle = '#5fd0c4'; ctx.fillRect(l.x, l.y, BADGE_W + 1, l.h)
-    ctx.fillStyle = OUT; ctx.fillRect(l.x + 2, l.y + 2, 1, 4); ctx.fillRect(l.x + 3, l.y + 5, 3, 1); ctx.fillRect(l.x + 4, l.y + 4, 1, 3)
+  if (sub) { ctx.fillStyle = '#5fd0c4'; ctx.fillRect(l.x, l.y, 2.5, l.h) }   // subagent: a teal edge
+  drawSmall(ctx, name, l.x + 1.5 + badge, l.y + 1.5, sub ? '#a8f0e8' : '#f4f1ff')
+  if (level) {
+    const y = l.y + 6
+    drawSmall(ctx, lv, l.x + 1.5, y, '#9be3a5')
+    const bx = l.x + 1.5 + smallWidth(lv) + 1.5
+    ctx.fillStyle = '#4a4658'; ctx.fillRect(bx, y + 0.5, BAR_W, 2.5)
+    ctx.fillStyle = '#5fbf6a'; ctx.fillRect(bx, y + 0.5, Math.round(BAR_W * 2 * Math.max(0, Math.min(1, level.frac))) / 2, 2.5)
   }
-  drawText(ctx, c.label, l.x + 2 + (sub ? BADGE_W : 0), l.y + 1, sub ? '#a8f0e8' : '#f4f1ff')
-  return [l]
+  return l
 }
 
 /** Draws a status bubble over the head; when it would cover another bubble it is lifted above it. */
@@ -678,10 +699,7 @@ function drawPet(ctx: Ctx, pet: Pet, t: number, o: RenderOpts) {
   }
   const over = o.pointer && o.pointer.x >= at.x && o.pointer.x < at.x + TILE && o.pointer.y >= at.y && o.pointer.y < at.y + TILE
   if (over) {
-    const text = `${o.petName || 'Pet'} - click`
-    const l = placeLabel(at, text.toUpperCase(), false)
-    ctx.fillStyle = 'rgba(29,22,40,0.9)'; ctx.fillRect(l.x, l.y, l.w, l.h)
-    drawText(ctx, text, l.x + 2, l.y + 1, '#f4f1ff')
+    drawTag(ctx, at, (o.petName || 'Pet').toUpperCase(), o.petLevel ?? null, false)
   }
 }
 

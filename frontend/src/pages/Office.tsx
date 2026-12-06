@@ -217,6 +217,13 @@ export default function Office() {
     mq?.addEventListener?.('change', onMotion)
     return () => { d?.stop(); disconnect?.(); e.detach(); mq?.removeEventListener?.('change', onMotion) }
   }, [generation, mode])
+  // Levels in the name tags: each agent name, and the pet in the office.
+  useEffect(() => {
+    const e = engine.current
+    if (!e) return
+    e.levels = new Map((shownProgress?.agents ?? []).map((a) => [a.agent, { level: a.level, frac: a.next > a.floor ? (a.xp - a.floor) / (a.next - a.floor) : 1 }]))
+    e.petLevel = petInfo && petInfo.active === prefs.petKind ? { level: petInfo.level, frac: petInfo.level_need ? petInfo.level_xp / petInfo.level_need : 1 } : null
+  }, [shownProgress, petInfo, prefs.petKind, generation, mode])
 
   useEffect(() => { demo.current?.setRandom(random) }, [random, generation, mode])
   useEffect(() => { if (engine.current) engine.current.debug = debug }, [debug, generation, mode])
@@ -322,12 +329,13 @@ export default function Office() {
           <div className="office-pet-bar" aria-label="Pet" role="group"
             title={prefs.pet && petInfo?.active === prefs.petKind ? `Levels up while your agents work: ${petInfo.level_xp} / ${petInfo.level_need} XP` : 'A companion that levels up while your agents work.'}>
             {prefs.pet ? <>
-              <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose, rename or switch the office pet" onClick={() => setPicking(true)}>
+              <button type="button" className="btn btn-sm office-pet-btn" disabled={!loaded} title="Choose, rename or switch the office pet" onClick={() => setPicking(true)}>
                 🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}
-                {petInfo?.active === prefs.petKind && <span className="office-level">Lv {petInfo.level}</span>}
+                {petInfo?.active === prefs.petKind && <span className="office-pet-level" aria-label={`Level ${petInfo.level}, ${petInfo.level_xp} of ${petInfo.level_need} XP to the next level`}>
+                  <span className="office-level">Lv {petInfo.level}</span>
+                  <span className="office-xp" aria-hidden><span style={{ width: `${Math.min(100, (100 * petInfo.level_xp) / Math.max(1, petInfo.level_need))}%` }} /></span>
+                </span>}
               </button>
-              {petInfo?.active === prefs.petKind && <span className="office-xp" aria-label={`${petInfo.level_xp} of ${petInfo.level_need} XP to the next level`}>
-                <span style={{ width: `${Math.min(100, (100 * petInfo.level_xp) / Math.max(1, petInfo.level_need))}%` }} /></span>}
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setCaring(true)}>Look after it</button>
             </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet</button>}
           </div>
