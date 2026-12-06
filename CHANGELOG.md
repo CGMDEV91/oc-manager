@@ -11,6 +11,7 @@
 - Menu reordered. Errors and Notifications are now Logs, at the end, with Events and Failed requests tabs.
 - Logs keep events and failed requests for 7 days by default. In Settings → Notifications you can keep them 30 days, or clear them every time the app starts.
 - Demo never saves anything: the practice pet starts over when you switch to Live, leave the page or restart.
+- README rewritten: short install first, details collapsed, Office screenshots. Full agent names in the Office narration.
 - `oc-manager start` installs on first use, applies updates (checks requirements, copies the database, rebuilds, shows what is new) and ends with a summary. It no longer starts with the computer.
 
 ## 0.1.0 - First release

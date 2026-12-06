@@ -153,8 +153,8 @@ export class World {
     const c = this.chars.get(id)
     if (!c || c.act.asleep === asleep) return
     c.act.asleep = asleep
-    if (asleep) this.narrate(`${c.label} IS OUT OF QUOTA.`)
-    else { c.act.leisure = false; this.narrate(`${c.label} IS BACK.`) }
+    if (asleep) this.narrate(`${this.title(c)} IS OUT OF QUOTA.`)
+    else { c.act.leisure = false; this.narrate(`${this.title(c)} IS BACK.`) }
   }
 
   // ------------------------------------------------------------------ director: events -> activity
@@ -168,7 +168,7 @@ export class World {
     if (ev.ts < a.lastTs) return  // out of order (e.g. a replay after reconnecting): never rewind
     a.lastTs = ev.ts
     if (ev.agent && ev.agent !== c.agent) this.rename(c, ev.agent)
-    const name = c.label
+    const name = this.title(c)
     switch (ev.type) {
       case 'session.start':
         if (ev.parent && !c.parent) c.parent = ev.parent
@@ -266,8 +266,11 @@ export class World {
     c.look = hash(agent)
   }
 
-  private labelFor(agent: string, id: string) {
-    const base = agent.toUpperCase().replace(LABEL_RE, '').slice(0, 12) || 'AGENT'
+  /** The full name, for the line at the bottom of the room (the tag over the head is shorter). */
+  private title(c: Character) { return this.labelFor(c.agent, c.id, 28) }
+
+  private labelFor(agent: string, id: string, max = 16) {
+    const base = agent.toUpperCase().replace(LABEL_RE, '').slice(0, max) || 'AGENT'
     const same = [...this.chars.values()].filter((o) => o.id !== id && o.agent === agent && !o.removed).length
     return same ? `${base} ${same + 1}` : base
   }
@@ -284,7 +287,7 @@ export class World {
     this.chars.set(id, c)
     this.occ.set(key(start), id)
     const p = parent ? this.chars.get(parent) : undefined
-    if (!quiet) this.narrate(p ? `${c.label} JOINED TO HELP ${p.label}.` : `${c.label} JOINED.`)
+    if (!quiet) this.narrate(p ? `${this.title(c)} JOINED TO HELP ${this.title(p)}.` : `${this.title(c)} JOINED.`)
     return c
   }
 
@@ -481,7 +484,7 @@ export class World {
     this.holders.set(other.id, partner.id)
     this.release(partner)
     partner.job = this.job('leisure', other.at, other.id, 'chat', { leisure: 'chat', facing: other.facing, peer: c.id })
-    this.narrate(`${c.label} AND ${partner.label} TAKE A BREAK.`)
+    this.narrate(`${this.title(c)} AND ${this.title(partner)} TAKE A BREAK.`)
     return this.job('leisure', spot.at, spot.id, 'chat', { leisure: 'chat', facing: spot.facing, peer: partner.id })
   }
 
