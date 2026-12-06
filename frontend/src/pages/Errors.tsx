@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { HELP } from '../components/help'
 import { Card, Empty, ErrorBox, Field, fmtAgo, fmtNum, fmtTime, Page, Segmented, Status } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
+import { LogTabs } from '../components/logTabs'
 import type { ErrorEvent, Period } from '../services/api'
 
 const WHAT: Record<string, string> = {
@@ -47,12 +48,13 @@ export default function Errors() {
   const what = (e: ErrorEvent) => `${WHAT[e.error_class] ?? e.error_class}${e.dimension ? `: ${LIMIT[e.dimension] ?? e.dimension}` : ''}${e.limit ? ` (${fmtNum(e.limit)})` : ''}`
 
   return (
-    <Page title="Errors" help={HELP.errors} subtitle="Failed requests by model and account." actions={
+    <Page title="Logs" help={HELP.errors} subtitle="Failed requests by model and account." actions={
       <>
         <Segmented label="Level" value={level} options={[['all', 'All'], ['warning', 'Warnings'], ['error', 'Errors']]} onChange={setLevel} />
         <Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} />
       </>
     }>
+      <LogTabs current="requests" />
       <ErrorBox error={error} />
       <div className="flex flex-wrap gap-3">
         <Field label="Account">

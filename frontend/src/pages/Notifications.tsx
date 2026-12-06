@@ -3,6 +3,7 @@ import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, Empty, ErrorBox, fmtAgo, fmtTime, Page, Segmented, Status } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
+import { LogTabs } from '../components/logTabs'
 import { api, type Notice } from '../services/api'
 
 export default function Notifications() {
@@ -17,17 +18,18 @@ export default function Notifications() {
   }
 
   return (
-    <Page title="Notifications" help={HELP.notifications} subtitle="Limits, recoveries, credential problems and changes to your accounts." actions={
+    <Page title="Logs" help={HELP.notifications} subtitle="Everything the app noticed: errors, warnings and normal events (limits, recoveries, credential problems, changes to your accounts). All levels are shown unless you filter." actions={
       <>
-        <Segmented label="Level" value={level} options={[['all', 'All levels'], ['error', 'Errors'], ['warning', 'Warnings'], ['info', 'Info']]} onChange={setLevel} />
+        <Segmented label="Level" value={level} options={[['all', 'All'], ['error', 'Errors'], ['warning', 'Warnings'], ['info', 'Normal']]} onChange={setLevel} />
         <Segmented label="Filter" value={unread ? 'unread' : 'all'} options={[['all', 'All'], ['unread', 'Unread only']]} onChange={(v) => setUnread(v === 'unread')} />
         <button className="btn" onClick={() => void post('/notifications/read-all')}><Icon name="check" size={14} />Mark all read</button>
         <button className="btn btn-danger" disabled={level === 'all' && !unread && !data?.length} onClick={() => void clear()}><Icon name="trash" size={14} />Clear all</button>
       </>
     }>
+      <LogTabs current="events" />
       <ErrorBox error={error} />
       <Card>
-        {data?.length === 0 && <Empty icon="bell">No notifications.</Empty>}
+        {data?.length === 0 && <Empty icon="bell">{level === 'all' ? 'Nothing logged yet.' : 'Nothing at this level.'}</Empty>}
         <ul className="divide-y divide-[var(--border)]">
           {data?.map((n) => (
             <li key={n.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3.5 transition-opacity" style={{ opacity: n.read ? 0.55 : 1 }}>

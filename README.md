@@ -269,11 +269,11 @@ Not sure what a section does? Every page and card has a **How does this work?** 
 |---|---|
 | **Overview** | Today at a glance: requests, tokens, errors, which accounts are available and unread alerts. Gemini cards show today's successful requests and the time left until the daily reset; a bar appears when the limit is known. |
 | **Usage** | One row per account, plus a **by model** summary. **View usage** opens its details: limits right now, daily charts, latest messages and limit history. |
-| **Errors** | Every failed request by model and account, filtered by level (warnings are limits, errors need attention) and period. Every error figure in the dashboard links here. |
+| **Logs → Failed requests** | Every failed request by model and account, filtered by level (warnings are limits, errors need attention) and period. Every error figure in the dashboard links here. |
 | **Accounts** | **The one place to add things.** **Add account** takes a Gemini, Claude, OpenAI or OpenRouter key, lists the models it can use and creates the ones you tick. Each row has an **Operations** menu: add or remove models, test, quota, edit, disable, delete. |
 | **Models** | The list of models OpenCode sees and the section each one is in: enable, disable or delete them. |
 | **Office** | Your OpenCode agents as pixel-art characters, live. See [below](#-the-office-tab). |
-| **Notifications** | Alerts when an account hits a limit or recovers, with a level filter and **Clear all** (also resets the error figures). |
+| **Logs → Events** | Everything the app noticed (an account hits a limit or recovers, a key is rejected, accounts change), all levels by default with a filter for errors, warnings or normal events, and **Clear all** (also resets the error figures). The bell in the top bar opens it. |
 | **Settings** | Sync the OpenCode config and notification options. |
 
 <div align="center">

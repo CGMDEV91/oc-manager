@@ -17,17 +17,18 @@ import { api, ApiError, setUnauthorizedHandler } from './services/api'
 
 const PAGES = {
   summary: { label: 'Overview', icon: 'overview', component: Summary },
-  usage: { label: 'Usage', icon: 'usage', component: Usage },
-  errors: { label: 'Errors', icon: 'alert', component: Errors },
+  office: { label: 'Office', icon: 'office', component: Office },
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
-  office: { label: 'Office', icon: 'office', component: Office },
+  usage: { label: 'Usage', icon: 'usage', component: Usage },
   claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode, badge: 'Experimental' },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
-  notifications: { label: 'Notifications', icon: 'bell', component: Notifications },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
-} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; badge?: string }>
+  // Logs: the app's events (notifications) and the failed requests, two tabs of one page at the end of the menu.
+  notifications: { label: 'Logs', icon: 'logs', component: Notifications },
+  errors: { label: 'Logs', icon: 'logs', component: Errors, hidden: true },
+} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; badge?: string; hidden?: boolean }>
 type PageKey = keyof typeof PAGES
 const pageFromHash = (): PageKey => {
   const key = location.hash.slice(1).split('/')[0]
@@ -75,8 +76,8 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
       <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3">
         {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
         <nav className="flex flex-col gap-1" aria-label="Main">
-          {(Object.keys(PAGES) as PageKey[]).map((key) => (
-            <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page ? 'page' : undefined}
+          {(Object.keys(PAGES) as PageKey[]).filter((key) => !('hidden' in PAGES[key])).map((key) => (
+            <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page || (key === 'notifications' && page === 'errors') ? 'page' : undefined}
               className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
               <Icon name={PAGES[key].icon} />
               {!collapsed && <span className="flex-1 whitespace-nowrap">{PAGES[key].label}</span>}

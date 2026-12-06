@@ -328,6 +328,10 @@ body {
 .pet-picker-name .input { flex: 1; }
 .pet-picker-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 @media (max-width: 520px) { .pet-picker-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.log-tab { padding: .4rem .8rem; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.log-tab:hover { color: var(--ink); }
+.log-tab-on { color: var(--ink); background: var(--surface-solid); box-shadow: 0 1px 0 var(--border-strong), 0 4px 14px -8px rgba(0, 0, 0, .6); }
+.log-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .office-source { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
 .office-demo > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; }
 .office-demo > summary::-webkit-details-marker { display: none; }
