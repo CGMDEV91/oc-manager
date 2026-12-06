@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PET_KINDS } from '../office/petArt'
 import { PetCare } from '../office/PetCare'
 import { blocked, careOf, type PetState } from '../office/petCare'
+import { DemoPet } from '../office/petDemo'
 import { DURATION, renderView, STAGE_H, STAGE_W } from '../office/stage'
 import { gameResult, gameView, SLOT_X, startGame, stepGame, type Game } from '../office/stage/games'
 import { ellipse, ramp, Raster } from '../office/stage/raster'
@@ -137,3 +138,28 @@ it('shows the bars, plays a whole game and counts it once, and explains a refusa
   expect(sent).toEqual(['play:fetch', 'rest'])
   expect(changed).toHaveBeenCalled()
 }, 15000)
+
+it('the demo pet can be woken up at any time and never calls the server', async () => {
+  let now = 1000
+  const pet = new DemoPet(() => now)
+  for (let i = 0; i < 6; i++) pet.act('play')
+  const r = pet.act('play')
+  expect(r.animation).toBe('exhausted')
+  expect(r.state.asleep).toBe(true)
+  expect(blocked('wake', r.state)).toBeNull()
+  now += 60
+  expect(pet.act('wake').state.asleep).toBe(false)
+  expect(() => pet.act('wake')).toThrow(/already awake/)
+
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: any = {}) => { calls.push(`${init.method ?? 'GET'} ${url}`); return new Response('{}') })
+  render(<PetCare kind="dog" name="" reduced demo onClose={() => {}} />)
+  expect(await screen.findByText(/practice pet/)).toBeTruthy()
+  expect(await screen.findByText('Content')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Rest' }))
+  expect(await screen.findByRole('button', { name: 'Wake up' })).toBeTruthy()
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Wake up' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Wake up' }))
+  expect(await screen.findByRole('button', { name: 'Rest' })).toBeTruthy()
+  expect(calls).toEqual([])
+})

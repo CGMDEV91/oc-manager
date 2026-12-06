@@ -1,27 +1,30 @@
 /**
- * The pets of the care window: chibi bodies built from shaded parts and moved by a pose made of numbers, so every
- * species gets every action. About 100 px tall on a 320x200 stage. Original designs.
+ * The pets of the care window: puppy-like animals seen in three quarters, with a muzzle, four legs and a tail, built
+ * from shaded parts and moved by a pose made of numbers, so every species gets every action. Original designs.
+ *
+ * Rig space: x towards where it faces, y up from the floor. Three body layouts (sitting, standing to walk and lying
+ * down) are blended by the pose, so it can sit, run and lie down smoothly.
  */
 import type { PetKind } from '../petArt'
 import { blush, eye, mouth, type EyeStyle, type Eyes, type Mouth } from './face'
-import { capsule, ellipse, hex, poly, ramp, Raster, type Ramp, type Shape } from './raster'
+import { capsule, ellipse, hex, poly, ramp, Raster, tint, type Ramp, type Shape } from './raster'
 
 export type Pose = {
-  /** Feet position on the stage and how high it is off the floor. */
+  /** Where it stands on the stage and how high it is off the floor. */
   x: number; lift: number
   /** Squashed down (> 0) or stretched up (< 0). */
   squash: number
   /** Whole body tilt and extra head tilt, radians. */
   lean: number; tilt: number
-  /** Where the face looks, -1 (left) to 1 (right). */
+  /** Where it looks: below 0 it faces left, otherwise right. */
   look: number
   /** Ears: -1 perked, 0 normal, 1 flat (being petted). */
   ears: number
   /** Tail angle, radians from its rest position. */
   tail: number
-  /** Front paws: 0 down, 1 raised. */
+  /** Front paws: 0 down, 1 raised (begging, cheering). */
   paws: number
-  /** Walking phase in radians, or null when standing. */
+  /** Walking phase in radians, or null when it is not walking. */
   step: number | null
   /** 0 sitting, 1 lying down asleep. */
   lie: number
@@ -31,30 +34,54 @@ export type Pose = {
 export const POSE: Pose = { x: 160, lift: 0, squash: 0, lean: 0, tilt: 0, look: 0, ears: 0, tail: 0, paws: 0, step: null, lie: 0, eyes: 'open', mouth: 'smile', blush: false }
 
 type Look = {
-  coat: Ramp; belly: Ramp; detail: Ramp; extra: Ramp
+  coat: Ramp; far: Ramp; belly: Ramp; detail: Ramp; extra: Ramp
   eyes: EyeStyle; ink: number; cheek: number; mouth: Mouth
 }
 
-const anime = (top: string, mid: string, low: string, lid: Ramp): EyeStyle =>
-  ({ kind: 'anime', top: hex(top), mid: hex(mid), low: hex(low), lash: hex('#2a1626'), lid: lid.base, lidLine: lid.line })
+const glossy = (top: string, mid: string, low: string, lid: Ramp): EyeStyle =>
+  ({ kind: 'anime', top: hex(top), mid: hex(mid), low: hex(low), lash: hex('#1e1018'), lid: lid.base, lidLine: lid.line })
+const farOf = (r: Ramp): Ramp => ({ hi: r.base, base: r.lo, lo: tint(r.lo, -0.15), line: r.line })
 
-const critterCoat = ramp('#f2a65f', '#7a3d22'), catCoat = ramp('#aaa5c4', '#4a4466'), dogCoat = ramp('#d79d5e', '#6b3f22'), botShell = ramp('#c8d2e2', '#4a5670')
+const critterCoat = ramp('#f2a65f', '#6a3420'), catCoat = ramp('#aaa5c4', '#3e3858'), dogCoat = ramp('#dba066', '#5e361c'), botShell = ramp('#c8d2e2', '#3e4a64')
 
 export const LOOKS: Record<PetKind, Look> = {
-  critter: { coat: critterCoat, belly: ramp('#fff2db', '#a0704a'), detail: ramp('#62c46c', '#24603a'), extra: ramp('#8bdc78', '#24603a'),
-    eyes: anime('#4a2414', '#b0642a', '#f0b456', critterCoat), ink: hex('#5a2a1c'), cheek: hex('#ff7f8e'), mouth: 'smile' },
-  cat: { coat: catCoat, belly: ramp('#f7f4fb', '#6a6488'), detail: ramp('#f5a3be', '#8a4466'), extra: ramp('#8a84a8', '#4a4466'),
-    eyes: anime('#12442c', '#2f9c5c', '#a6e878', catCoat), ink: hex('#3a3050'), cheek: hex('#ff8fb0'), mouth: 'cat' },
-  dog: { coat: dogCoat, belly: ramp('#fbf0dc', '#9a6a40'), detail: ramp('#8c5634', '#4a2814'), extra: ramp('#e5484d', '#7a1a26'),
-    eyes: anime('#2a160c', '#7a4a26', '#d89a56', dogCoat), ink: hex('#4a2814'), cheek: hex('#ff8a8a'), mouth: 'smile' },
-  robot: { coat: botShell, belly: ramp('#e6ecf5', '#5a6680'), detail: ramp('#5fe0d4', '#1e6a72'), extra: ramp('#ffcf4a', '#8a5a10'),
+  critter: { coat: critterCoat, far: farOf(critterCoat), belly: ramp('#fff2db', '#8a6040'), detail: ramp('#62c46c', '#24603a'), extra: ramp('#8bdc78', '#24603a'),
+    eyes: glossy('#2a140a', '#7a3e1a', '#d08a3e', critterCoat), ink: hex('#5a2a1c'), cheek: hex('#ff7f8e'), mouth: 'smile' },
+  cat: { coat: catCoat, far: farOf(catCoat), belly: ramp('#f7f4fb', '#5a5478'), detail: ramp('#f5a3be', '#8a4466'), extra: ramp('#8a84a8', '#3e3858'),
+    eyes: glossy('#0e3a24', '#2a8a50', '#9adc6c', catCoat), ink: hex('#3a3050'), cheek: hex('#ff8fb0'), mouth: 'cat' },
+  dog: { coat: dogCoat, far: farOf(dogCoat), belly: ramp('#fbf0dc', '#8a5a34'), detail: ramp('#8c5634', '#3e2010'), extra: ramp('#e5484d', '#6a1420'),
+    eyes: glossy('#140a06', '#3a2010', '#8a5428', dogCoat), ink: hex('#3e2010'), cheek: hex('#ff8a8a'), mouth: 'smile' },
+  robot: { coat: botShell, far: farOf(botShell), belly: ramp('#e6ecf5', '#4a5670'), detail: ramp('#5fe0d4', '#1e6a72'), extra: ramp('#ffcf4a', '#8a5a10'),
     eyes: { kind: 'led', led: hex('#6ff5e8'), dim: hex('#2fb0b8') }, ink: hex('#6ff5e8'), cheek: hex('#ff7fb0'), mouth: 'smile' },
 }
 
-const PINK = ramp('#ff7fb0'), INNER_EAR = ramp('#ffc1a0'), SCREEN = ramp('#1c2340', '#0c1020'), NOSE = ramp('#3a2018', '#1a0c08'), GOLD = ramp('#ffd25a', '#8a5a10')
+const PINK = ramp('#ff7fb0'), INNER_EAR = ramp('#ffc1a0'), SCREEN = ramp('#1c2340', '#0c1020'), NOSE = ramp('#2a1610', '#120806'), GOLD = ramp('#ffd25a', '#8a5a10')
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 
-/** A rounded rectangle, for the robot's screen and shell. */
+/** A body layout in rig space. Points are [x, y]; ellipses are [x, y, rx, ry, angle]. */
+type Layout = {
+  hip: number[]; torso: number[]; chest: number[]; head: number[]
+  frontNear: number[]; frontFar: number[]   // [topX, topY, endX, endY]
+  backNear: number[]; backFar: number[]
+  tail: number[]                            // [x, y, angle]
+}
+const SIT: Layout = {
+  hip: [-13, 15, 18, 15, 0], torso: [-4, 24, 16, 17, -0.35], chest: [4, 32, 14, 19, -0.3], head: [10, 64],
+  frontNear: [9, 30, 13, 4], frontFar: [1, 30, 4, 4], backNear: [-6, 8, 4, 4], backFar: [-18, 8, -12, 4], tail: [-27, 12, 2.6],
+}
+const STAND: Layout = {
+  hip: [-20, 30, 14, 13, 0], torso: [-4, 30, 26, 13, 0], chest: [12, 31, 15, 14, 0], head: [28, 52],
+  frontNear: [16, 26, 18, 3], frontFar: [9, 26, 10, 4], backNear: [-18, 26, -20, 3], backFar: [-25, 26, -27, 4], tail: [-30, 36, 2.2],
+}
+const LIE: Layout = {
+  hip: [-16, 12, 18, 11, 0], torso: [-2, 12, 26, 11, 0], chest: [8, 13, 17, 11, 0], head: [24, 26],
+  frontNear: [16, 7, 40, 4], frontFar: [11, 8, 34, 5], backNear: [-12, 7, 2, 4], backFar: [-20, 7, -6, 5], tail: [-30, 8, 3.4],
+}
+const blend = (a: Layout, b: Layout, k: number): Layout => Object.fromEntries(
+  (Object.keys(a) as (keyof Layout)[]).map((key) => [key, a[key].map((v, i) => lerp(v, b[key][i], k))]),
+) as Layout
+
+/** A rounded rectangle, for the robot. */
 function rounded(cx: number, cy: number, rx: number, ry: number, angle = 0): Shape {
   const c = Math.cos(angle), s = Math.sin(angle), r = Math.max(rx, ry)
   return {
@@ -68,194 +95,205 @@ function rounded(cx: number, cy: number, rx: number, ry: number, angle = 0): Sha
   }
 }
 
-/**
- * Draws the pet with its feet at (pose.x, floor - lift). Returns where its head is, for props such as the hand.
- */
+export const facing = (p: Pose) => (p.look < -0.05 ? -1 : 1)
+
+/** The layout for a pose: sitting, walking or lying, with the front paws raised as asked. */
+function layoutOf(p: Pose): Layout {
+  const walking = p.step !== null ? 1 : 0
+  const l = blend(blend(SIT, STAND, walking), LIE, p.lie)
+  const up = p.paws * (1 - p.lie)
+  if (up > 0) {   // front paws raised forward, the body leaning back a little
+    l.frontNear = [l.frontNear[0], l.frontNear[1] + 4 * up, lerp(l.frontNear[2], l.frontNear[0] + 14, up), lerp(l.frontNear[3], l.frontNear[1] + 16, up)]
+    l.frontFar = [l.frontFar[0], l.frontFar[1] + 4 * up, lerp(l.frontFar[2], l.frontFar[0] + 12, up), lerp(l.frontFar[3], l.frontFar[1] + 20, up)]
+    l.chest = [l.chest[0] - 2 * up, l.chest[1] + 6 * up, l.chest[2], l.chest[3] + 2 * up, l.chest[4] + 0.25 * up]
+    l.torso = [l.torso[0], l.torso[1] + 3 * up, l.torso[2], l.torso[3], l.torso[4] + 0.2 * up]
+    l.head = [l.head[0] - 3 * up, l.head[1] + 8 * up]
+  }
+  return l
+}
+
+/** Where the head is on the stage, for the hand and the hearts. */
+export function headAt(p: Pose, floor: number) {
+  const l = layoutOf(p), f = facing(p), ky = (1 - p.squash * 0.35) * SCALE, kx = (1 + p.squash * 0.25) * SCALE
+  const x = p.x + l.head[0] * f * kx, y = floor - p.lift - l.head[1] * ky
+  return { x, y, top: y - 24 * ky }
+}
+
+const HEAD_RX = 22, HEAD_RY = 19
+/** Rig units to stage pixels: about 95 px tall sitting. */
+export const SCALE = 1.45
+
+/** Draws the pet. Returns where its head is. */
 export function drawPet(r: Raster, kind: PetKind, p: Pose, floor: number, t = 0) {
   const L = LOOKS[kind]
-  const ky = 1 - p.squash * 0.35, kx = 1 + p.squash * 0.25
+  const f = facing(p)
+  const ky = (1 - p.squash * 0.35) * SCALE, kx = (1 + p.squash * 0.25) * SCALE
   const bob = p.step === null ? 0 : Math.abs(Math.sin(p.step)) * 2
   const ax = p.x, ay = floor - p.lift - bob
-  const cl = Math.cos(p.lean), sl = Math.sin(p.lean)
-  /** Rig point (x right, y up from the feet) to the stage. */
+  const cl = Math.cos(p.lean * f), sl = Math.sin(p.lean * f)
+  /** Rig point to the stage. */
   const at = (x: number, y: number): [number, number] => {
-    const sx = x * kx, sy = -y * ky
+    const sx = x * f * kx, sy = -y * ky
     return [ax + sx * cl - sy * sl, ay + sx * sl + sy * cl]
   }
-  const lie = p.lie
-  const body = { x: 0, y: lerp(24, 15, lie), rx: lerp(25, 34, lie), ry: lerp(22, 15, lie) }
-  const head = { x: lerp(0, -4, lie), y: lerp(64, 38, lie), rx: 36, ry: 31 }
-  const tilt = p.tilt + p.lean + lie * 0.12
-  const [hx, hy] = at(head.x, head.y)
-  /** Head point: offset from the head centre, turned with the head. */
+  /** An ellipse in rig space, [x, y, rx, ry, angle counter clockwise from forward]. */
+  const E = (e: number[], ramp_: Ramp, o = {}) => {
+    const [x, y] = at(e[0], e[1]), a = e[4] ?? 0
+    r.shape(ellipse(x, y, e[2] * kx, e[3] * ky, (f > 0 ? -a : a) + p.lean * f), ramp_, o)
+  }
+  const robot = kind === 'robot'
+  const l = layoutOf(p)
+  const swing = (side: number) => (p.step === null ? 0 : Math.sin(p.step + side) * 7)
+  const lift = (side: number) => (p.step === null ? 0 : Math.max(0, Math.cos(p.step + side)) * 3)
+  const leg = (seg: number[], ramp_: Ramp, side: number, width: number, paw: boolean) => {
+    const [tx, ty] = at(seg[0], seg[1]), [ex, ey] = at(seg[2] + swing(side), seg[3] + lift(side))
+    r.shape(capsule(tx, ty, ex, ey, width * kx), ramp_, { shadow: 0.35 })
+    if (paw) r.shape(ellipse(ex + f * 2, ey, 6.5 * kx, 4 * ky), robot ? L.extra : ramp_, { shadow: 0.3 })
+  }
+
+  // Far side first: tail, far legs, far ear.
+  tail(r, kind, L, at, l.tail, p, t)
+  leg(l.backFar, L.far, Math.PI, 5, true)
+  leg(l.frontFar, L.far, 0, 4.6, true)
+
+  // Body.
+  E(l.hip, L.coat)
+  if (robot) {
+    const [x, y] = at(l.torso[0], l.torso[1])
+    r.shape(rounded(x, y, l.torso[2] * kx, l.torso[3] * ky, p.lean * f), L.coat)
+  } else E(l.torso, L.coat, { noLine: true })
+  E(l.chest, L.coat, { noLine: true })
+  const belly = [l.chest[0] + 4, l.chest[1] - 3, l.chest[2] * 0.6, l.chest[3] * 0.75, l.chest[4]]
+  E(belly, L.belly, { clip: true, noLine: true })
+  if (kind === 'dog') {   // collar with a tag, where the neck meets the chest
+    const nx = lerp(l.chest[0], l.head[0], 0.45), ny = lerp(l.chest[1] + l.chest[3] * 0.7, l.head[1] - HEAD_RY, 0.4)
+    E([nx, ny, 11, 3.5, 1.3], L.extra)
+    const [tx, ty] = at(nx + 3, ny - 5)
+    r.shape(ellipse(tx, ty, 3, 3), GOLD)
+  }
+  leg(l.backNear, L.coat, 0, 5.5, true)
+  leg(l.frontNear, L.coat, Math.PI, 5, true)
+
+  // Head, turned with the tilt.
+  const [hx, hy] = at(l.head[0], l.head[1])
+  const tilt = p.tilt * f + p.lean * f
   const onHead = (x: number, y: number): [number, number] => {
-    const c = Math.cos(tilt), s = Math.sin(tilt), dx = x * kx, dy = -y * ky
+    const c = Math.cos(tilt), s = Math.sin(tilt), dx = x * f * kx, dy = -y * ky
     return [hx + dx * c - dy * s, hy + dx * s + dy * c]
   }
-  const E = (cx: number, cy: number, rx: number, ry: number, a = 0) => ellipse(cx, cy, rx * kx, ry * ky, a)
+  ears(r, kind, L, onHead, p, f, kx, ky, tilt, false, t)
+  r.shape(robot ? rounded(hx, hy, HEAD_RX * kx, HEAD_RY * ky, tilt) : ellipse(hx, hy, HEAD_RX * kx, HEAD_RY * ky, tilt), L.coat, { shadow: 0.35 })
 
-  // Behind the body: tail, back feet, ears that sit behind the head.
-  tail(r, kind, L, at, p, lie, t)
-  const lift = (side: number) => (p.step === null ? 0 : Math.max(0, Math.sin(p.step) * side) * 5)
-  if (lie < 0.6) for (const side of [-1, 1]) {
-    const [fx, fy] = at(side * 14, 5 + lift(side))
-    r.shape(E(fx, fy, 10, 6.5), kind === 'robot' ? L.extra : L.coat)
-  }
-  const [bx, by] = at(body.x, body.y)
-  r.shape(kind === 'robot' ? rounded(bx, by, body.rx * kx, body.ry * ky, p.lean) : E(bx, by, body.rx, body.ry, p.lean), L.coat)
-  const [px, py] = at(0, body.y - 3)
-  if (kind === 'robot') {
-    r.shape(rounded(px, py, 14 * kx, 10 * ky, p.lean), L.belly)
-    for (const [dx, c] of [[-6, L.detail], [0, L.extra], [6, PINK]] as const) {
-      const [qx, qy] = at(dx, body.y - 4)
-      r.shape(ellipse(qx, qy, 2.4, 2.4), c)
-    }
+  // Face, turned three quarters towards where it faces.
+  const lk = 1.5
+  if (robot) {
+    const [sx, sy] = onHead(6, -1)
+    r.shape(rounded(sx, sy, 17 * kx, 12 * ky, tilt), SCREEN, { flat: true })
+    for (let x = -12; x <= 18; x += 4) { const [a, b] = onHead(x, 8); r.set(a, b, hex('#28345a')) }
   } else {
-    r.shape(E(px, py, lerp(16, 22, lie), lerp(15, 9, lie), p.lean), L.belly, { clip: true })
+    // Muzzle: the coat lighter around the nose, longer for the dog.
+    const long = kind === 'dog' ? 1.25 : kind === 'cat' ? 0.8 : 0.9
+    const [mx, my] = onHead(13 * long, -8)
+    r.shape(ellipse(mx, my, 10 * long * kx, 7 * ky, tilt), L.belly, { shadow: 0.25 })
+    const [nx, ny] = onHead(13 * long + 7 * long, -5)
+    r.shape(ellipse(nx, ny, kind === 'cat' ? 2.2 : 3.6, kind === 'cat' ? 1.6 : 2.6), kind === 'cat' ? PINK : NOSE, { flat: kind === 'cat' })
+    r.set(nx - 1, ny - 1, hex('#ffffff'))
   }
-  if (kind === 'dog') {   // collar with a tag
-    const [cx, cy] = at(0, lerp(40, 28, lie))
-    r.shape(E(cx, cy, 20, 4, p.lean), L.extra)
-    r.shape(ellipse(cx + 1, cy + 5, 3, 3), GOLD)
+  const eyeAt = robot ? [[-1, 2], [13, 2]] : [[-5, 4], [11, 4]]
+  eyeAt.forEach(([x, y], i) => {
+    const [ex, ey] = onHead(x, y)
+    eye(r, ex, ey, p.eyes, L.eyes, (i === 0 ? -1 : 1) * f as -1 | 1, Math.round(lk * f))
+  })
+  if (p.blush || kind === 'critter') {
+    const [cx, cy] = onHead(robot ? 16 : 4, robot ? -6 : -6)
+    blush(r, cx, cy, L.cheek)
   }
-
-  backEars(r, kind, L, onHead, p, tilt, kx, ky)
-  // Head.
-  r.shape(kind === 'robot' ? rounded(hx, hy, head.rx * kx, head.ry * ky * 0.95, tilt) : E(hx, hy, head.rx, head.ry, tilt), L.coat, { shadow: 0.35 })
-  frontOfHead(r, kind, L, onHead, p, tilt, kx, ky, t)
-
-  // Face.
-  const lx = p.look * 4
-  const eyeY = kind === 'robot' ? 2 : 1
-  const eyeX = kind === 'robot' ? 12 : 14
-  for (const side of [-1, 1] as const) {
-    const [ex, ey] = onHead(side * eyeX + lx, eyeY)
-    eye(r, ex, ey, p.eyes, L.eyes, side, Math.round(p.look * 1.5))
-    if (p.blush || kind === 'critter') {
-      const [cx, cy] = onHead(side * 21 + lx, -9)
-      blush(r, cx, cy, L.cheek)
-    }
-  }
-  if (kind === 'cat') {   // nose and whiskers
-    const [nx, ny] = onHead(lx, -7)
-    r.grid(['kkk', '.k.'], { k: hex('#e5708f') }, nx - 1, ny)
-    for (const side of [-1, 1]) for (const dy of [-1, 2]) {
-      const [a1, a2] = onHead(side * 29 + lx * 0.5, -8 - dy), [b1, b2] = onHead(side * 41, -6 - dy * 2.2)
+  if (kind === 'cat') {   // whiskers from the muzzle
+    for (const dy of [-1, 2]) {
+      const [a1, a2] = onHead(18, -8 - dy), [b1, b2] = onHead(32, -6 - dy * 2.2)
       r.line(a1, a2, b1, b2, L.coat.line)
     }
   }
-  if (kind === 'dog') {   // muzzle and nose
-    const [mx, my] = onHead(lx * 0.8, -12)
-    r.shape(ellipse(mx, my, 12 * kx, 8 * ky, tilt), L.belly, { shadow: 0.2 })
-    const [nx, ny] = onHead(lx, -8)
-    r.shape(ellipse(nx, ny, 4, 2.6), NOSE)
-    r.set(nx - 1, ny - 1, hex('#ffffff'))
-  }
   if (p.mouth) {
     const m = p.mouth === 'smile' ? L.mouth : p.mouth
-    const [mx, my] = onHead(lx, kind === 'dog' ? -12 : kind === 'robot' ? -8 : -10)
+    const [mx, my] = robot ? onHead(6, -7) : onHead(kind === 'dog' ? 16 : 13, -12)
     mouth(r, mx, my, m, L.ink)
   }
-
-  // Front paws, in front of everything.
-  for (const side of [-1, 1]) {
-    const x = lerp(lerp(13, 29, lie), 30, p.paws), y = lerp(lerp(13, 6, lie), 50, p.paws)
-    const [fx, fy] = at(side * x, y)
-    r.shape(E(fx, fy, 7.5, 6.5), kind === 'robot' ? L.extra : L.coat)
-  }
-  const top = onHead(0, head.ry + 2)
-  return { headX: hx, headY: hy, topX: top[0], topY: top[1], w: (head.rx + 6) * 2 * kx }
+  ears(r, kind, L, onHead, p, f, kx, ky, tilt, true, t)
+  return { headX: hx, headY: hy }
 }
 
 type At = (x: number, y: number) => [number, number]
 
-function tail(r: Raster, kind: PetKind, L: Look, at: At, p: Pose, lie: number, t: number) {
-  const a = p.tail
+function tail(r: Raster, kind: PetKind, L: Look, at: At, base: number[], p: Pose, t: number) {
+  const a = base[2] + p.tail
+  const [bx, by] = [base[0], base[1]]
+  const along = (d: number, extra = 0): [number, number] => [bx + Math.cos(a + extra) * d, by + Math.sin(a + extra) * d]
   if (kind === 'robot') {   // a little spring with a light
-    const [x0, y0] = at(22, 12), [x1, y1] = at(30 + Math.sin(a) * 6, 24 + Math.cos(a) * 3)
+    const [x0, y0] = at(bx, by), [x1, y1] = at(...along(12))
     r.shape(capsule(x0, y0, x1, y1, 2), L.coat)
-    r.shape(ellipse(x1, y1, 3.2, 3.2), (Math.floor(t / 600) % 2 ? L.detail : L.extra))
+    r.shape(ellipse(x1, y1, 3.2, 3.2), Math.floor(t / 600) % 2 ? L.detail : L.extra)
     return
   }
-  if (kind === 'cat') {   // long and curled
-    let [x, y] = at(20, 8)
-    const pts: [number, number][] = [[x, y]]
-    for (let i = 1; i <= 5; i++) {
-      const ang = -0.2 - i * 0.32 + a * (i / 5)
-      ;[x, y] = [x + Math.cos(ang) * 8, y + Math.sin(ang) * 8]
-      pts.push([x, y])
+  if (kind === 'cat') {   // long, curling at the tip
+    let pt: [number, number] = [bx, by]
+    for (let i = 1; i <= 6; i++) {
+      const next: [number, number] = [pt[0] + Math.cos(a - 0.85 + i * 0.32) * 7, pt[1] + Math.sin(a - 0.85 + i * 0.32) * 7]
+      const [x0, y0] = at(...pt), [x1, y1] = at(...next)
+      r.shape(capsule(x0, y0, x1, y1, 3.6), i === 6 ? L.extra : L.coat, { noLine: true })
+      pt = next
     }
-    for (let i = 1; i < pts.length; i++) r.shape(capsule(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], 4), i === pts.length - 1 ? L.extra : L.coat, { noLine: true })
     return
   }
   if (kind === 'dog') {
-    const [x0, y0] = at(20, 14), ang = -1.0 + a
-    r.shape(capsule(x0, y0, x0 + Math.cos(ang) * 14, y0 + Math.sin(ang) * 14, 4.5), L.coat)
+    const [x0, y0] = at(bx, by), [x1, y1] = at(...along(15))
+    r.shape(capsule(x0, y0, x1, y1, 4.2), L.coat)
     return
   }
   // Leaf critter: a stalk and a big leaf.
-  const [x0, y0] = at(lerp(20, 26, lie), 12), ang = -0.7 + a
-  const [x1, y1] = [x0 + Math.cos(ang) * 12, y0 + Math.sin(ang) * 12]
+  const [x0, y0] = at(bx, by), [x1, y1] = at(...along(10)), [x2, y2] = at(...along(20))
   r.shape(capsule(x0, y0, x1, y1, 3), L.coat)
-  const leaf = ellipse(x1 + Math.cos(ang) * 9, y1 + Math.sin(ang) * 9, 11, 6.5, ang)
-  r.shape(leaf, L.detail)
-  r.line(x1, y1, x1 + Math.cos(ang) * 16, y1 + Math.sin(ang) * 16, L.detail.line)
+  r.shape(ellipse((x1 + x2) / 2, (y1 + y2) / 2, 10, 6, Math.atan2(y2 - y1, x2 - x1)), L.detail)
+  r.line(x1, y1, x2, y2, L.detail.line)
 }
 
 type OnHead = (x: number, y: number) => [number, number]
 
-function backEars(r: Raster, kind: PetKind, L: Look, h: OnHead, p: Pose, tilt: number, kx: number, ky: number) {
+function ears(r: Raster, kind: PetKind, L: Look, h: OnHead, p: Pose, f: number, kx: number, ky: number, tilt: number, near: boolean, t: number) {
   const flat = p.ears
-  if (kind === 'cat') {
-    for (const side of [-1, 1]) {
-      const spread = 1 + Math.max(0, flat) * 0.5
-      const tip = h(side * (24 + flat * 8), 40 - flat * 12 + Math.min(0, flat) * -4)
-      const a = h(side * 8 * spread, 22), b = h(side * 33, 12 - flat * 4)
-      r.shape(poly([a, tip, b]), L.coat)
-      const ia = h(side * 13 * spread, 22), itp = h(side * (24 + flat * 8) * 0.95, 34 - flat * 11), ib = h(side * 29, 16 - flat * 3)
+  // The near ear is on the back of the head (towards the viewer's side of the skull), the far one on the front.
+  const side = near ? -1 : 1
+  if (kind === 'dog') {   // soft floppy ears hanging down
+    const [x, y] = h(side > 0 ? 6 : -12 - flat * 3, 6 - flat * 4)
+    const a = tilt + f * (side > 0 ? -0.15 : 0.35 + flat * 0.4)
+    r.shape(ellipse(x, y, 7.5 * kx, 14 * ky, a), near ? L.detail : farOf(L.detail))
+  } else if (kind === 'cat') {
+    const baseX = side > 0 ? 6 : -10, tip = h(baseX + (side > 0 ? 3 : -2) - flat * 6, 27 - flat * 9)
+    const a = h(baseX - 7, 13), b = h(baseX + 7, 15)
+    r.shape(poly([a, tip, b]), near ? L.coat : L.far)
+    if (near || flat < 0.5) {
+      const ia = h(baseX - 4, 15), itp = h(baseX + (side > 0 ? 3 : -2) - flat * 6, 23 - flat * 8), ib = h(baseX + 4, 16)
       r.shape(poly([ia, itp, ib]), L.detail, { flat: true, noLine: true })
     }
   } else if (kind === 'critter') {
-    for (const side of [-1, 1]) {
-      const [x, y] = h(side * (24 + flat * 6), 26 - flat * 6)
-      r.shape(ellipse(x, y, 9 * kx, 11 * ky, tilt + side * (0.35 + flat * 0.5)), L.coat)
-      r.shape(ellipse(x, y + 1, 5 * kx, 7 * ky, tilt + side * (0.35 + flat * 0.5)), INNER_EAR, { flat: true, noLine: true })
-    }
-    // Sprout on the head.
-    const [sx, sy] = h(2, 30), sway = Math.sin(p.tail * 2) * 0.3
-    const [tx, ty] = [sx + Math.sin(sway) * 8, sy - Math.cos(sway) * 10]
-    r.line(sx, sy, tx, ty, L.detail.line)
-    r.shape(ellipse(tx - 6, ty, 7, 3.6, -0.4 + sway), L.extra)
-    r.shape(ellipse(tx + 5, ty - 2, 6, 3.2, 0.5 + sway), L.detail)
-  } else if (kind === 'robot') {
-    const [sx, sy] = h(0, 30), [tx, ty] = h(Math.sin(p.tail) * 4, 44 - flat * 6)
-    r.shape(capsule(sx, sy, tx, ty, 1.6), L.coat)
-  }
-}
-
-function frontOfHead(r: Raster, kind: PetKind, L: Look, h: OnHead, p: Pose, tilt: number, kx: number, ky: number, t: number) {
-  const flat = p.ears
-  if (kind === 'dog') {   // floppy ears hanging at the sides, and a patch over one eye
-    const [px, py] = h(15, 4)
-    r.shape(ellipse(px, py, 9 * kx, 8 * ky, tilt), L.detail, { clip: true, noLine: true, flat: true })
-    for (const side of [-1, 1]) {
-      const [x, y] = h(side * (34 + flat * 3), -6 - flat * 3)
-      r.shape(ellipse(x, y, 8 * kx, 15 * ky, tilt - side * (0.18 - flat * 0.5)), L.detail)
-    }
-  } else if (kind === 'cat') {   // forehead stripes
-    for (const dx of [-6, 0, 6]) {
-      const [a, b] = h(dx, 29), [c, d] = h(dx * 0.8, 21)
-      r.line(a, b, c, d, L.extra.base)
+    const [x, y] = h(side > 0 ? 8 : -12 - flat * 4, 17 - flat * 5)
+    r.shape(ellipse(x, y, 7 * kx, 9 * ky, tilt + f * (side > 0 ? -0.3 : 0.4 + flat * 0.6)), near ? L.coat : L.far)
+    if (near) {
+      r.shape(ellipse(x, y + 1, 3.5 * kx, 5.5 * ky, tilt + f * (0.4 + flat * 0.6)), INNER_EAR, { flat: true, noLine: true })
+      const [sx, sy] = h(0, 19), sway = Math.sin(p.tail * 2) * 0.3   // sprout
+      const [tx, ty] = [sx + Math.sin(sway) * 7, sy - Math.cos(sway) * 9]
+      r.line(sx, sy, tx, ty, L.detail.line)
+      r.shape(ellipse(tx - 5, ty, 6, 3.2, -0.4 + sway), L.extra)
+      r.shape(ellipse(tx + 4, ty - 2, 5, 2.8, 0.5 + sway), L.detail)
     }
   } else if (kind === 'robot') {
-    const [sx, sy] = h(0, -2)
-    r.shape(rounded(sx, sy, 27 * kx, 19 * ky, tilt), SCREEN, { flat: true })
-    for (let x = -22; x <= 22; x += 4) { const [a, b] = h(x, 12); r.set(a, b, hex('#28345a')) }   // screen scanline glint
-    for (const side of [-1, 1]) {
-      const [bx, by] = h(side * 37, 0)
-      r.shape(ellipse(bx, by, 4.5, 6.5, tilt), L.detail)
+    if (!near) {
+      const [sx, sy] = h(0, 18), [tx, ty] = h(Math.sin(p.tail) * 3, 29 - flat * 5)
+      r.shape(capsule(sx, sy, tx, ty, 1.6), L.coat)
+      r.shape(ellipse(tx, ty, 3.4, 3.4), Math.floor(t / 700) % 2 ? L.extra : PINK)
+    } else {
+      const [bx, by] = h(-19, 2)
+      r.shape(ellipse(bx, by, 4.5, 6, tilt), L.detail)
     }
-    const [ax, ay] = h(Math.sin(p.tail) * 4, 46 - flat * 6)
-    r.shape(ellipse(ax, ay, 3.8, 3.8), Math.floor(t / 700) % 2 ? L.extra : PINK)
   }
 }

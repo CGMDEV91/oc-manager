@@ -4,7 +4,7 @@ import { FLOOR, STAGE_H, STAGE_W } from './scene'
 import { capsule, checker, ellipse, hex, poly, ramp, rect, Raster } from './raster'
 
 export type Prop =
-  | { k: 'hand'; x: number; y: number }
+  | { k: 'hand'; x: number; y: number; tilt?: number }
   | { k: 'heart'; x: number; y: number }
   | { k: 'sparkle'; x: number; y: number; big?: boolean }
   | { k: 'treat'; x: number; y: number }
@@ -25,7 +25,7 @@ export type Prop =
 export const BEHIND = new Set<Prop['k']>(['bag', 'cushion', 'marker'])
 
 const INK = hex('#2a1626'), WHITE = hex('#ffffff')
-const GLOVE = ramp('#ffffff', '#2a2040'), SLEEVE = ramp('#8a7ae0', '#2a2040'), CUFF = ramp('#ffd86a', '#2a2040')
+const GLOVE = { ...ramp('#ffffff', '#2a2040'), lo: hex('#c6cce4') }, CUFF = ramp('#ffd86a', '#2a2040')
 const COOKIE = ramp('#e9b46c', '#6a3a1a'), KRAFT = ramp('#d9a25a', '#5a3a1a'), RED = ramp('#ef5a5f', '#6a1a26')
 const CARD = ramp('#d8a468', '#5a3818'), TAPE = ramp('#f2d9a8', '#8a6a3a'), CUSHION = ramp('#9a7ae0', '#3a2a6a')
 const BUBBLE_EDGE = hex('#5fb8f0'), BUBBLE_IN = hex('#d2f2ff')
@@ -54,26 +54,27 @@ export function text(r: Raster, s: string, x: number, y: number, colour: number,
   }
 }
 
-/** The petting hand: a big white glove coming from the top right, palm down, fingers pointing left. (x, y) is where
- *  the fingertips touch. Drawn larger than everything else so it reads at a glance. */
-function hand(l: Raster, x: number, y: number) {
-  const S = 1.5, P = (dx: number, dy: number): [number, number] => [x + dx * S, y + dy * S]
-  const cap = (a: [number, number], b: [number, number], rr: number) => capsule(a[0], a[1], b[0], b[1], rr * S)
-  l.shape(cap(P(30, -16), P(40, -26), 7), SLEEVE)
-  l.shape(cap(P(25, -12), P(29, -16), 6.5), CUFF, { flat: true })
-  const [px, py] = P(15, -5)
-  l.shape(ellipse(px, py, 12 * S, 9 * S, -0.3), GLOVE)
-  for (let i = 0; i < 4; i++) {   // fingers, side by side
-    const fy = -11 + i * 4.6
-    l.shape(cap(P(9, fy + 1), P(i === 0 || i === 3 ? 2 : 0, fy + 2 + i * 0.5), 2.7), GLOVE)
+/** The hand: an open white glove seen from the palm, fingers up, like a pointer cursor with the hand spread. It is the
+ *  mouse pointer on the stage and the hand that strokes the pet. (x, y) is the middle of the palm. */
+function hand(l: Raster, x: number, y: number, tilt = 0) {
+  const c = Math.cos(tilt), sn = Math.sin(tilt)
+  const P = (dx: number, dy: number): [number, number] => [x + dx * c - dy * sn, y + dx * sn + dy * c]
+  const cap = (a: [number, number], b: [number, number], rr: number) => capsule(a[0], a[1], b[0], b[1], rr)
+  l.shape(rect(x - 9, y + 11, 18, 7), CUFF, { flat: true })
+  const [px, py] = P(0, 3)
+  l.shape(ellipse(px, py, 10, 9.5, tilt), GLOVE, { shadow: 0.3 })
+  // Fingers, spread a little: index, middle, ring, little.
+  for (const [fx, len, lean] of [[-6, 13, -1.6], [-2, 15, -0.5], [2.5, 14, 0.6], [6.5, 10, 1.8]]) {
+    l.shape(cap(P(fx, -2), P(fx + lean, -2 - len), 2.6), GLOVE, { shadow: 0.25 })
   }
-  l.shape(cap(P(14, 3), P(9, 9), 2.8), GLOVE)   // thumb
-  for (const [dx, dy] of [[17, -9], [19, -5], [16, -1]]) { const [a, b] = P(dx, dy); l.set(a, b, GLOVE.lo); l.set(a + 1, b, GLOVE.lo) }   // knuckles
+  l.shape(cap(P(-7, 6), P(-15, -2), 2.8), GLOVE, { shadow: 0.25 })   // thumb
+  // Palm lines.
+  for (const [dx, dy] of [[-3, 4], [-2, 5], [-1, 5], [0, 5], [1, 4], [2, 6], [3, 7]]) { const [a, b] = P(dx, dy); l.set(a, b, GLOVE.lo) }
 }
 
 export function drawProp(r: Raster, p: Prop) {
   switch (p.k) {
-    case 'hand': return outlined(r, (l) => hand(l, p.x, p.y))
+    case 'hand': return outlined(r, (l) => hand(l, p.x, p.y, p.tilt ?? 0))
     case 'heart': return r.grid(HEART, { k: DEEP, p: PINK, w: WHITE }, p.x - 4, p.y - 4)
     case 'sparkle': {
       const n = p.big ? 4 : 2

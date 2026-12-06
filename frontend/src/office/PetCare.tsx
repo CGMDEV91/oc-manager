@@ -5,7 +5,7 @@ import { PET_KINDS, type PetKind } from './petArt'
 import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetState } from './petCare'
 import { GAMES, gameResult, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
 import { DURATION, drawView, onPet, STAGE_H, STAGE_W, type View } from './stage'
-import { handCursor } from './stage/cursor'
+import { DemoPet } from './petDemo'
 import { viewAt } from './stage/timeline'
 
 const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string; colour: string }[] = [
@@ -35,9 +35,19 @@ const KEYS: Record<string, Input['key']> = { ArrowLeft: 'left', ArrowRight: 'rig
 
 type Mode = 'care' | 'pick' | 'game'
 
-export function PetCare({ kind, name, reduced, onClose, onChange }: {
-  kind: PetKind; name: string; reduced: boolean; onClose: () => void; onChange?: (s: PetState) => void
+export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }: {
+  kind: PetKind; name: string; reduced: boolean; demo?: boolean; onClose: () => void; onChange?: (s: PetState) => void
 }) {
+  // In the Office demo a practice pet in the browser stands in for the real one.
+  const practice = useRef<DemoPet | null>(null)
+  if (demo && !practice.current) practice.current = new DemoPet()
+  const source = useRef({
+    load: () => (practice.current ? Promise.resolve(practice.current.state()) : loadPet()),
+    act: (action: PetAction, game?: GameId) => {
+      if (!practice.current) return petAction(action, game)
+      try { return Promise.resolve(practice.current.act(action, game)) } catch (e) { return Promise.reject(e) }
+    },
+  }).current
   const [state, setState] = useState<PetState | null>(null)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
@@ -51,15 +61,16 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
   const game = useRef<Game | null>(null)
   const inputs = useRef<Input[]>([])
   const view = useRef<View | null>(null)
+  const pointer = useRef<{ x: number; y: number } | null>(null)
 
   const show = useCallback((s: PetState) => { latest.current = s; setState(s); onChange?.(s) }, [onChange])
   useEffect(() => {
     let live = true
-    const read = () => loadPet().then((s) => { if (live) show(s) }, (e: Error) => live && setError(e.message))
+    const read = () => source.load().then((s) => { if (live) show(s) }, (e: Error) => live && setError(e.message))
     read()
     const timer = setInterval(read, 30_000)
     return () => { live = false; clearInterval(timer) }
-  }, [show])
+  }, [show, source])
 
   const finish = useRef<(g: Game) => void>(() => {})
 
@@ -77,12 +88,13 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
         stepGame(g, dt, queued[0] ?? {})
         for (const input of queued.slice(1)) stepGame(g, 0, input)
         const v = gameView(g, base)
+        if (pointer.current) v.props = [...v.props, { k: 'hand', ...pointer.current }]
         view.current = v
         setGameHint((h) => (h === v.hint ? h : v.hint))
         if (g.done) { game.current = null; finish.current(g) }
       } else {
         const a = anim.current
-        view.current = viewAt({ ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced })
+        view.current = viewAt({ ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced, pointer: pointer.current })
       }
       if (ctx && view.current) drawView(ctx, view.current)
       frame = requestAnimationFrame(tick)
@@ -96,7 +108,7 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
     setBusy(true)
     setError('')
     try {
-      const r = await petAction(action, gameId)
+      const r = await source.act(action, gameId)
       // After a minigame only the exhausted fall asleep is worth showing; the game was the play.
       if (!gameId || r.animation === 'exhausted') anim.current = { name: r.animation, start: performance.now() }
       // The bars change when the animation is over, so the reaction is seen first.
@@ -131,11 +143,11 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
     return { x: ((ev.clientX - r.left) * STAGE_W) / r.width, y: ((ev.clientY - r.top) * STAGE_H) / r.height }
   }
 
-  /** Moving the mouse over the pet strokes it, at most once every two seconds. The cursor turns into the hand there. */
+  /** On the stage the mouse pointer is the hand. Moving it over the pet strokes it, at most once every two seconds. */
   const stroke = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const at = stagePoint(ev), v = view.current
+    pointer.current = at
     const over = mode === 'care' && !!at && !!v && onPet(v, at.x, at.y)
-    ev.currentTarget.style.cursor = mode === 'game' ? 'pointer' : over ? handCursor() : 'default'
     if (!over) return
     const now = performance.now()
     const playing = anim.current && now - anim.current.start < DURATION[anim.current.name]
@@ -187,7 +199,7 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
         </div>
         <canvas ref={canvas} className="pet-stage" width={STAGE_W} height={STAGE_H} role="img" tabIndex={mode === 'game' ? 0 : -1}
           aria-label={mode === 'game' ? `Game: ${gameHint}` : `${name || species}, ${status?.label.toLowerCase() ?? 'loading'}`}
-          onPointerMove={stroke} onClick={click} onKeyDown={key} />
+          onPointerMove={stroke} onPointerLeave={() => { pointer.current = null }} onClick={click} onKeyDown={key} />
         {mode === 'game' && <p className="text-xs font-semibold" aria-live="polite">{gameHint}</p>}
         {mode === 'pick' && (
           <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Choose a game">
@@ -201,6 +213,7 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
             <p className="muted text-xs sm:col-span-3">Each finished game is one play round: it lifts the mood and uses some energy. Stopping half way counts nothing.</p>
           </div>
         )}
+        {demo && <p className="notice text-xs">Demo: a practice pet that lives only in this page. Nothing is saved, it starts with 20 treats, and you can wake it up at any time.</p>}
         {mode === 'care' && state && (
           <>
             {note && <p className="text-xs font-semibold" role="status">{note}</p>}

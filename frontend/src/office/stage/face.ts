@@ -9,15 +9,15 @@ export type EyeStyle = { kind: 'anime'; top: number; mid: number; low: number; l
   { kind: 'led'; led: number; dim: number }
 
 const WHITE = hex('#ffffff')
-const RX = 6, RY = 8
+const RX = 7, RY = 9.5
 
 /** One eye centred on (cx, cy). `side` is -1 for the eye on the left of the picture, 1 for the right. */
 export function eye(r: Raster, cx: number, cy: number, state: Eyes, st: EyeStyle, side: -1 | 1, look = 0) {
   cx = Math.round(cx); cy = Math.round(cy)
   const ink = st.kind === 'anime' ? st.lash : st.led
   const arc = (lift: number) => {   // a curved line two pixels thick: lift > 0 bends up (^), < 0 bends down (u)
-    for (let dx = -5; dx <= 5; dx++) {
-      const k = 1 - (dx / 5.5) ** 2
+    for (let dx = -6; dx <= 6; dx++) {
+      const k = 1 - (dx / 6.5) ** 2
       const y = cy + 1 - Math.round(lift * k)
       r.set(cx + dx, y, ink); r.set(cx + dx, y + 1, ink)
     }
@@ -58,15 +58,15 @@ export function eye(r: Raster, cx: number, cy: number, state: Eyes, st: EyeStyle
     r.set(x, y, c)
   }
   // Pupil, a little towards where it looks.
-  const p = ellipse(cx + 0.5 + look, cy + 1, 2.6, 3.6)
+  const p = ellipse(cx + 0.5 + look, cy + 1.5, 3.2, 4.6)
   for (let y = p.box.y0; y <= p.box.y1; y++) for (let x = p.box.x0; x <= p.box.x1; x++) if (p.inside(x, y) && e.inside(x, y)) r.set(x, y, st.lash)
   // Thicker upper lash and a small lash at the outer corner.
   for (let x = cx - 2; x <= cx + 3; x++) r.set(x, Math.round(top) - 1, st.lash)
   r.set(cx + (side < 0 ? -6 : 7), cy - 3, st.lash)
   r.set(cx + (side < 0 ? -7 : 8), cy - 4, st.lash)
   // Highlights: a big one up on the left and a small one down on the right, the same on both eyes.
-  for (const [x, y] of [[-3, -5], [-2, -5], [-4, -4], [-3, -4], [-2, -4], [-1, -4], [-4, -3], [-3, -3], [-2, -3], [-1, -3], [-3, -2], [-2, -2]]) r.set(cx + x + look, cy + y, WHITE)
-  r.set(cx + 2 + look, cy + 3, WHITE); r.set(cx + 3 + look, cy + 3, WHITE); r.set(cx + 3 + look, cy + 2, WHITE)
+  for (const [x, y] of [[-3, -6], [-2, -6], [-4, -5], [-3, -5], [-2, -5], [-1, -5], [-4, -4], [-3, -4], [-2, -4], [-1, -4], [-4, -3], [-3, -3], [-2, -3], [-1, -3], [-3, -2], [-2, -2]]) r.set(cx + x + look, cy + y, WHITE)
+  r.set(cx + 2 + look, cy + 4, WHITE); r.set(cx + 3 + look, cy + 4, WHITE); r.set(cx + 3 + look, cy + 3, WHITE); r.set(cx + 4 + look, cy + 3, WHITE)
   if (state === 'sparkle') { star(r, cx + 2, cy - 2, WHITE); r.set(cx - 2, cy + 4, WHITE) }
   if (state === 'droopy') {   // sleepy: the upper lid comes down
     const lidAt = cy - 1

@@ -331,7 +331,7 @@ export default function Office() {
         </div>
       </Card>}
       {caring && prefs.pet && (
-        <PetCare kind={prefs.petKind} name={prefs.petName} reduced={!!reducedQuery()?.matches} onClose={() => setCaring(false)} onChange={feels} />
+        <PetCare kind={prefs.petKind} name={prefs.petName} reduced={!!reducedQuery()?.matches} demo={mode === 'demo'} onClose={() => setCaring(false)} onChange={feels} />
       )}
     </Page>
   )

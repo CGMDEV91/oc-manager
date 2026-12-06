@@ -271,7 +271,7 @@ body {
 .cmd-copy:focus-visible { outline: 2px solid var(--accent); }
 .pill-experimental { font-size: 9px !important; padding: 0 .35rem !important; white-space: nowrap; }
 
-.pet-stage { display: block; width: 100%; max-width: 640px; margin: 0 auto; aspect-ratio: 8 / 5; image-rendering: pixelated; border-radius: 12px; border: 1px solid var(--border); }
+.pet-stage { display: block; width: 100%; max-width: 640px; margin: 0 auto; aspect-ratio: 8 / 5; image-rendering: pixelated; border-radius: 12px; border: 1px solid var(--border); cursor: none; }
 .pet-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pet-game { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; padding: .75rem .85rem; text-align: left; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); transition: border-color .15s, transform .15s; }
 .pet-game:hover, .pet-game:focus-visible { border-color: var(--accent); transform: translateY(-1px); }

@@ -8,7 +8,7 @@ import type { PetStatus } from '../petCare'
 import type { Prop } from './props'
 import type { Pose } from './rig'
 import { FLOOR } from './scene'
-import { BAG_X, CX, headTop, pose, type View } from './timeline'
+import { BAG_X, CX, headTop, headX, pose, type View } from './timeline'
 
 export type GameId = 'fetch' | 'hide' | 'bubbles'
 export const GAMES: { id: GameId; title: string; blurb: string; icon: string }[] = [
@@ -63,7 +63,7 @@ export function gameResult(g: Game): string {
 }
 
 const speedOf = (g: Common) => (g.tired ? 0.09 : 0.17) * (g.fast ? 6 : 1)   // px per ms
-const tiredProps = (g: Common, p: Pose): Prop[] => (g.tired ? [{ k: 'sweat', x: p.x + 34, y: headTop(p) + 16 }] : [])
+const tiredProps = (g: Common, p: Pose): Prop[] => (g.tired ? [{ k: 'sweat', x: headX(p) + 22, y: headTop(p) + 16 }] : [])
 const clampX = (x: number) => Math.max(36, Math.min(288, x))
 const runPose = (g: Common, x: number, dir: number, t: number, over: Partial<Pose> = {}) => pose({
   x, step: g.fast ? null : t / (g.tired ? 110 : 70), look: dir * 0.8, lean: dir * (g.tired ? 0.04 : 0.09),
