@@ -335,7 +335,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, scene, onClo
 
   const status = state ? STATUS[state.status] : null
   const care = (action: PetAction) => (state ? blocked(action, state) : null)
-  const reason = state ? ((state.asleep ? ['wake'] : ['treat', 'outing']) as PetAction[]).map(care).find(Boolean) ?? '' : ''
+  const reason = state ? ((state.asleep ? ['wake'] : ['treat']) as PetAction[]).map(care).find(Boolean) ?? '' : ''
 
   const line = error
     || (mode === 'game' ? gameHint
