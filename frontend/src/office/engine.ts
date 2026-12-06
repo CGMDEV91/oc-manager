@@ -67,6 +67,7 @@ export class OfficeEngine {
   private makePet(scene: Scene) {
     const pet = new Pet(scene, Date.now())
     pet.reducedMotion = this.reduced
+    pet.care = this.pet?.care ?? null
     return pet
   }
 
@@ -185,7 +186,7 @@ export class OfficeEngine {
     this.pet.tick(DT, !!waiting || chars.some((c) => !!c.act.work))
   }
 
-  /** A click on the pet pets it. */
+  /** A click on the pet pets it, and the page opens its care window. */
   stroke(point: { x: number; y: number }) {
     const at = this.pet.pixel()
     const hit = this.showPet && point.x >= at.x && point.x < at.x + 16 && point.y >= at.y && point.y < at.y + 16

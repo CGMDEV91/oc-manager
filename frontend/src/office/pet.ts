@@ -2,6 +2,7 @@
  *  does and hops when a turn is finished. It takes no tile, so it can never get in anyone's way. */
 import { Grid, key, same } from './grid'
 import { makeRng, type Rng } from './rng'
+import type { Care } from './petCare'
 import type { Pt, Scene } from './types'
 
 export type PetMood = 'sleep' | 'sit' | 'walk' | 'cheer'
@@ -72,6 +73,9 @@ export class Pet {
   private readonly spots: Pt[]
   private readonly rng: Rng
   reducedMotion = false
+  /** How it feels, from the care window: asleep it stays asleep, tired it walks slowly, happy it hops, bored it sits. */
+  care: Care | null = null
+  private nextHop = 0
 
   constructor(scene: Scene, seed = 1) {
     this.grid = new Grid(scene)
@@ -106,11 +110,16 @@ export class Pet {
     this.now += dt
     if (someoneWorks) this.quietSince = this.now
     if (this.next) {
-      this.stepT += dt / PET_T.step
+      this.stepT += dt / (PET_T.step * (this.care?.tired ? 1.8 : 1))
       if (this.stepT < 1) return
       this.pos = this.next
       this.next = null
       this.stepT = 0
+    }
+    if (this.care?.asleep) { this.mood = 'sleep'; this.path = []; return }
+    if (this.care?.happy && !this.reducedMotion && this.now >= this.nextHop) {
+      this.nextHop = this.now + 9000
+      this.cheerUntil = this.now + 700
     }
     if (this.now < this.cheerUntil) { this.mood = 'cheer'; return }
     if (this.now - this.quietSince >= PET_T.drowsy) { this.mood = 'sleep'; this.path = []; return }
@@ -123,7 +132,7 @@ export class Pet {
     }
     if (this.mood === 'walk' || this.mood === 'sleep' || this.mood === 'cheer') {
       this.mood = 'sit'
-      this.until = this.now + PET_T.rest
+      this.until = this.now + PET_T.rest * (this.care?.bored ? 3 : 1)
     } else if (this.now >= this.until && !this.reducedMotion && this.spots.length) {
       this.path = (this.grid.path(this.pos, this.rng.pick(this.spots)) ?? []).slice(0, 6)
       this.until = this.now + PET_T.rest

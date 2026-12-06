@@ -19,7 +19,7 @@ from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
 from app.security.auth import SESSION_COOKIE, require_admin, require_proxy_token
-from app.services import office_progress, quota_manager
+from app.services import office_progress, pet_care, quota_manager
 from app.services.sections import of_alias
 from app.utils import as_utc, utcnow
 
@@ -41,6 +41,7 @@ ProviderId = Annotated[str, StringConstraints(max_length=64, pattern=r"^[\p{L}\p
 Count = Annotated[int, Field(ge=0, le=10**12)]
 
 PROGRESS_KEY = "office_progress"   # counters only, see office_progress
+PET_KEY = "office_pet"   # how the pet feels: numbers and timestamps, see pet_care
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
 MAX_AGENTS = 50
@@ -141,6 +142,12 @@ async def ingest(request: Request, db: Session = Depends(get_db)):
             row = AppSetting(key=PROGRESS_KEY, value=None)
             db.add(row)
         row.value = office_progress.apply(row.value, facts, utcnow())
+        pet = db.get(AppSetting, PET_KEY)
+        if (treats := pet_care.grant(pet.value if pet else None, facts, time.time())) is not None:
+            if pet is None:
+                db.add(AppSetting(key=PET_KEY, value=treats))
+            else:
+                pet.value = treats
     return {"accepted": accepted}
 
 
@@ -241,6 +248,46 @@ def reset_progress(db: Session = Depends(get_db)):
     if row := db.get(AppSetting, PROGRESS_KEY):
         db.delete(row)
     return office_progress.public(None, utcnow())
+
+
+class PetAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["pet", "treat", "play", "rest", "wake"]
+
+
+@router.get("/pet")
+def read_pet(db: Session = Depends(get_db)):
+    row = db.get(AppSetting, PET_KEY)
+    return pet_care.public(row.value if row else None, time.time())
+
+
+@router.post("/pet/actions")
+def pet_action(body: PetAction, db: Session = Depends(get_db)):
+    now = time.time()
+    row = db.get(AppSetting, PET_KEY)
+    try:
+        state, animation = pet_care.act(row.value if row else None, body.action, now)
+    except pet_care.NotNow as reason:
+        raise HTTPException(409, str(reason)) from None
+    if row is None:
+        row = AppSetting(key=PET_KEY, value=state)
+        db.add(row)
+    else:
+        row.value = state
+    # Care achievements: counts only.
+    facts = [("pet_bond", None, state["bond"])]
+    if animation == "treat":
+        facts.append(("pet_treats", None, 1))
+    if animation in ("play", "play_tired", "exhausted"):
+        facts.append(("pet_plays", None, 1))
+    progress = db.get(AppSetting, PROGRESS_KEY)
+    if progress is None:
+        progress = AppSetting(key=PROGRESS_KEY, value=None)
+        db.add(progress)
+    progress.value = office_progress.apply(progress.value, facts, utcnow())
+    db.flush()
+    return {"state": pet_care.public(state, now), "animation": animation}
 
 
 @router.get("/agents")

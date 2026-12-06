@@ -28,7 +28,12 @@ ACHIEVEMENTS = [
     ("gatekeeper", "Gatekeeper", "25 permission requests", "permissions", "total", 25),
     ("full_house", "Full house", "3 sessions working at once", "peak", "total", 3),
     ("cast", "Full cast", "5 different agents finish a turn", "agents", "total", 5),
+    ("first_treat", "Treat time", "Give your pet a treat", "pet_treats", "total", 1),
+    ("playmate", "Playmate", "Play with your pet 10 times in one day (UTC)", "pet_plays", "day", 10),
+    ("caring_week", "Caring week", "Look after your pet on 7 days", "pet_bond", "total", 7),
+    ("best_friends", "Best friends", "Look after your pet on 30 days", "pet_bond", "total", 30),
 ]
+MAX_COUNTERS = ("peak", "pet_bond")   # the highest value is kept, not a sum
 
 
 def _fresh(now: datetime) -> dict:
@@ -58,7 +63,7 @@ def apply(stored: dict | None, facts: list[tuple], now: datetime) -> dict:
     data = deepcopy(stored) if stored else _fresh(now)   # a new object, so that the change is saved
     day = data["days"].setdefault(now.date().isoformat(), {})
     for counter, agent, amount in facts:
-        if counter == "peak":
+        if counter in MAX_COUNTERS:
             data["totals"][counter] = max(data["totals"].get(counter, 0), amount)
             continue
         if counter.startswith("tool:"):

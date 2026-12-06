@@ -8,6 +8,8 @@ import { isUnlocked } from '../office/unlocks'
 import { PHASES } from '../office/daylight'
 import { api } from '../services/api'
 import { PET_KINDS, type PetKind } from '../office/petArt'
+import { PetCare } from '../office/PetCare'
+import { careOf, loadPet, type Care, type PetState } from '../office/petCare'
 import { loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
@@ -105,6 +107,15 @@ export default function Office() {
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const progress = useProgress()
   const [sound, setSound] = useState<SoundPrefs>(loadSound)
+  const [caring, setCaring] = useState(false)
+  const care = useRef<Care | null>(null)
+  const feels = useCallback((s: PetState) => { care.current = careOf(s); if (engine.current) engine.current.pet.care = care.current }, [])
+  useEffect(() => {
+    const read = () => loadPet().then(feels, () => undefined)
+    read()
+    const timer = setInterval(read, 60_000)
+    return () => clearInterval(timer)
+  }, [feels])
   const hearing = useRef(sound)
   hearing.current = sound
   const changeSound = (next: SoundPrefs) => { setSound(next); saveSound(next) }
@@ -168,6 +179,7 @@ export default function Office() {
     const mq = reducedQuery()
     const e = new OfficeEngine(furnished.current, { reducedMotion: !!mq?.matches, looks: latest.current.looks })
     engine.current = e
+    e.pet.care = care.current
     setSessions(new Map())
     setSelected(null)
     const notifier = createNotifier((cue) => { if (hearing.current.on) play(cue, hearing.current.volume) })
@@ -222,7 +234,7 @@ export default function Office() {
   }
   const pick = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const at = point(ev)
-    if (at && engine.current?.stroke(at)) return
+    if (at && engine.current?.stroke(at)) { setCaring(true); return }
     const id = at && engine.current?.characterAt(at)
     if (id) setSelected(id)
   }
@@ -256,6 +268,7 @@ export default function Office() {
             </div>
             <input className="input w-32" aria-label="Pet name" placeholder="Pet name" maxLength={12} value={prefs.petName} disabled={!loaded}
               onChange={(e) => change({ ...latest.current, petName: e.target.value.replace(/[^A-Za-z0-9 _-]/g, '') })} />
+            <button type="button" className="btn btn-sm" disabled={!prefs.pet} onClick={() => setCaring(true)}>Look after it</button>
           </>}
           <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
             onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm office</label>
@@ -317,6 +330,9 @@ export default function Office() {
           <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
         </div>
       </Card>}
+      {caring && prefs.pet && (
+        <PetCare kind={prefs.petKind} name={prefs.petName} reduced={!!reducedQuery()?.matches} onClose={() => setCaring(false)} onChange={feels} />
+      )}
     </Page>
   )
 }

@@ -383,3 +383,18 @@ is uppercase only.
 - "Copy for a model" puts a prompt and the files on the clipboard, saying the files are data to analyse. "Import an edited copy" reads the files back, shows the line differences and puts them in the editor. Nothing is sent by the app. Instead of a separate fork, the edits are saved to the installed copy; updating replaces them, and the window says so.
 
 **Verified:** Claude Code 2.1.335 ran a Read tool round trip through the translation against a simulated provider. **Not verified:** real Gemini, OpenRouter or OpenAI answers to Claude Code, images, and long sessions.
+
+## ADR-035: Looking after the Office pet
+
+- Context: the pet only walked, slept and showed hearts. The user wanted a small Tamagotchi-like care game: bars,
+  treats, play that tires it, sleep that takes time, and animations for each action (docs/pet-care-plan.md).
+- Decision: mood, energy, fullness and bond are kept on the server (`office_pet`, numbers and timestamps only) and
+  computed from the time passed by pure functions in `pet_care.py`. Mood and fullness never go below 25, time away
+  counts at most 2 hours, energy recovers in real time. At 0 energy it sleeps until 60 (about 30 minutes). Treats come
+  only from finished work facts (turns, skills, recovered 429s), 10 a day and 20 in stock. A care window (click the pet
+  or "Look after it") shows the bars and plays an animation for each action. Every species gets every animation from
+  its own four frames: eyes are redrawn as lines or arches, the rest is movement and props drawn in code. The room pet
+  follows the state (asleep, slow when tired, hops when happy, sits when bored). Four care achievements, none about
+  tokens.
+- Consequences: no new dependency and no new art files. Never sick, never dies, no notifications. Reduced motion shows
+  one still moment of each action.
