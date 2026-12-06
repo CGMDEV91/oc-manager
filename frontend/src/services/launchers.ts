@@ -69,3 +69,39 @@ Write-Host "Done: '${title}' is on your desktop and works in $($pick.SelectedPat
 }
 `
 }
+
+/** A folder typed by the user, as a literal: PowerShell also reads typographic quotes as single quotes. */
+const psLiteral = (v: string) => `'${v.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`
+const shLiteral = (v: string) => `'${v.replaceAll("'", `'\\''`)}'`
+const oneLine = (v: string) => v.replace(/[\r\n]+/g, ' ').trim().replace(/^"(.*)"$/, '$1')
+
+/** One paste into PowerShell that starts Claude Code with the model, here or in `folder`. The variables it sets are
+ *  put back when Claude closes, so the same terminal then uses the subscription again. */
+export function windowsCommand(app: AppInfo, model: string, folder = ''): string {
+  const where = oneLine(folder)
+  return `& {
+${where ? `Set-Location -LiteralPath ${psLiteral(where)} -ErrorAction Stop\n` : ''}$old = @{}
+function keep($n) { if (-not $old.ContainsKey($n)) { $old[$n] = [Environment]::GetEnvironmentVariable($n) } }
+try {
+keep 'ANTHROPIC_API_KEY'; keep 'ANTHROPIC_BASE_URL'; keep 'FAM_CLAUDE_SETTINGS'; keep 'WSLENV'
+$env:ANTHROPIC_API_KEY = $null; $env:ANTHROPIC_BASE_URL = $null; $env:FAM_CLAUDE_SETTINGS = $null
+foreach ($line in (wsl.exe -d ${app.distro} -- bash -lic "'${app.node}' '${app.dir}/scripts/oc-manager.mjs' claude env --model ${model}")) {
+  $p = $line -split '\\|', 3
+  if ($p[0] -eq 'FAMENV') { keep $p[1]; Set-Item "env:$($p[1])" $p[2] }
+}
+if (-not $env:ANTHROPIC_BASE_URL) { Write-Host 'Could not get the settings. Check that the app is running and the model is enabled.'; return }
+$extra = @()
+if ($env:FAM_CLAUDE_SETTINGS) { $extra = '--settings', $env:FAM_CLAUDE_SETTINGS; $env:WSLENV = "$($env:WSLENV):FAM_OFFICE_URL:FAM_API_TOKEN:ANTHROPIC_MODEL" }
+claude @extra
+} finally {
+foreach ($n in @($old.Keys)) { [Environment]::SetEnvironmentVariable($n, $old[$n]) }
+}
+}
+`
+}
+
+/** The same for a terminal of Linux or WSL. */
+export function shellCommand(app: AppInfo, model: string, folder = ''): string {
+  const where = oneLine(folder)
+  return `${where ? `cd ${shLiteral(where)} && ` : ''}'${app.node}' '${app.dir}/scripts/oc-manager.mjs' claude --model ${model}`
+}

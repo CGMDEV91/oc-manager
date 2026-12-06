@@ -5,7 +5,7 @@ import { Icon } from '../components/icons'
 import { ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
-import { save, shellLauncher, windowsShortcut, type AppInfo } from '../services/launchers'
+import { save, shellCommand, shellLauncher, windowsCommand, windowsShortcut, type AppInfo } from '../services/launchers'
 
 const APP = 'node scripts/oc-manager.mjs claude'
 
@@ -42,6 +42,7 @@ function Row({ a, selected, onSelect, onUse }: { a: Alias; selected: boolean; on
 
 const INSTALLERS = [
   { value: 'windows', label: 'Windows: shortcut on the desktop (recommended)' },
+  { value: 'terminal', label: 'Windows: command for a terminal' },
   { value: 'linux', label: 'Linux or WSL: launcher script' },
   { value: 'skill', label: 'Your normal Claude: ask another model only when you want' },
 ] as const
@@ -49,16 +50,35 @@ type Installer = typeof INSTALLERS[number]['value']
 
 /** What to do for the chosen kind of installer. */
 function Install({ kind, app, model }: { kind: Installer; app: AppInfo; model: Alias }) {
+  const [folder, setFolder] = useState('')
+  const where = (example: string) => (
+    <label className="block">
+      <span className="mb-1 block font-semibold">Project folder (optional)</span>
+      <input className="input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={example} />
+      <span className="muted block text-xs">{folder.trim() ? 'Claude Code will start in this folder.' : 'Empty: Claude Code starts in the folder where your terminal is.'}</span>
+    </label>
+  )
   if (kind === 'linux') return (
     <>
-      <p>Claude Code must be installed there. Download the launcher, put it in your project folder and run <code className="break-all">bash claude-{model.alias_id}.sh</code></p>
-      <button type="button" className="btn btn-primary self-start" onClick={() => save(`claude-${model.alias_id}.sh`, shellLauncher(app, model.alias_id))}><Icon name="download" size={14} />Download launcher</button>
+      <p>Claude Code must be installed there. Copy the command and run it in a terminal: Claude Code starts with <b>{model.display_name}</b>.</p>
+      {where('/home/you/my-project')}
+      <CopyButton key={`sh-${model.alias_id}-${folder}`} primary label="Copy command" text={shellCommand(app, model.alias_id, folder)} />
+      <p>Or download a launcher, put it in your project folder and run <code className="break-all">bash claude-{model.alias_id}.sh</code></p>
+      <button type="button" className="btn self-start" onClick={() => save(`claude-${model.alias_id}.sh`, shellLauncher(app, model.alias_id))}><Icon name="download" size={14} />Download launcher</button>
     </>
   )
   if (kind === 'skill') return (
     <p>You stay on your subscription. Run <code className="break-all">{APP} delegate install</code> once in the app's folder, then ask Claude, for example, "ask another model to review this". It is not tied to the selected model.</p>
   )
-  if (!app.distro) return <p>The Windows shortcut needs this app to run in WSL.</p>
+  if (!app.distro) return <p>This option needs the app to run in WSL.</p>
+  if (kind === 'terminal') return (
+    <>
+      <p>Copy the command, paste it into <b>PowerShell</b> and press <b>Enter</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
+      {where('C:\\Users\\you\\my-project')}
+      <CopyButton key={`ps-${model.alias_id}-${folder}`} primary label="Copy command" text={windowsCommand(app, model.alias_id, folder)} />
+      <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running.</p>
+    </>
+  )
   return (
     <>
       <p>Press the button, open <b>PowerShell</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>

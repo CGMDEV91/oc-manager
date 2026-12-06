@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import ClaudeCode from '../pages/ClaudeCode'
+import { shellCommand, windowsCommand } from '../services/launchers'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -26,6 +27,12 @@ it('enables a model and offers its shortcut without leaving the page', async () 
   fireEvent.click(second)
   expect(first.getAttribute('aria-expanded')).toBe('false')
   expect(screen.getByRole('button', { name: 'Copy command' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'terminal' } })
+  expect(screen.getByRole('textbox')).toBeTruthy()
+  const app = { dir: '/home/a/app', node: '/usr/bin/node', distro: 'Ubuntu' }
+  expect(windowsCommand(app, 'flash', "C:\\it's")).toContain("Set-Location -LiteralPath 'C:\\it''s'")
+  expect(windowsCommand(app, 'flash')).not.toContain('Set-Location')
+  expect(shellCommand(app, 'flash', "/a b")).toBe("cd '/a b' && '/usr/bin/node' '/home/a/app/scripts/oc-manager.mjs' claude --model flash")
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'linux' } })
   expect(screen.getByRole('button', { name: 'Download launcher' })).toBeTruthy()
   expect(sent[0]).toMatchObject({ url: expect.stringContaining('/aliases/3/claude-code'), body: { enabled: true } })
