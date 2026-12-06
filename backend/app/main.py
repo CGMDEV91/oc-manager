@@ -25,7 +25,7 @@ from app.security.crypto import CredentialCipher
 from app.security.headers import SecurityHeadersMiddleware
 from app.security.rate_limit import LoginLimiter
 from app.security.redaction import register_secret
-from app.services import opencode_sync, background, notification_service, ui_settings
+from app.services import opencode_sync, background, notification_service, retention, ui_settings
 from app.services.notification_service import WebhookNotifier
 from app.services.office_hub import OfficeHub
 from app.services.anthropic_bridge import Bridge
@@ -72,6 +72,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result = opencode_sync.sync(s, settings)
         if not result.ok:
             log(logger, logging.WARNING, "opencode_sync_failed", error=result.error)
+        with session_scope() as s:
+            log(logger, logging.INFO, "logs_pruned", mode=retention.mode_of(s), **retention.prune(s, at_start=True))
         tasks = background.start(settings, app.state.cipher, app.state.http)
         log(logger, logging.INFO, "started", host=settings.host, port=settings.port,
             recovery_interval_s=settings.recovery_interval_s, webhook_enabled=settings.webhook_enabled)

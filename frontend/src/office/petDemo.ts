@@ -43,17 +43,14 @@ function statusOf(s: Inner): PetStatus {
 const stageOf = (bond: number): PetState['stage'] => GROW_DAYS.reduce<PetState['stage']>((stage, [name, days]) => (bond >= days ? (name as PetState['stage']) : stage), 'baby')
 const pendingGrowth = (s: Inner) => (GROW_DAYS.find(([name, days]) => s.bond >= days && !(name in s.looks))?.[0] ?? null) as PetState['can_grow']
 
-/** The one practice pet of the page: the Office room and the care window show the same one, so both sleep and wake together. */
+/** The one practice pet of the page: the Office room and the care window show the same one, so both sleep and wake
+ * together. It lives only while you stay in Demo on the Office page: nothing is saved, and switching to Live, leaving
+ * the page or restarting starts a fresh one. Only the Live pet keeps its progress. */
 let shared: DemoPet | null = null
-const STORE = 'fam-practice-pet'
-/** The practice pet remembers itself in this browser (stars, tricks, what it wears...), so closing the window or the page keeps it. */
-export const practicePet = () => {
-  if (!shared) {
-    shared = new DemoPet()
-    try { const saved = localStorage.getItem(STORE); if (saved) shared.restore(JSON.parse(saved)) } catch { /* nothing saved, or unreadable */ }
-    shared.onSave = (snapshot) => { try { localStorage.setItem(STORE, JSON.stringify(snapshot)) } catch { /* storage is full or blocked */ } }
-  }
-  return shared
+export const practicePet = () => (shared ??= new DemoPet())
+export const resetPracticePet = () => {
+  shared = null
+  try { localStorage.removeItem('fam-practice-pet') } catch { /* storage blocked */ }   // older versions saved it
 }
 
 export class DemoPet {
@@ -77,11 +74,7 @@ export class DemoPet {
       const after = levelOf(s.xp[s.active])[0]
       if (after > before) { const stars = LEVEL_STARS * (after - before); s.stars += stars; s.levelUp = { kind: s.active, level: after, stars, at: now } }
     }
-    this.onSave?.(this.s)
   }
-  /** Called after every change, with what to keep. */
-  onSave: ((snapshot: unknown) => void) | null = null
-  restore(snapshot: Partial<Inner>) { Object.assign(this.s, snapshot, { at: this.clock() }) }
   private rate() { return SLEEP_GAIN_PER_MIN * (this.s.tucked ? 1.5 : this.s.planned ? 1.25 : 1) }
   private wake() { Object.assign(this.s, { asleep: false, tucked: false, planned: false, lullaby: 0, napEnd: 0 }) }
   private mark(name: string) { this.s.milestones[name] ??= new Date(this.clock() * 1000).toISOString().slice(0, 10) }
@@ -240,7 +233,6 @@ export class DemoPet {
       }
     }
     if (['play', 'trick', 'outing'].includes(action) && (action !== 'play' || game)) s.bond += 3   // it ages quickly here
-    this.onSave?.(this.s)
     return { state: this.state(), animation, result }
   }
 }

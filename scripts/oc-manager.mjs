@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOST = process.platform === 'win32' ? 'windows' : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
@@ -212,14 +213,51 @@ async function claude() {
   return child.status ?? 1
 }
 
+/** The code changed since the containers were built (a git pull, a new download): check the requirements again, keep a
+ *  copy of the database, rebuild, and say what is new. The backend migrates the database by itself when it starts.
+ *  Returns an exit code (0 when it worked). */
+async function applyUpdate(before) {
+  const version = currentVersion(ROOT)
+  console.log(`\n${bold(before ? `Updating OC Manager ${before.version ?? ''} -> ${version}` : `Preparing OC Manager ${version}`)}\n`)
+  const found = await checks({ running: true })
+  if (found.some((c) => c.status === 'missing')) {
+    printChecks(found)
+    printFixes(found)
+    fail('This version needs the items above. Install them, open a new terminal and run oc-manager start again. Nothing was changed.')
+    return 1
+  }
+  // A copy of the database as it was, in case anything goes wrong: stopped first so the copy is complete.
+  const db = path.join(ROOT, 'data', 'fam.db')
+  if (fs.existsSync(db)) {
+    compose('stop', 'backend')
+    const dir = path.join(ROOT, 'backups', `before-update-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}`)
+    fs.mkdirSync(dir, { recursive: true })
+    for (const f of ['fam.db', 'fam.db-wal', 'fam.db-shm']) if (fs.existsSync(path.join(ROOT, 'data', f))) fs.copyFileSync(path.join(ROOT, 'data', f), path.join(dir, f))
+    ok(`Database copied to ${dir}`)
+  }
+  if (compose('up', '-d', '--build', '--wait')) { fail('The update could not be built or started (see above). Your data is untouched; the copy is in backups/.'); return 1 }
+  writeState(ROOT)
+  ok(`Updated to ${version}. The database was migrated automatically.`)
+  const news = whatsNew(ROOT, before?.version)
+  if (news.length) {
+    console.log(`\n${bold("What's new")}`)
+    for (const n of news) { console.log(`  ${cyan(n.title)}`); for (const l of n.lines) console.log(`    ${l}`) }
+  }
+  console.log(dim('\n  Restart OpenCode (and Claude Code) so they load the updated plugin and model list.\n'))
+  return 0
+}
+
 const COMMANDS = {
-  start: ['Start the proxy and the dashboard (installs it the first time), then show a summary', async () => {
+  start: ['Start the proxy and the dashboard (installs it the first time, applies an update), then show a summary', async () => {
     if (!env.FAM_MASTER_KEY) {   // never installed here: the installer sets it up and starts it
       console.log(`${bold('OC Manager is not installed yet.')} Starting the installer...\n`)
       return sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])
     }
     ensureDirs()
-    if (compose('up', '-d', '--wait')) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
+    const before = readState(ROOT)
+    if (!before || before.code !== fingerprint(ROOT)) {
+      if (await applyUpdate(before)) return 1
+    } else if (compose('up', '-d', '--wait')) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -302,10 +340,11 @@ const COMMANDS = {
     if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
     return action()
   }],
-  update: ['Pull the latest version and rebuild', () => {
-    if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) return 1
+  update: ['Download the latest version (git pull) and apply it', async () => {
+    if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) { fail('git pull failed: see above. Nothing was changed.'); return 1 }
     ensureDirs()
-    return compose('up', '-d', '--build', '--wait')
+    if (readState(ROOT)?.code === fingerprint(ROOT)) { ok(`Already up to date (version ${currentVersion(ROOT)}).`); return compose('up', '-d', '--wait') }
+    return applyUpdate(readState(ROOT))
   }],
   setup: ['Run the installer (first install, reconfigure)', () =>
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])],

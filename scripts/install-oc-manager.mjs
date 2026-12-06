@@ -11,6 +11,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { writeState } from './version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENV_FILE = path.join(ROOT, '.env')
@@ -263,7 +264,11 @@ async function main() {
     const found = await checks({ ports: [port(), readEnv().FAM_DASHBOARD_PORT || '8788'], running: up })
     printChecks(found)
     const ready = printFixes(found)
-    if (!ready && !CHECK) { fail('Nothing was changed. Fix the items above and run the installer again.'); return 1 }
+    if (!ready && !CHECK) {
+      fail('Nothing was changed. Install the items above, then close this terminal and open a new one (so it finds them) and run the installer again:')
+      console.log(`      ${HOST === 'windows' ? 'install-oc-manager.cmd' : './install-oc-manager.sh'}`)
+      return 1
+    }
   }
 
   step('Looking for OpenCode')
@@ -349,6 +354,7 @@ async function main() {
   const compose = spawnSync('docker', ['compose', 'up', '-d', '--build', '--wait'], { cwd: ROOT, stdio: 'inherit' })
   if (compose.status !== 0) { fail('docker compose failed (see the output above)'); return 1 }
   ok('Backend and dashboard healthy')
+  writeState(ROOT)   // oc-manager start rebuilds only when the code changes after this
   env = readEnv()
 
   step('Dashboard administrator')

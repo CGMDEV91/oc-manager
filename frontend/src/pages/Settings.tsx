@@ -10,8 +10,15 @@ type S = {
   host: string; port: number; public_base_url: string; timezone: string; opencode_config_path: string
   opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
   quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
-  limit_error_status_long: number
+  limit_error_status_long: number; log_retention: Retention
 }
+
+type Retention = 'session' | '7d' | '30d'
+const RETENTION: { value: Retention; label: string }[] = [
+  { value: 'session', label: 'Clear every time the app starts' },
+  { value: '7d', label: 'Keep 7 days (default)' },
+  { value: '30d', label: 'Keep 30 days' },
+]
 
 export default function Settings() {
   const { data, error, reload } = useLoad<S>('/settings')
@@ -19,6 +26,7 @@ export default function Settings() {
   const [filename, setFilename] = useState('')
   const [thresholds, setThresholds] = useState('')
   const [muted, setMuted] = useState<string[]>([])
+  const [retention, setRetention] = useState<Retention>('7d')
   const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -27,6 +35,7 @@ export default function Settings() {
     setFilename(data.opencode_config_filename)
     setThresholds(data.quota_thresholds.join(', '))
     setMuted(data.muted_kinds)
+    setRetention(data.log_retention ?? '7d')
   }, [data])
 
   async function run(fn: () => Promise<string>) {
@@ -38,7 +47,7 @@ export default function Settings() {
   }
   const save = () => run(async () => {
     await api('/settings', 'PUT', {
-      opencode_format: format, opencode_config_filename: filename, muted_kinds: muted,
+      opencode_format: format, opencode_config_filename: filename, muted_kinds: muted, log_retention: retention,
       quota_thresholds: thresholds.split(',').map((t) => Number(t.trim())).filter(Boolean),
     })
     await reload()
@@ -87,6 +96,11 @@ export default function Settings() {
           </Card>
           <Card title="Notifications" help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>
+            <div className="mt-3 max-w-xs">
+              <Field label="Keep logs" hint="Events and failed requests in Logs. Successful requests and usage are always kept.">
+                <Select label="Keep logs" value={retention} onChange={(v) => setRetention(v as Retention)} options={RETENTION} />
+              </Field>
+            </div>
             <fieldset className="mt-3">
               <legend className="mb-1 text-xs font-semibold">Notify me about</legend>
               <div className="grid gap-1 md:grid-cols-3 capitalize">

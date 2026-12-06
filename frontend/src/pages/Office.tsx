@@ -9,7 +9,7 @@ import { PHASES } from '../office/daylight'
 import { api } from '../services/api'
 import { PET_KINDS, type PetKind } from '../office/petArt'
 import { PetCare } from '../office/PetCare'
-import { practicePet } from '../office/petDemo'
+import { practicePet, resetPracticePet } from '../office/petDemo'
 import { careOf, loadPet, petAction, type Care, type PetState } from '../office/petCare'
 import { PetPicker } from '../office/PetPicker'
 import { loadView, saveView, type View } from '../office/view'
@@ -120,6 +120,8 @@ export default function Office() {
     const done = mode === 'demo' ? Promise.resolve(practicePet().act('adopt', { option: kind }).state) : petAction('adopt', { option: kind }).then((r) => r.state)
     return done.then(feels, () => undefined)
   }, [mode, feels])
+  // Demo never keeps anything: a fresh practice pet each time Demo is chosen, and none left after the page.
+  useEffect(() => { resetPracticePet(); return resetPracticePet }, [mode])
   useEffect(() => {
     // The room pet follows the care window: the real pet in Live, the practice pet in Demo.
     const read = () => (mode === 'demo' ? Promise.resolve(practicePet().state()) : loadPet()).then(feels, () => undefined)
@@ -314,17 +316,13 @@ export default function Office() {
           </section>
           <section className="office-group" aria-label="Office">
             <h3 className="office-group-title">Office</h3>
-            <div className="office-group-row">
-              <div className="w-44">
-                <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
-                  options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
-              </div>
-              <div className="w-44">
-                <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
-                  options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
-              </div>
-              <SoundControl value={sound} onChange={changeSound} />
+            <div className="office-group-fields">
+              <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
+                options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
+              <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
+                options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
             </div>
+            <SoundControl value={sound} onChange={changeSound} />
             <p className="muted text-xs">The place, its light and sounds. The pet lives in the same scene.</p>
           </section>
           <section className="office-group" aria-label="Pet">

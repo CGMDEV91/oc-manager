@@ -14,7 +14,7 @@ from app.models import Account, AppSetting, NotificationKind, QuotaState, Severi
 from app.models.provider import AccountStatus
 from app.providers.registry import get_adapter
 from app.security.crypto import CredentialCipher
-from app.services import notification_service, quota_manager
+from app.services import notification_service, quota_manager, retention
 from app.utils import as_utc, utcnow
 
 logger = logging.getLogger("fam.background")
@@ -115,6 +115,11 @@ async def _loop(interval_s: int, fn, name: str, initial_delay_s: int | None = No
             log(logger, logging.ERROR, "background_task_failed", task=name, error=f"{type(exc).__name__}: {exc}")
 
 
+async def run_prune_once() -> dict:
+    with session_scope() as s:
+        return retention.prune(s)
+
+
 def start(settings: Settings, cipher: CredentialCipher, client: httpx.AsyncClient) -> list[asyncio.Task]:
     tasks = []
     if settings.recovery_interval_s > 0:
@@ -124,4 +129,5 @@ def start(settings: Settings, cipher: CredentialCipher, client: httpx.AsyncClien
         tasks.append(asyncio.create_task(_loop(settings.model_discovery_interval_s,
                                                lambda: run_discovery_once(cipher, client), "discovery",
                                                initial_delay_s=30)))
+    tasks.append(asyncio.create_task(_loop(3600, run_prune_once, "log_retention")))
     return tasks

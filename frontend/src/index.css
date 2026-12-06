@@ -340,6 +340,8 @@ body {
 .office-bar { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .office-group { display: flex; flex-direction: column; gap: .45rem; padding: .6rem .75rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); min-width: 0; }
 .office-group-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.office-group-fields { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.office-group-fields > * { min-width: 0; }
 .office-group-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .office-level { margin-left: .4rem; padding: 0 .4rem; border-radius: 999px; background: #5fbf6a; color: #10301a; font-size: 11px; font-weight: 800; }
 .seg { display: inline-flex; padding: 2px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-solid); }

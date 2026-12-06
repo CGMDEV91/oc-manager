@@ -279,3 +279,16 @@ it('only the active practice pet learns from finished work, each kind keeps its 
   expect(pet.state().levels).toEqual({ cat: 2, dog: 1 })
   expect(() => pet.act('adopt', { option: 'dragon' })).toThrow()
 })
+
+it('the practice pet is never saved: a reset (Live, leaving the page, restarting) starts a fresh one', async () => {
+  const { practicePet, resetPracticePet } = await import('../office/petDemo')
+  localStorage.setItem('fam-practice-pet', '{"stars":99}')   // left by an older version
+  resetPracticePet()
+  const first = practicePet()
+  first.act('adopt', { option: 'dog' })
+  expect(practicePet()).toBe(first)   // the room and the care window share it meanwhile
+  resetPracticePet()
+  expect(practicePet()).not.toBe(first)
+  expect(practicePet().state().active).not.toBe('dog')
+  expect(localStorage.getItem('fam-practice-pet')).toBeNull()
+})

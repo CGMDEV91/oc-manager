@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import NotificationKind
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
-from app.services import backup, opencode_sync, ui_settings
+from app.services import backup, opencode_sync, retention, ui_settings
 from app.utils import utcnow
 
 router = APIRouter(prefix="/api", tags=["settings"], dependencies=[Depends(require_admin)])
@@ -25,6 +25,7 @@ class SettingsUpdate(BaseModel):
     muted_kinds: list[NotificationKind] | None = None
     office_plugin: bool | None = Field(None, description="takes effect on the next OpenCode sync")
     claude_bridge: bool | None = None
+    log_retention: Literal["session", "7d", "30d"] | None = Field(None, description="how long Logs keeps entries")
 
     @field_validator("opencode_config_filename")
     @classmethod
@@ -53,6 +54,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "quota_thresholds": settings.quota_thresholds, "office_plugin": settings.office_plugin,
             "claude_bridge": settings.claude_bridge,
             "muted_kinds": stored.get("muted_kinds", []),
+            "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}
 
 

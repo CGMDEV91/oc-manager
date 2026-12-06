@@ -470,7 +470,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, scene, onClo
           <li>It never gets sick, and nothing bad happens while you are away.</li>
         </ul>
       </details>
-      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that is remembered in this browser only; your real pet is not touched. It ages quickly, and walks and lessons have no waiting time.</p>}
+      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that is not saved. It starts over when you switch to Live, leave the page or restart; your real pet is not touched. It ages quickly, and walks and lessons have no waiting time.</p>}
     </Modal>
   )
 }
