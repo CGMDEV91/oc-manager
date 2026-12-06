@@ -24,7 +24,7 @@ describe('office pet', () => {
     expect(pet.mood).toBe('sleep')
     const seen = new Set<string>()
     run(pet, 20_000, true, () => seen.add(pet.mood))
-    expect([...seen].sort()).toEqual(['sit', 'walk'])
+    expect(seen.has('sit') && seen.has('walk')).toBe(true)   // it may also nap on a desk
     pet.cheer()
     run(pet, 500, false)
     expect(pet.mood).toBe('cheer')
@@ -44,6 +44,51 @@ describe('office pet', () => {
     const start = { ...pet.pos }
     run(pet, 20_000, true)
     expect(pet.pos).toEqual(start)
+  })
+})
+
+describe('office pet behaviour', () => {
+  const awake = { asleep: false, tired: false, happy: false, bored: false }
+
+  it('follows the care window: awake there is awake here, asleep there is asleep here', () => {
+    const pet = new Pet(SCENES[0], 3)
+    pet.care = awake
+    const seen = new Set<string>()
+    run(pet, 30_000, false, () => seen.add(pet.mood))   // nobody works, and it still does not doze off
+    expect(seen.has('sleep') && !pet.onDesk).toBe(false)
+    pet.care = { ...awake, asleep: true }
+    run(pet, 200, false)
+    expect(pet.mood).toBe('sleep')
+    pet.care = awake
+    run(pet, 100, false)
+    if (!pet.onDesk) expect(pet.mood).not.toBe('sleep')   // (a nap on a desk is its own idea)
+  })
+
+  it.each(SCENES.map((s) => [s.id, s] as const))('%s: climbs on desks, chases its tail and runs laps, and hops down again', (_, scene) => {
+    const pet = new Pet(scene, 11)
+    pet.care = awake
+    const grid = new Grid(scene)
+    let desk = 0, spin = 0, zoom = 0, nap = 0
+    run(pet, 20 * 60_000, true, () => {
+      expect(grid.isFloor(pet.pos)).toBe(true)
+      if (pet.onDesk) { desk++; if (pet.mood === 'sleep') nap++ }
+      if (pet.silly === 'spin') spin++
+      if (pet.silly === 'zoom') zoom++
+    })
+    expect(desk).toBeGreaterThan(0)
+    expect(spin).toBeGreaterThan(0)
+    expect(zoom).toBeGreaterThan(0)
+    expect(nap).toBeGreaterThan(0)
+    expect(pet.pixel().y).toBeDefined()
+  })
+
+  it('a sleeping care state brings it down from nothing: it sleeps where it is', () => {
+    const pet = new Pet(SCENES[0], 4)
+    pet.care = awake
+    run(pet, 5 * 60_000, true)
+    pet.care = { ...awake, asleep: true }
+    run(pet, 500, true)
+    expect(pet.mood).toBe('sleep')
   })
 })
 

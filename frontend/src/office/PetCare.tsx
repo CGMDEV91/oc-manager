@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/modal'
 import { PET_KINDS, type PetKind } from './petArt'
 import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetReply, type PetState } from './petCare'
-import { DemoPet } from './petDemo'
+import { practicePet, type DemoPet } from './petDemo'
 import { FOODS, ITEMS, itemLabel, MILESTONES, PLACE_LABEL, SLOTS, STAGE_LABEL, TRICKS, type Slot } from './petShop'
 import { playPet, unlockAudio, type PetCue, type SoundPrefs } from './sounds'
 import { DURATION, drawView, GROWTH, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
@@ -43,7 +43,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
 }) {
   // In the Office demo a practice pet in the browser stands in for the real one.
   const practice = useRef<DemoPet | null>(null)
-  if (demo && !practice.current) practice.current = new DemoPet()
+  if (demo && !practice.current) practice.current = practicePet()
   const source = useRef({
     load: () => (practice.current ? Promise.resolve(practice.current.state()) : loadPet()),
     act: (action: PetAction, o: Opts = {}): Promise<PetReply> => {
@@ -307,14 +307,14 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
 
   const status = state ? STATUS[state.status] : null
   const care = (action: PetAction) => (state ? blocked(action, state) : null)
-  const reason = state ? (['treat', 'play', 'wake', 'tuck', 'milk', 'outing'] as PetAction[]).map(care).find(Boolean) ?? '' : ''
+  const reason = state ? ((state.asleep ? ['wake'] : ['treat', 'outing']) as PetAction[]).map(care).find(Boolean) ?? '' : ''
 
   const line = error
     || (mode === 'game' ? gameHint
       : mode === 'play' ? note || 'Choose a game. A finished game is one play round and earns stars.'
         : mode === 'food' ? `Choose a treat. ${state?.favourite ? `Its favourite is ${foodLabel(state.favourite)}.` : 'Its favourite is found by trying.'}`
           : mode === 'tricks' ? note || 'Draw on the screen: down Sit, up High five, sideways Bow, circle Spin, zigzag Roll over.'
-            : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Pick a kind, then an item to buy or wear it. Games earn stars.`
+            : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Pick a kind, then an item to buy or wear it. Finish games under Play to earn stars.`
               : mode === 'grow' ? 'It can grow up! Compare the two looks, then choose one.'
                 : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
   hud.current = {
@@ -407,7 +407,18 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       </div>
       <div className="pet-pads" role="group" aria-label={mode === 'play' ? 'Choose a game' : mode === 'shop' ? 'Kinds of things to wear' : 'Actions'}>{pads}</div>
       {items && <div className="pet-pads" role="group" aria-label="Items">{items}</div>}
-      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that lives only in this page. Nothing is saved. It ages quickly, and walks and lessons have no waiting time.</p>}
+      <details className="pet-help">
+        <summary>How does it work?</summary>
+        <ul>
+          <li><b>Stars</b> (★): finish a game under <b>Play</b> and you get 1 to 3 stars, by how well you did. A <b>Walk</b> can also find some. Spend them in the <b>Shop</b> on hats, neck, glasses, rooms and toys. They never come from tokens.</li>
+          <li><b>Treats</b> come from your team's finished work (turns, skills, recovered errors), up to 10 a day. Feed it with <b>Treat</b>; try the three foods to find its favourite.</li>
+          <li><b>Energy</b>: playing tires it. With none left it falls asleep. <b>Tuck in</b> and <b>Warm milk</b> shorten its sleep.</li>
+          <li><b>Rest</b> puts it to sleep, in the room too. If it was not tired it wakes by itself after 5 to 20 minutes; you can also <b>Wake up</b>.</li>
+          <li><b>Tricks</b>: draw a shape on the screen (down, up, sideways, circle, zigzag). <b>Stroke</b> it with the pointer; the head, cheeks and body each react differently.</li>
+          <li>It never gets sick, and nothing bad happens while you are away.</li>
+        </ul>
+      </details>
+      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that is remembered in this browser only; your real pet is not touched. It ages quickly, and walks and lessons have no waiting time.</p>}
     </Modal>
   )
 }

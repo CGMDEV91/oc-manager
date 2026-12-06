@@ -57,7 +57,8 @@ export const minutes = (s: number) => Math.max(1, Math.round(s / 60))
 export function blocked(action: PetAction, s: PetState): string | null {
   if ((action === 'treat' || action === 'play' || action === 'outing' || action === 'trick') && s.asleep) return 'It is sleeping.'
   if (action === 'treat' && s.treats <= 0) return 'No treats yet: they come from finished work.'
-  if (action === 'wake' && !s.can_wake) return `Too tired to wake up yet. About ${minutes(s.wakes_in_s ?? 0)} min.`
+  if (action === 'wake' && !s.asleep) return 'It is already awake.'
+  if (action === 'wake' && !s.can_wake) return `It needs to rest a little more before you can wake it: about ${minutes(s.wakes_in_s ?? 0)} min.`
   if (action === 'tuck' && s.tucked) return 'It is already tucked in.'
   if (action === 'milk' && s.treats < 2) return 'Warm milk costs 2 treats: they come from finished work.'
   if (action === 'milk' && s.milk_in_s > 0) return `It had warm milk lately. Again in about ${minutes(s.milk_in_s)} min.`

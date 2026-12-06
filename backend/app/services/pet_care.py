@@ -17,6 +17,7 @@ SLEEP_GAIN_PER_MIN = 2.0
 AWAKE_GAIN_PER_MIN = 0.5
 WAKE_AFTER_EXHAUSTED = 60.0  # an exhausted pet sleeps until this much energy (about 30 min from 0)
 TIRED = 30.0
+NAP_MIN_S, NAP_MAX_S = 5 * 60, 20 * 60   # a rested pet put to sleep wakes by itself after somewhere in between
 MIN_NAP_S = 10 * 60          # a pet sent to rest sleeps at least this long before it wakes up by itself
 
 PET_MOOD, PET_COOLDOWN_S = 3.0, 10
@@ -42,9 +43,10 @@ LULLABY_PER_TURN, LULLABY_CAP = 3.0, 30.0
 
 # Looks only. Prices are in stars, which come from finished games.
 ITEMS: dict[str, tuple[str, int]] = {
-    "hat_cap": ("hat", 10), "hat_party": ("hat", 15), "hat_crown": ("hat", 25),
-    "neck_bow": ("neck", 8), "neck_scarf": ("neck", 12),
-    "face_round": ("face", 12), "face_shades": ("face", 20),
+    "hat_cap": ("hat", 10), "hat_party": ("hat", 15), "hat_crown": ("hat", 25), "hat_wizard": ("hat", 20),
+    "hat_chef": ("hat", 12), "hat_halo": ("hat", 30), "hat_flower": ("hat", 12),
+    "neck_bow": ("neck", 8), "neck_scarf": ("neck", 12), "neck_bell": ("neck", 8), "neck_tie": ("neck", 10),
+    "face_round": ("face", 12), "face_shades": ("face", 20), "face_heart": ("face", 15), "face_star": ("face", 15),
     "room_garden": ("room", 20), "room_beach": ("room", 20), "room_space": ("room", 30),
     "toy_duck": ("toy", 10), "toy_plush": ("toy", 15),
 }
@@ -75,6 +77,13 @@ def _sleep_rate(s: dict) -> float:
 
 def _wake(s: dict) -> None:
     s["asleep"], s["tucked"], s["planned"], s["lullaby"] = False, False, False, 0.0
+    s["nap_end"] = None
+
+
+def _nap_length(now: float) -> int:
+    """How long a nap lasts when the pet was not worn out: 5 to 20 minutes, picked from the time it lay down (so a fake
+    clock in the tests gives the same answer every time)."""
+    return NAP_MIN_S + (int(now * 1000) * 2654435761) % (NAP_MAX_S - NAP_MIN_S + 1)
 
 
 def _mark(s: dict, name: str, now: float) -> None:
@@ -108,6 +117,8 @@ def state_at(stored: dict | None, now: float) -> dict:
     s["energy"] = min(MAX, s["energy"] + gain)
     if s["asleep"] and s["energy"] >= s["wake_at"] and now - (s.get("slept_at") or 0) >= MIN_NAP_S:
         _wake(s)
+    elif s["asleep"] and s.get("nap_end") and now >= s["nap_end"]:
+        _wake(s)   # it was not worn out, so it gets up whenever it feels like it
     s.setdefault("favourite", FOODS[int(s["at"]) % len(FOODS)])
     if s["treat_day"] != _day(now):
         s["treat_day"], s["treats_today"] = _day(now), 0
@@ -135,7 +146,8 @@ def wakes_in(s: dict) -> int | None:
         return None
     by_energy = (s["wake_at"] - s["energy"]) / _sleep_rate(s) * 60
     by_nap = MIN_NAP_S - (s["at"] - (s.get("slept_at") or 0))
-    return max(0, round(max(by_energy, by_nap)))
+    left = max(0, round(max(by_energy, by_nap)))
+    return min(left, max(0, round(s["nap_end"] - s["at"]))) if s.get("nap_end") else left
 
 
 def public(stored: dict | None, now: float) -> dict:
@@ -218,13 +230,14 @@ def act(stored: dict | None, action: str, now: float, game: str | None = None, s
         s["mood"] = min(MAX, s["mood"] + PLAY_MOOD)
         if s["energy"] <= 0:
             s["asleep"], s["wake_at"], s["slept_at"] = True, WAKE_AFTER_EXHAUSTED, now
-            s["tucked"], s["planned"], s["lullaby"] = False, False, 0.0
+            s["tucked"], s["planned"], s["lullaby"], s["nap_end"] = False, False, 0.0, None
             animation = "exhausted"
     elif action == "rest":
         if s["asleep"]:
             raise NotNow("It is already sleeping.")
         s["asleep"], s["wake_at"], s["slept_at"] = True, MAX, now
         s["tucked"], s["planned"], s["lullaby"] = False, True, 0.0   # a planned nap recovers a little faster
+        s["nap_end"] = now + _nap_length(now) if s["energy"] >= TIRED else None   # a tired one sleeps until it has recovered
         animation = "sleep"
     elif action == "wake":
         if not s["asleep"]:

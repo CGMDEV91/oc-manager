@@ -286,5 +286,9 @@ body {
 .pet-pad:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #8f84b8; }
 .pet-pad:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pet-pad:disabled { opacity: .45; cursor: not-allowed; }
+.pet-help { width: 100%; color: #c9c2e0; font-size: 12px; }
+.pet-help summary { cursor: pointer; font-weight: 700; color: #f4f0ff; padding: .1rem 0; }
+.pet-help ul { margin: .4rem 0 0; padding-left: 1.1rem; display: grid; gap: .3rem; line-height: 1.4; }
+.pet-help b { color: #ffd23f; }
 .pet-demo { color: #c9c2e0; margin: -.3rem 0 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .pet-pad { transition: none; } .pet-pad:active:not(:disabled) { transform: none; } }

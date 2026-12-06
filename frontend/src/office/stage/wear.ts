@@ -30,6 +30,31 @@ const ART: Record<string, Art> = {
     colours: { k: K, b: hex('#5a9ae8'), w: hex('#ffffff') },
   },
 }
+ART.hat_wizard = {
+  rows: ['......k......', '.....kpk.....', '....kpppk....', '....kpypk....', '...kpppppk...', '...kppppppk..', '..kpppppppk..', '.kkkkkkkkkkk.', 'kpppppppppppk', 'kkkkkkkkkkkkk'],
+  colours: { k: K, p: hex('#7a4fd6'), y: hex('#ffe46a') },
+}
+ART.hat_chef = {
+  rows: ['...kkkkkkk...', '..kwwwwwwwk..', '.kwwwwwwwwwk.', '.kwwwhwwwwwk.', '.kwwwwwwwwwk.', '..kkkkkkkkk..', '..kwwwwwwwk..', '..kkkkkkkkk..'],
+  colours: { k: K, w: hex('#fdfdfd'), h: hex('#d6dcea') },
+}
+ART.hat_halo = { rows: ['..kkkkkkkkk..', '.kyyyyyyyyyk.', '..kkkkkkkkk..'], colours: { k: hex('#b8860b'), y: hex('#ffe46a') } }
+ART.hat_flower = {
+  rows: ['.p...y...p.', 'pwp.yoy.pwp', '.p.ggggg.p.', 'ggggggggggg'],
+  colours: { k: K, p: hex('#ff8fb8'), w: hex('#ffffff'), y: hex('#ffe46a'), o: hex('#ff9a3a'), g: hex('#4caf50') },
+}
+ART.neck_bell = {
+  rows: ['kkkkkkkkkkk', 'krrrrrrrrrk', 'kkkkkgkkkkk', '....kgggk..', '....kkkkk..'],
+  colours: { k: K, r: hex('#e5484d'), g: hex('#ffcf4a') },
+}
+ART.neck_tie = {
+  rows: ['kkkkkkkkk', 'kbbbbbbbk', '.kkbbbkk.', '..kbbbk..', '..kbdbk..', '...kbk...'],
+  colours: { k: K, b: hex('#3f6fd6'), d: hex('#9ab8ff') },
+}
+const FACES: Record<string, { rows: string[]; colours: Record<string, number>; bridge: number }> = {
+  face_heart: { rows: ['.ff.ff.', 'fffffff', 'fffffff', '.fffff.', '..fff..', '...f...'], colours: { f: hex('#ff5c8a') }, bridge: hex('#ff5c8a') },
+  face_star: { rows: ['...f...', '...f...', 'fffffff', '.fffff.', '..fff..', '.ff.ff.', '.f...f.'], colours: { f: hex('#ffd23f') }, bridge: hex('#ffd23f') },
+}
 const ROUND = ['..fffff..', '.f.....f.', 'f.......f', 'f.......f', 'f.......f', 'f.......f', 'f.......f', '.f.....f.', '..fffff..']
 const SHADES = ['kkkkkkkkk', 'kdhhddddk', 'kdhddddhk', 'kddddddhk', '.kkkkkkk.']
 
@@ -49,7 +74,13 @@ function put(r: Raster, rows: readonly string[], colours: Record<string, number>
 export function drawWear(r: Raster, wear: Partial<Record<Slot, string>>, a: Anchors, k: number) {
   const neck = wear.neck && ART[wear.neck]
   if (neck) put(r, neck.rows, neck.colours, Math.round(a.neck[0] - (neck.rows[0].length * k) / 2), Math.round(a.neck[1] - (neck.rows.length * k) / 2), k)
-  if (wear.face) {
+  const custom = wear.face && FACES[wear.face]
+  if (custom) {
+    const w = custom.rows[0].length, h = custom.rows.length
+    for (const [x, y] of [a.eyeL, a.eyeR]) put(r, custom.rows, custom.colours, Math.round(x - (w * k) / 2), Math.round(y - (h * k) / 2), k)
+    const from = a.eyeL[0] + (w * k) / 2, to = a.eyeR[0] - (w * k) / 2
+    if (to > from) r.fillRect(Math.round(from), Math.round(a.eyeL[1] - k), Math.round(to - from), k, custom.bridge)
+  } else if (wear.face) {
     const frame = wear.face === 'face_shades' ? SHADES : ROUND
     const colours = { k: K, f: hex('#e0a23a'), d: hex('#2a2a38'), h: hex('#8a8aa8') }
     const w = frame[0].length, h = frame.length

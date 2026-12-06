@@ -435,3 +435,14 @@ is uppercase only.
   pet mirrors the rules but ages fast and has no waiting time.
 - Consequences: no new dependency and no image files. Nothing is lost while the user is away and nothing is sent about
   prompts or code. Everything works with the keyboard and with reduced motion.
+
+## ADR-038: The room pet follows the care window, and has its own mischief
+
+- Decision: the Office pet no longer dozes off by itself when the care state is known: asleep or awake in the window is
+  asleep or awake in the room (the page reads the real pet every 5 s, or the practice pet in Demo, which is one shared
+  object saved in this browser). A pet that was not tired when put to rest gets up by itself after 5 to 20 minutes
+  (`nap_end`, picked from the time it lay down, so tests are exact); a tired one sleeps until recovered. Awake in the room
+  it strolls, climbs onto a desk and sits or naps there, runs laps and chases its tail. More hats, neck wear and glasses
+  in the shop. The legend under the room is a collapsible section and the demo controls sit on top.
+- Consequences: no new dependency. Everything stays a look; nothing changes the rules.
+

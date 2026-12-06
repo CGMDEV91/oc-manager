@@ -239,11 +239,11 @@ it('the practice pet buys, wears, learns, walks, grows and changes its looks', (
 
 it('every species renders every look, growth stage, wear and animation without errors', async () => {
   const { setPetStyle } = await import('../office/stage')
-  const all = { hat: 'hat_crown', neck: 'neck_scarf', face: 'face_shades', toy: 'toy_duck' }
+  const sets = [{ hat: 'hat_crown', neck: 'neck_scarf', face: 'face_shades', toy: 'toy_duck' }, { hat: 'hat_wizard', neck: 'neck_bell', face: 'face_heart' }, { hat: 'hat_chef', neck: 'neck_tie', face: 'face_star' }, { hat: 'hat_halo' }, { hat: 'hat_flower' }]
   for (const { value: kind } of PET_KINDS) {
     for (const grow of [0.82, 0.92, 1]) {
       for (const alt of [false, true]) {
-        setPetStyle({ kind, grow, alt, wear: all })
+        for (const all of sets) setPetStyle({ kind, grow, alt, wear: all })
         for (const anim of ['pet', 'tickle', 'belly', 'trick', 'outing', 'grow', 'milk', 'tuck', 'cheer', 'dance', 'sleep'] as const) {
           if (!(anim in DURATION)) continue
           renderView(viewAt({ kind, status: 'happy', asleep: anim === 'sleep', anim, elapsed: 900, t: 800, reduced: false, hour: 20, detail: { trick: 'spin', place: 'beach', found: { stars: 3 }, stage: 'young' } }))

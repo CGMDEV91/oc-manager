@@ -677,10 +677,11 @@ function drawPet(ctx: Ctx, pet: Pet, t: number, o: RenderOpts) {
     }
   }
   const over = o.pointer && o.pointer.x >= at.x && o.pointer.x < at.x + TILE && o.pointer.y >= at.y && o.pointer.y < at.y + TILE
-  if (o.petName && over) {
-    const l = placeLabel(at, o.petName.toUpperCase(), false)
+  if (over) {
+    const text = `${o.petName || 'Pet'} - click`
+    const l = placeLabel(at, text.toUpperCase(), false)
     ctx.fillStyle = 'rgba(29,22,40,0.9)'; ctx.fillRect(l.x, l.y, l.w, l.h)
-    drawText(ctx, o.petName, l.x + 2, l.y + 1, '#f4f1ff')
+    drawText(ctx, text, l.x + 2, l.y + 1, '#f4f1ff')
   }
 }
 

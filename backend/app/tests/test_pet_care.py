@@ -37,8 +37,8 @@ def test_playing_tires_it_until_it_falls_asleep_and_it_recovers_with_time():
 
 def test_rest_and_wake():
     s, _ = act(pet_care.fresh(T0), "rest", T0)
-    assert public(s, T0)["can_wake"] and public(s, T0)["wakes_in_s"] == 10 * MIN
-    assert not public(s, T0 + 11 * MIN)["asleep"]   # a short nap when it was not tired
+    assert public(s, T0)["can_wake"] and 5 * MIN <= public(s, T0)["wakes_in_s"] <= 10 * MIN
+    assert not public(s, T0 + 21 * MIN)["asleep"]   # a short nap when it was not tired
     s, animation = act(s, "wake", T0 + MIN)
     assert animation == "wake" and not s["asleep"]
     with pytest.raises(NotNow):
@@ -265,3 +265,16 @@ def test_the_api_reports_extras_and_unlocks_the_new_achievements(client):
     assert post(action="tuck").json()["state"]["tucked"]
     state = client.get("/api/office/pet", headers=ADMIN).json()
     assert "hat_cap" in state["owned"] and state["tricks"] == ["sit"] and len(state["places"]) == 1
+
+
+def test_a_rested_pet_wakes_by_itself_at_a_random_time_but_a_tired_one_does_not():
+    ends = set()
+    for t in range(0, 40):
+        s, _ = act(pet_care.fresh(T0 + t * 7), "rest", T0 + t * 7)
+        assert 5 * MIN <= s["nap_end"] - (T0 + t * 7) <= 20 * MIN
+        ends.add(round(s["nap_end"] - (T0 + t * 7)))
+        assert public(s, T0 + t * 7 + 21 * MIN)["asleep"] is False
+    assert len(ends) > 10   # not always the same
+    tired, _ = act({**pet_care.fresh(T0), "energy": 20.0}, "rest", T0)
+    assert tired["nap_end"] is None
+    assert public(tired, T0 + 25 * MIN)["asleep"] is True   # it sleeps until it has recovered

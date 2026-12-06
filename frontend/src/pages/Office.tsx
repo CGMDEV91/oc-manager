@@ -9,6 +9,7 @@ import { PHASES } from '../office/daylight'
 import { api } from '../services/api'
 import { PET_KINDS, type PetKind } from '../office/petArt'
 import { PetCare } from '../office/PetCare'
+import { practicePet } from '../office/petDemo'
 import { careOf, loadPet, type Care, type PetState } from '../office/petCare'
 import { loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
@@ -111,11 +112,12 @@ export default function Office() {
   const care = useRef<Care | null>(null)
   const feels = useCallback((s: PetState) => { care.current = careOf(s); if (engine.current) engine.current.pet.care = care.current }, [])
   useEffect(() => {
-    const read = () => loadPet().then(feels, () => undefined)
+    // The room pet follows the care window: the real pet in Live, the practice pet in Demo.
+    const read = () => (mode === 'demo' ? Promise.resolve(practicePet().state()) : loadPet()).then(feels, () => undefined)
     read()
-    const timer = setInterval(read, 60_000)
+    const timer = setInterval(read, 5_000)
     return () => clearInterval(timer)
-  }, [feels])
+  }, [feels, mode])
   const hearing = useRef(sound)
   hearing.current = sound
   const changeSound = (next: SoundPrefs) => { setSound(next); saveSound(next) }
@@ -217,6 +219,11 @@ export default function Office() {
   }, [sessions, models, generation, mode])
 
   const titleOf = (id: string) => engine.current?.world.chars.get(id)?.label ?? sessions.get(id)?.agent.toUpperCase() ?? ''
+  // The label in the room is cut to fit over the character; the buttons and the details show the whole agent name.
+  const fullTitle = (id: string) => {
+    const s = sessions.get(id), label = titleOf(id)
+    return s ? `${s.agent.toUpperCase()}${label.match(/ \d+$/)?.[0] ?? ''}` : label
+  }
   const info = selected ? sessions.get(selected) : undefined
   useEffect(() => { if (engine.current) engine.current.selected = info ? selected : null }, [selected, info, generation, mode])
   useEffect(() => {
@@ -245,6 +252,28 @@ export default function Office() {
   return (
     <Page title="Office" help={HELP.office}
       subtitle="Your OpenCode agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
+      {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-56">
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
+            <Select label="Character" value={target} onChange={setTarget} options={live} />
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} /> Random activity</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Show walkable grid</label>
+          <button className="btn btn-sm" onClick={() => { setRandom(false); setGeneration((g) => g + 1) }}><Icon name="refresh" size={13} />Reset</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {BUTTONS.map((b) => (
+            <button key={b.label} className="btn btn-sm" title={b.hint} onClick={() => fire(b.type, b.extra)}>{b.label}</button>
+          ))}
+          <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
+          <button className="btn btn-sm" title="The account of its model is blocked: the character sleeps" onClick={() => { demo.current?.setExhausted(target, true); fire('error', { code: 429 }); fire('idle') }}>Quota used up</button>
+          <button className="btn btn-sm" title="The block is over" onClick={() => demo.current?.setExhausted(target, false)}>Quota recovered</button>
+          <button className="btn btn-sm" title="Three errors in a row: the monitor catches fire" onClick={() => { for (let i = 0; i < 3; i++) fire('error', { code: 500, retry: true }) }}>Monitor fire</button>
+          <button className="btn btn-sm" title="Pretend this turn has been going on for 11 minutes" onClick={() => { fire('busy'); engine.current?.antics.age(target, 11 * 60_000) }}>Long task</button>
+          <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
+        </div>
+      </Card>}
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <button className={`btn btn-sm ${mode === 'live' ? 'btn-primary' : ''}`} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
@@ -288,12 +317,15 @@ export default function Office() {
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (
             <button key={s.session} type="button" className={`btn btn-sm ${selected === s.session ? 'btn-primary' : ''}`} aria-pressed={selected === s.session}
-              onClick={() => setSelected(selected === s.session ? null : s.session)}>{s.parent ? '↳ ' : ''}{titleOf(s.session)}</button>
+              onClick={() => setSelected(selected === s.session ? null : s.session)}>{s.parent ? '↳ ' : ''}{fullTitle(s.session)}</button>
           ))}
         </div>}
-        {info && <Details info={info} title={titleOf(info.session)} parentTitle={info.parent ? titleOf(info.parent) || undefined : undefined}
+        {info && <Details info={info} title={fullTitle(info.session)} parentTitle={info.parent ? fullTitle(info.parent) || undefined : undefined}
           level={levelOf(shownProgress, info.agent)} model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
-        <div className="muted mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+        {prefs.pet && <p className="muted mt-3 text-xs">🐾 The pet in the room is alive: <b>click it</b> to look after it (play, feed, tuck it in, put it to sleep). It sleeps and wakes with the care window, climbs on desks and gets up to mischief.</p>}
+        <details className="mt-2">
+          <summary className="muted cursor-pointer text-xs font-semibold">Legend: what the symbols mean</summary>
+        <div className="muted mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs">
           <span><b style={{ color: '#d9a400' }}>!</b> waiting for your permission</span>
           <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
           <span><b style={{ color: 'var(--bad)' }}>429</b> error code (ERR when there is none)</span>
@@ -301,6 +333,7 @@ export default function Office() {
           <span>Bar under a character: quota left of its model (grey: unknown). <b>Zzz</b>: out of quota.</span>
           <span>Point at a character to see its name, click it for details; <b style={{ color: '#2fa89c' }}>↳</b> marks a subagent.</span>
         </div>
+        </details>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
       <Achievements demo={mode === 'demo'} progress={progress} />
@@ -308,28 +341,6 @@ export default function Office() {
       {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} />}
       {loaded && <Decorate scene={scene} saved={{ list: prefs.decor[scene.id] ?? NOTHING, removed: prefs.removed[scene.id] ?? NOTHING }} unlocked={unlocked ?? new Set()}
         onApply={({ list, removed }) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list }, removed: { ...latest.current.removed, [scene.id]: removed } })} />}
-      {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-56">
-            <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
-            <Select label="Character" value={target} onChange={setTarget} options={live} />
-          </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} /> Random activity</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Show walkable grid</label>
-          <button className="btn btn-sm" onClick={() => { setRandom(false); setGeneration((g) => g + 1) }}><Icon name="refresh" size={13} />Reset</button>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {BUTTONS.map((b) => (
-            <button key={b.label} className="btn btn-sm" title={b.hint} onClick={() => fire(b.type, b.extra)}>{b.label}</button>
-          ))}
-          <button className="btn btn-sm" title="A child session (subagent) joins and sits near its parent" onClick={() => demo.current?.subagent(target)}>Subagent</button>
-          <button className="btn btn-sm" title="The account of its model is blocked: the character sleeps" onClick={() => { demo.current?.setExhausted(target, true); fire('error', { code: 429 }); fire('idle') }}>Quota used up</button>
-          <button className="btn btn-sm" title="The block is over" onClick={() => demo.current?.setExhausted(target, false)}>Quota recovered</button>
-          <button className="btn btn-sm" title="Three errors in a row: the monitor catches fire" onClick={() => { for (let i = 0; i < 3; i++) fire('error', { code: 500, retry: true }) }}>Monitor fire</button>
-          <button className="btn btn-sm" title="Pretend this turn has been going on for 11 minutes" onClick={() => { fire('busy'); engine.current?.antics.age(target, 11 * 60_000) }}>Long task</button>
-          <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
-        </div>
-      </Card>}
       {caring && prefs.pet && (
         <PetCare kind={prefs.petKind} name={prefs.petName} sound={sound} reduced={!!reducedQuery()?.matches} demo={mode === 'demo'} onClose={() => setCaring(false)} onChange={feels} />
       )}

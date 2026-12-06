@@ -2,7 +2,7 @@
  * A practice pet for the Office demo: the same rules as the server (backend/app/services/pet_care.py) kept in the
  * browser, so everything can be tried without touching the real pet or its achievements. In the demo it can always be
  * woken up, it starts with a full bag of treats and some stars, walks and lessons have no waiting time, and it ages quickly
- * (every game, lesson or walk is three days) so the growing up can be tried. Nothing is saved.
+ * (every game, lesson or walk is three days) so the growing up can be tried. It is remembered in this browser (localStorage) and never reaches the server.
  */
 import type { PetAction, PetAnimation, PetReply, PetResult, PetState, PetStatus } from './petCare'
 import { FOODS, ITEMS, PRICES, type Slot } from './petShop'
@@ -20,7 +20,7 @@ type Inner = {
   pettedAt: number; games: string[]; tucked: boolean; planned: boolean; lullaby: number; milkAt: number
   foodsTried: string[]; favourite: string; stars: number; best: Record<string, number>; tricks: string[]
   owned: string[]; wearing: Partial<Record<Slot, string>>; places: string[]; bond: number; looks: Record<string, 'a' | 'b'>
-  milestones: Record<string, string>; cheer: PetState['cheer']
+  milestones: Record<string, string>; cheer: PetState['cheer']; napEnd: number
 }
 
 function statusOf(s: Inner): PetStatus {
@@ -35,18 +35,34 @@ function statusOf(s: Inner): PetStatus {
 const stageOf = (bond: number): PetState['stage'] => GROW_DAYS.reduce<PetState['stage']>((stage, [name, days]) => (bond >= days ? (name as PetState['stage']) : stage), 'baby')
 const pendingGrowth = (s: Inner) => (GROW_DAYS.find(([name, days]) => s.bond >= days && !(name in s.looks))?.[0] ?? null) as PetState['can_grow']
 
+/** The one practice pet of the page: the Office room and the care window show the same one, so both sleep and wake together. */
+let shared: DemoPet | null = null
+const STORE = 'fam-practice-pet'
+/** The practice pet remembers itself in this browser (stars, tricks, what it wears...), so closing the window or the page keeps it. */
+export const practicePet = () => {
+  if (!shared) {
+    shared = new DemoPet()
+    try { const saved = localStorage.getItem(STORE); if (saved) shared.restore(JSON.parse(saved)) } catch { /* nothing saved, or unreadable */ }
+    shared.onSave = (snapshot) => { try { localStorage.setItem(STORE, JSON.stringify(snapshot)) } catch { /* storage is full or blocked */ } }
+  }
+  return shared
+}
+
 export class DemoPet {
   private s: Inner
   constructor(private clock: () => number = () => Date.now() / 1000) {
     this.s = {
       mood: 70, energy: MAX, fullness: 70, asleep: false, wakeAt: MAX, sleptAt: 0, treats: 20, at: clock(), pettedAt: 0, games: [],
       tucked: false, planned: false, lullaby: 0, milkAt: 0, foodsTried: [], favourite: FOODS[Math.floor(clock()) % FOODS.length].id,
-      stars: 40, best: {}, tricks: [], owned: [], wearing: {}, places: [], bond: 1, looks: {}, milestones: {}, cheer: null,
+      stars: 40, best: {}, tricks: [], owned: [], wearing: {}, places: [], bond: 1, looks: {}, milestones: {}, cheer: null, napEnd: 0,
     }
   }
 
+  /** Called after every change, with what to keep. */
+  onSave: ((snapshot: unknown) => void) | null = null
+  restore(snapshot: Partial<Inner>) { Object.assign(this.s, snapshot, { at: this.clock() }) }
   private rate() { return SLEEP_GAIN_PER_MIN * (this.s.tucked ? 1.5 : this.s.planned ? 1.25 : 1) }
-  private wake() { Object.assign(this.s, { asleep: false, tucked: false, planned: false, lullaby: 0 }) }
+  private wake() { Object.assign(this.s, { asleep: false, tucked: false, planned: false, lullaby: 0, napEnd: 0 }) }
   private mark(name: string) { this.s.milestones[name] ??= new Date(this.clock() * 1000).toISOString().slice(0, 10) }
 
   private tick() {
@@ -55,6 +71,7 @@ export class DemoPet {
     s.fullness = Math.max(Math.min(s.fullness, FLOOR), s.fullness - passed / FULLNESS_DECAY_S)
     s.energy = Math.min(MAX, s.energy + (((s.asleep ? this.rate() : AWAKE_GAIN_PER_MIN) * passed) / 60))
     if (s.asleep && s.energy >= s.wakeAt && now - s.sleptAt >= MIN_NAP_S) this.wake()
+    else if (s.asleep && s.napEnd && now >= s.napEnd) this.wake()   // not worn out: it gets up whenever it feels like it
     s.at = now
   }
 
@@ -113,12 +130,12 @@ export class DemoPet {
         }
         animation = s.energy < TIRED ? 'play_tired' : 'play'
         s.energy = Math.max(0, s.energy - 15); s.mood = Math.min(MAX, s.mood + 8)
-        if (s.energy <= 0) { Object.assign(s, { asleep: true, wakeAt: WAKE_AFTER_EXHAUSTED, sleptAt: now, tucked: false, planned: false, lullaby: 0 }); animation = 'exhausted' }
+        if (s.energy <= 0) { Object.assign(s, { asleep: true, wakeAt: WAKE_AFTER_EXHAUSTED, sleptAt: now, tucked: false, planned: false, lullaby: 0, napEnd: 0 }); animation = 'exhausted' }
         break
       }
       case 'rest':
         if (s.asleep) no('It is already sleeping.')
-        Object.assign(s, { asleep: true, wakeAt: MAX, sleptAt: now, tucked: false, planned: true, lullaby: 0 })
+        Object.assign(s, { asleep: true, wakeAt: MAX, sleptAt: now, tucked: false, planned: true, lullaby: 0, napEnd: s.energy >= TIRED ? now + 300 + Math.random() * 900 : 0 })
         animation = 'sleep'
         break
       case 'wake':
@@ -194,6 +211,7 @@ export class DemoPet {
       }
     }
     if (['play', 'trick', 'outing'].includes(action) && (action !== 'play' || game)) s.bond += 3   // it ages quickly here
+    this.onSave?.(this.s)
     return { state: this.state(), animation, result }
   }
 }
