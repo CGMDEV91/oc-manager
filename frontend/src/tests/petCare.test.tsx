@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const STATE: PetState = { mood: 70, energy: 100, fullness: 70, bond: 0, asleep: false, status: 'content', wakes_in_s: null, can_wake: false,
   treats: 0, treats_today: 0, treats_per_day: 10, treat_stock: 20, games: [], tucked: false, lullaby: 0, milk_in_s: 0, foods_tried: [], favourite: null,
   stars: 0, best: {}, tricks: [], taught_today: 0, tricks_per_day: 2, owned: [], wearing: {}, prices: { hat_cap: 10 }, outing_in_s: 0, places: [],
-  stage: 'baby', looks: {}, can_grow: null, milestones: {}, cheer: null }
+  stage: 'baby', looks: {}, can_grow: null, milestones: {}, cheer: null, active: 'cat', level: 1, level_xp: 0, level_need: 100, levels: { cat: 1 }, level_up: null }
 
 it('draws the status on the screen and wraps the bottom line at spaces', () => {
   expect(wrap('one two three four', 9)).toEqual(['one two', 'three', 'four'])
@@ -260,4 +260,22 @@ it('finds the touch spot under the pointer', () => {
   for (let y = 0; y < STAGE_H; y += 6) for (let x = 0; x < STAGE_W; x += 6) spots.add(spotAt(v, x, y))
   expect(spots.has('head')).toBe(true)
   expect(spots.has(null)).toBe(true)
+})
+
+it('only the active practice pet learns from finished work, each kind keeps its level, and a new level gives stars', async () => {
+  const { levelOf } = await import('../office/petDemo')
+  expect(levelOf(0)).toEqual([1, 0, 100])
+  expect(levelOf(350)).toEqual([3, 50, 300])
+  const pet = new DemoPet(() => 1000)
+  pet.work()
+  expect(pet.state().levels).toEqual({})   // nobody in the office yet
+  pet.act('adopt', { option: 'cat' })
+  const stars = pet.state().stars
+  for (let i = 0; i < 10; i++) pet.work()
+  expect(pet.state()).toMatchObject({ active: 'cat', level: 2, stars: stars + 10, level_up: { level: 2, stars: 10 } })
+  pet.act('adopt', { option: 'dog' })
+  expect(pet.state().level).toBe(1)
+  pet.act('adopt', { option: 'cat' })
+  expect(pet.state().levels).toEqual({ cat: 2, dog: 1 })
+  expect(() => pet.act('adopt', { option: 'dragon' })).toThrow()
 })

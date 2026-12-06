@@ -8,7 +8,7 @@ import { practicePet, type DemoPet } from './petDemo'
 import { FOODS, ITEMS, itemLabel, MILESTONES, PLACE_LABEL, SLOTS, STAGE_LABEL, TRICKS, type Slot } from './petShop'
 import { playPet, unlockAudio, type PetCue, type SoundPrefs } from './sounds'
 import { itemThumb } from './stage/thumbs'
-import { DURATION, drawView, GROWTH, paint, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
+import { DURATION, drawView, GROWTH, paint, sceneTheme, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
 import { GAMES, gameResult, gameScore, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
 import { recognise, type Point } from './stage/gesture'
 import { viewAt } from './stage/timeline'
@@ -47,8 +47,11 @@ function Thumb({ kind, slot, id }: { kind: PetKind; slot: Slot; id: string }) {
   return <canvas ref={ref} aria-hidden="true" width={r.w} height={r.h} className={`pet-thumb ${slot === 'room' ? 'pet-thumb-wide' : ''}`} />
 }
 
-export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onChange }: {
-  kind: PetKind; name: string; reduced: boolean; demo?: boolean; sound?: SoundPrefs; onClose: () => void; onChange?: (s: PetState) => void
+export function PetCare({ kind, name, reduced, demo = false, sound, scene, onClose, onChange }: {
+  kind: PetKind; name: string; reduced: boolean; demo?: boolean; sound?: SoundPrefs
+  /** The office scene: the pet is shown in the same place. */
+  scene?: { id: string; palette: Parameters<typeof sceneTheme>[1] }
+  onClose: () => void; onChange?: (s: PetState) => void
 }) {
   // In the Office demo a practice pet in the browser stands in for the real one.
   const practice = useRef<DemoPet | null>(null)
@@ -80,6 +83,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
   const hud = useRef<Hud | undefined>(undefined)
   const drawing = useRef<Point[] | null>(null)
   const cheerSeen = useRef<number | null | undefined>(undefined)
+  const levelSeen = useRef<number | null | undefined>(undefined)
   const lullabyUntil = useRef(0)
   const volume = useRef(0)
   volume.current = sound?.on ? sound.volume : 0
@@ -96,8 +100,8 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
   useEffect(() => {
     if (!state) return
     const next = mode === 'grow' ? state.can_grow ?? state.stage : state.stage
-    setPetStyle({ kind, grow: GROWTH[next], alt: (mode === 'grow' ? growLook : lookOf(state)) === 'b', wear: preview(state) })
-  }, [state, kind, mode, growLook, shopPick])
+    setPetStyle({ kind, grow: GROWTH[next], alt: (mode === 'grow' ? growLook : lookOf(state)) === 'b', wear: { ...preview(state), room: scene ? sceneTheme(scene.id, scene.palette) : undefined } })
+  }, [state, kind, mode, growLook, shopPick, scene])
 
   useEffect(() => {
     let live = true
@@ -114,6 +118,15 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
           setNote(s.cheer.kind === 'recovered' ? 'Your team recovered from an error!' : 'Your team finished a turn!')
         }
         sfx('cheer')
+      }
+      // A new level from the team's work: a dance and the stars it gave.
+      const up = s.level_up?.at ?? null
+      if (levelSeen.current === undefined) levelSeen.current = up
+      else if (up !== null && up !== levelSeen.current && s.level_up) {
+        levelSeen.current = up
+        if (!s.asleep && !game.current) anim.current = { name: 'dance', start: performance.now() }
+        setNote(`Level ${s.level_up.level}! Your agents' work taught it a lot: +${s.level_up.stars} stars.`)
+        sfx('grow')
       }
       show(s)
     }, (e: Error) => live && setError(e.message))
@@ -334,7 +347,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
                 : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
   hud.current = {
     name: name || species, status: status?.label ?? '', mood: state?.mood ?? 0, energy: state?.energy ?? 0, fullness: state?.fullness ?? 0,
-    treats: state?.treats ?? 0, stars: state?.stars ?? 0, bond: state?.bond ?? 0, line, alert: !!error,
+    treats: state?.treats ?? 0, stars: state?.stars ?? 0, bond: state?.bond ?? 0, line, alert: !!error, level: state?.active ? state.level : undefined,
   }
 
   type PadProps = { label: string; icon?: string; main?: boolean; on?: boolean; disabled?: boolean; title?: string; onClick: () => void }
@@ -439,7 +452,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       <div className="sr-only">
         {status && <span>{status.label}</span>}
         {state && BARS.map((b) => <span key={b.key} role="meter" aria-label={b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state[b.key]}>{b.label} {state[b.key]}</span>)}
-        {state && <span>{plural(state.treats, 'treat', 'treats')}, {plural(state.stars, 'star', 'stars')}, bond {plural(state.bond, 'day', 'days')}</span>}
+        {state && <span>{plural(state.treats, 'treat', 'treats')}, {plural(state.stars, 'star', 'stars')}, bond {plural(state.bond, 'day', 'days')}{state.active ? `, level ${state.level} (${state.level_xp} of ${state.level_need} experience)` : ''}</span>}
         <span aria-live="polite" role={error ? 'alert' : 'status'}>{line}</span>
       </div>
       <div className="pet-pads" role="group" aria-label={mode === 'play' ? 'Choose a game' : mode === 'shop' ? 'Shop' : 'Actions'}>{pads}</div>
@@ -447,7 +460,9 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       <details className="pet-help">
         <summary>How does it work?</summary>
         <ul>
-          <li><b>Stars</b> (★): finish a game under <b>Play</b> and you get 1 to 3 stars, by how well you did. A <b>Walk</b> can also find some. Spend them in the <b>Shop</b> on hats, neck, glasses, rooms and toys. They never come from tokens.</li>
+          <li><b>Level</b> (LV): the pet in the office gains experience while your agents work: each finished turn, skill or recovered error. Every new level gives <b>10 stars</b>. You can switch pets in the office; each keeps its level, but only the active one learns.{state?.active ? ` Now: level ${state.level}, ${state.level_xp} of ${state.level_need} experience to the next.` : ''}</li>
+          <li><b>Stars</b> (★): from new levels, from finishing a game under <b>Play</b> (1 to 3, by how well you did) and from presents found on a <b>Walk</b>. Spend them in the <b>Shop</b> on hats, neck wear, glasses and toys. They never come from tokens.</li>
+          <li>The room is the same place as your office: change the office scene and the pet moves with it.</li>
           <li><b>Treats</b> come from your team's finished work (turns, skills, recovered errors), up to 10 a day. Feed it with <b>Treat</b>; try the three foods to find its favourite.</li>
           <li><b>Energy</b>: playing tires it. With none left it falls asleep. <b>Tuck in</b> and <b>Warm milk</b> shorten its sleep.</li>
           <li><b>Rest</b> puts it to sleep, in the room too. If it was not tired it wakes by itself after 5 to 20 minutes; you can also <b>Wake up</b>.</li>

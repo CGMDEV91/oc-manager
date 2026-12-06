@@ -15,6 +15,22 @@ const THEMES: Record<string, Theme> = {
   night: { wall: '#5c5a7c', stripe: '#545274', floor: '#6c5a52', rug: '#566a9a', curtain: '#8a6aa8' },
 }
 
+/** The care window shows the pet in the same place as the office: outdoor scenes become a matching backdrop, indoor
+ *  ones the little room painted in the colours of that scene. Returns the theme to give to `room`. */
+const OUTDOOR: Record<string, string> = { beach: 'beach', forest: 'park', autumn: 'park', garden: 'rooftop', space: 'space' }
+export function sceneTheme(id: string, palette: { wallFace: string; wallTop: string; floorA: string; trim: string; skyLight?: string }): string {
+  if (OUTDOOR[id]) return OUTDOOR[id]
+  const key = `scene_${id}`
+  if (!THEMES[key]) {
+    THEMES[key] = { wall: tintHex(palette.wallFace, 0.08), stripe: palette.wallFace, floor: palette.floorA, rug: palette.skyLight ?? '#7fb6e0', curtain: tintHex(palette.wallFace, 0.35) }
+  }
+  return key
+}
+const tintHex = (h: string, f: number) => {
+  const c = tint(hex(h), f)
+  return `#${[c & 255, (c >> 8) & 255, (c >> 16) & 255].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
 type Sky = 'day' | 'dusk' | 'night'
 export const skyAt = (hour: number): Sky => (hour >= 8 && hour < 18 ? 'day' : hour >= 6 && hour < 20 ? 'dusk' : 'night')
 
@@ -30,11 +46,15 @@ export function room(status: PetStatus | null, asleep: boolean, hour: number, th
     if (!r) { r = backdrop(place, sky); cache.set(key, r) }
     return r
   }
-  const themeKey = asleep || status === 'sleeping' || status === 'tired' ? 'night' : status === 'happy' ? 'happy' : status === 'bored' ? 'bored' : 'content'
+  const dark = asleep || status === 'sleeping' || status === 'tired'
+  const themeKey = theme && THEMES[theme] ? theme : dark ? 'night' : status === 'happy' ? 'happy' : status === 'bored' ? 'bored' : 'content'
   const sky = skyAt(hour)
-  const key = `${themeKey}|${sky}`
+  const key = `${themeKey}|${sky}|${dark}`
   let r = cache.get(key)
-  if (!r) { r = paint(THEMES[themeKey], sky, themeKey === 'night'); cache.set(key, r) }
+  // Lights off while it sleeps: a scene room gets darker, like the night room.
+  const th = THEMES[themeKey], dim = dark && themeKey.startsWith('scene_')
+    ? { wall: tintHex(th.wall, -0.45), stripe: tintHex(th.stripe, -0.45), floor: tintHex(th.floor, -0.4), rug: tintHex(th.rug, -0.4), curtain: tintHex(th.curtain, -0.4) } : th
+  if (!r) { r = paint(dim, sky, dark); cache.set(key, r) }
   return r
 }
 

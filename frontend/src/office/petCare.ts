@@ -23,8 +23,12 @@ export type PetState = {
   milestones: Record<string, string>
   /** The last finished work of the team, for a little reaction in the window. */
   cheer: { kind: 'done' | 'recovered'; at: number } | null
+  /** The pet in the office, the only one that gains experience from the agents' finished work; each kind keeps its level. */
+  active: string | null; level: number; level_xp: number; level_need: number; levels: Record<string, number>
+  /** The last new level reached, with the stars it gave. */
+  level_up: { kind: string; level: number; stars: number; at: number } | null
 }
-export type PetAction = 'pet' | 'treat' | 'play' | 'rest' | 'wake' | 'tuck' | 'milk' | 'trick' | 'buy' | 'wear' | 'outing' | 'grow'
+export type PetAction = 'pet' | 'treat' | 'play' | 'rest' | 'wake' | 'tuck' | 'milk' | 'trick' | 'buy' | 'wear' | 'outing' | 'grow' | 'adopt'
 /** What the stage can play. The server returns the first group; the rest are reactions only the window starts. */
 export type PetAnimation = 'pet' | 'pet_sleep' | 'treat' | 'refuse' | 'play' | 'play_tired' | 'exhausted' | 'sleep' | 'wake'
   | 'tuck' | 'milk' | 'trick' | 'outing' | 'grow'

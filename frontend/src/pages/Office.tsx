@@ -10,7 +10,8 @@ import { api } from '../services/api'
 import { PET_KINDS, type PetKind } from '../office/petArt'
 import { PetCare } from '../office/PetCare'
 import { practicePet } from '../office/petDemo'
-import { careOf, loadPet, type Care, type PetState } from '../office/petCare'
+import { careOf, loadPet, petAction, type Care, type PetState } from '../office/petCare'
+import { PetPicker } from '../office/PetPicker'
 import { loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
@@ -110,7 +111,14 @@ export default function Office() {
   const [sound, setSound] = useState<SoundPrefs>(loadSound)
   const [caring, setCaring] = useState(false)
   const care = useRef<Care | null>(null)
-  const feels = useCallback((s: PetState) => { care.current = careOf(s); if (engine.current) engine.current.pet.care = care.current }, [])
+  const [petInfo, setPetInfo] = useState<PetState | null>(null)
+  const [picking, setPicking] = useState(false)
+  const feels = useCallback((s: PetState) => { if (!s || typeof s.asleep !== 'boolean') return; care.current = careOf(s); setPetInfo(s); if (engine.current) engine.current.pet.care = care.current }, [])
+  // The pet in the office is the one that gains experience: tell the pet (real or practice) which one it is.
+  const adopt = useCallback((kind: PetKind) => {
+    const done = mode === 'demo' ? Promise.resolve(practicePet().act('adopt', { option: kind }).state) : petAction('adopt', { option: kind }).then((r) => r.state)
+    return done.then(feels, () => undefined)
+  }, [mode, feels])
   useEffect(() => {
     // The room pet follows the care window: the real pet in Live, the practice pet in Demo.
     const read = () => (mode === 'demo' ? Promise.resolve(practicePet().state()) : loadPet()).then(feels, () => undefined)
@@ -118,6 +126,13 @@ export default function Office() {
     const timer = setInterval(read, 5_000)
     return () => clearInterval(timer)
   }, [feels, mode])
+  const adopted = useRef('')
+  useEffect(() => {
+    const want = `${mode}:${prefs.petKind}`
+    if (!loaded || !prefs.pet || !petInfo || petInfo.active === prefs.petKind || adopted.current === want) return
+    adopted.current = want   // once: a pet saved before levels existed becomes the active one
+    void adopt(prefs.petKind)
+  }, [loaded, prefs.pet, prefs.petKind, petInfo, adopt, mode])
   const hearing = useRef(sound)
   hearing.current = sound
   const changeSound = (next: SoundPrefs) => { setSound(next); saveSound(next) }
@@ -185,7 +200,7 @@ export default function Office() {
     setSessions(new Map())
     setSelected(null)
     const notifier = createNotifier((cue) => { if (hearing.current.on) play(cue, hearing.current.volume) })
-    const d = mode === 'demo' ? new Demo((ev) => { notifier.event(ev); e.apply(ev); setSessions((old) => applyInfo(old, ev)) }) : null
+    const d = mode === 'demo' ? new Demo((ev) => { notifier.event(ev); e.apply(ev); setSessions((old) => applyInfo(old, ev)); if (ev.type === 'idle') practicePet().work() }) : null
     demo.current = d
     if (canvas.current) e.attach(canvas.current)
     d?.start()
@@ -289,16 +304,12 @@ export default function Office() {
           <SoundControl value={sound} onChange={changeSound} />
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={view.words}
             onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={prefs.pet} disabled={!loaded}
-            onChange={(e) => change({ ...latest.current, pet: e.target.checked })} /> Pet</label>
-          {prefs.pet && <>
-            <div className="w-48">
-              <Select label="Pet kind" value={prefs.petKind} onChange={(v) => change({ ...latest.current, petKind: v as PetKind })} options={PET_KINDS} />
-            </div>
-            <input className="input w-32" aria-label="Pet name" placeholder="Pet name" maxLength={12} value={prefs.petName} disabled={!loaded}
-              onChange={(e) => change({ ...latest.current, petName: e.target.value.replace(/[^A-Za-z0-9 _-]/g, '') })} />
-            <button type="button" className="btn btn-sm" disabled={!prefs.pet} onClick={() => setCaring(true)}>Look after it</button>
-          </>}
+          {prefs.pet ? <>
+            <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose or switch the office pet" onClick={() => setPicking(true)}>
+              🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}{petInfo?.active === prefs.petKind ? ` · Lv ${petInfo.level}` : ''}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setCaring(true)}>Look after it</button>
+          </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet to the office</button>}
           <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
             onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm office</label>
           {mode === 'live' && (
@@ -341,8 +352,13 @@ export default function Office() {
       {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} />}
       {loaded && <Decorate scene={scene} saved={{ list: prefs.decor[scene.id] ?? NOTHING, removed: prefs.removed[scene.id] ?? NOTHING }} unlocked={unlocked ?? new Set()}
         onApply={({ list, removed }) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list }, removed: { ...latest.current.removed, [scene.id]: removed } })} />}
+      {picking && (
+        <PetPicker kind={prefs.petKind} name={prefs.petName} shown={prefs.pet} active={petInfo?.active ?? null} levels={petInfo?.levels ?? {}} scene={scene}
+          onSave={({ kind, name }) => { change({ ...latest.current, pet: true, petKind: kind, petName: name }); void adopt(kind); setPicking(false) }}
+          onRemove={() => { change({ ...latest.current, pet: false }); setPicking(false) }} onClose={() => setPicking(false)} />
+      )}
       {caring && prefs.pet && (
-        <PetCare kind={prefs.petKind} name={prefs.petName} sound={sound} reduced={!!reducedQuery()?.matches} demo={mode === 'demo'} onClose={() => setCaring(false)} onChange={feels} />
+        <PetCare kind={prefs.petKind} name={prefs.petName} sound={sound} scene={scene} reduced={!!reducedQuery()?.matches} demo={mode === 'demo'} onClose={() => setCaring(false)} onChange={feels} />
       )}
     </Page>
   )

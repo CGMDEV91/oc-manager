@@ -316,5 +316,17 @@ body {
   .pet-pad { min-width: 0; padding: .45rem .3rem; }
   .pet-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.modal.card.pet-picker { width: min(560px, 100%); }
+.pet-picker .modal-body { display: flex; flex-direction: column; gap: .8rem; }
+.pet-picker-note { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.pet-picker-stage { position: relative; border-radius: 14px; overflow: hidden; background: #1c1730; padding: 6px; }
+.pet-picker-stage canvas { display: block; width: 100%; aspect-ratio: 8 / 5; image-rendering: pixelated; border-radius: 9px; }
+.pet-picker-badge { position: absolute; top: 14px; left: 14px; padding: 2px 8px; border-radius: 999px; background: #5fbf6a; color: #10301a; font-size: 12px; font-weight: 800; }
+.pet-picker-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.pet-picker-kinds .pet-slot { padding: .55rem .3rem; }
+.pet-picker-name { display: flex; align-items: center; gap: .6rem; font-size: 13px; font-weight: 600; }
+.pet-picker-name .input { flex: 1; }
+.pet-picker-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 520px) { .pet-picker-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pet-demo { color: #c9c2e0; margin: -.3rem 0 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .pet-pad { transition: none; } .pet-pad:active:not(:disabled) { transform: none; } }

@@ -26,8 +26,23 @@ PLAY_MOOD, PLAY_ENERGY = 8.0, 15.0
 
 TREATS_PER_DAY, TREAT_STOCK = 10, 20
 TREAT_FACTS = ("turns", "skills", "recovered_429")   # finished work, never tokens
+# Levels: only the active pet (the one shown in the office) gains experience, from the agents' finished work. Each kind
+# keeps its own experience, so switching back finds it where it was. Never from tokens.
+KINDS = ("critter", "cat", "dog", "robot")
+XP_FACTS = {"turns": 10, "skills": 4, "recovered_429": 15}
+LEVEL_CAP = 30
+LEVEL_STARS = 10   # stars for the shop each time the active pet reaches a new level
 
-ACTIONS = ("pet", "treat", "play", "rest", "wake", "tuck", "milk", "trick", "buy", "wear", "outing", "grow")
+
+def level_of(xp: int) -> tuple[int, int, int]:
+    """(level, experience into it, experience the level needs): level n needs 100 * n to reach n + 1."""
+    level, left = 1, max(0, int(xp))
+    while level < LEVEL_CAP and left >= 100 * level:
+        left -= 100 * level
+        level += 1
+    return level, left, 100 * level
+
+ACTIONS = ("pet", "treat", "play", "rest", "wake", "tuck", "milk", "trick", "buy", "wear", "outing", "grow", "adopt")
 # The minigames behind Play: same cost and mood for all, only the fun differs. A score earns 1 to 3 stars (cosmetics only).
 MAX_SCORE = {"fetch": 3, "hide": 3, "bubbles": 40, "disc": 30, "catch": 40, "memory": 10, "brush": 20}
 GAMES = tuple(MAX_SCORE)
@@ -47,7 +62,6 @@ ITEMS: dict[str, tuple[str, int]] = {
     "hat_chef": ("hat", 12), "hat_halo": ("hat", 30), "hat_flower": ("hat", 12),
     "neck_bow": ("neck", 8), "neck_scarf": ("neck", 12), "neck_bell": ("neck", 8), "neck_tie": ("neck", 10),
     "face_round": ("face", 12), "face_shades": ("face", 20), "face_heart": ("face", 15), "face_star": ("face", 15),
-    "room_garden": ("room", 20), "room_beach": ("room", 20), "room_space": ("room", 30),
     "toy_duck": ("toy", 10), "toy_plush": ("toy", 15),
 }
 PLACES = ("park", "beach", "rooftop")
@@ -168,7 +182,15 @@ def public(stored: dict | None, now: float) -> dict:
             "outing_in_s": max(0, round(OUTING_COOLDOWN_S - (now - s["outing_at"]))) if s.get("outing_at") else 0,
             "places": list(s.get("places", [])), "stage": stage_of(s["bond"]), "looks": dict(s.get("looks", {})),
             "can_grow": _pending_growth(s), "milestones": dict(s.get("milestones", {})),
-            "cheer": s.get("cheer")}
+            "cheer": s.get("cheer"), **_levels(s)}
+
+
+def _levels(s: dict) -> dict:
+    xp = dict(s.get("xp", {}))
+    active = s.get("active")
+    level, into, need = level_of(xp.get(active, 0)) if active else (1, 0, 100)
+    return {"active": active, "level": level, "level_xp": into, "level_need": need,
+            "levels": {kind: level_of(points)[0] for kind, points in xp.items()}, "level_up": s.get("level_up")}
 
 
 def _stars_for(game: str, score: int) -> int:
@@ -351,6 +373,12 @@ def act(stored: dict | None, action: str, now: float, game: str | None = None, s
         _mark(s, f"grew_{stage}", now)
         s["last"]["stage"] = stage
         animation = "grow"
+    elif action == "adopt":   # the pet shown in the office: the one that gains experience
+        if option not in KINDS:
+            raise NotNow("Unknown kind of pet.")
+        s["active"] = option
+        s.setdefault("xp", {}).setdefault(option, 0)
+        animation = "pet"
     else:
         raise NotNow("Unknown action.")
     if s["bond_day"] != _day(now):   # one point for each day it was looked after
@@ -364,7 +392,7 @@ def grant(stored: dict | None, facts: list[tuple], now: float) -> dict | None:
     earned = sum(amount for counter, _agent, amount in facts if counter in TREAT_FACTS)
     turns = sum(amount for counter, _agent, amount in facts if counter == "turns")
     recovered = any(counter == "recovered_429" for counter, _agent, _amount in facts)
-    if not earned and not turns and not recovered:
+    if not earned and not turns and not recovered and not any(counter in XP_FACTS for counter, _a, _n in facts):
         return None
     s = state_at(stored, now)
     changed = False
@@ -381,5 +409,17 @@ def grant(stored: dict | None, facts: list[tuple], now: float) -> dict | None:
             changed = True
     if turns or recovered:
         s["cheer"] = {"kind": "recovered" if recovered else "done", "at": now}
+        changed = True
+    gained = sum(XP_FACTS.get(counter, 0) * amount for counter, _agent, amount in facts)
+    active = s.get("active")
+    if gained and active:   # only the pet in the office learns from the work
+        xp = s.setdefault("xp", {})
+        before = level_of(xp.get(active, 0))[0]
+        xp[active] = xp.get(active, 0) + gained
+        after = level_of(xp[active])[0]
+        if after > before:
+            stars = LEVEL_STARS * (after - before)
+            s["stars"] = s.get("stars", 0) + stars
+            s["level_up"] = {"kind": active, "level": after, "stars": stars, "at": now}
         changed = True
     return s if changed else None

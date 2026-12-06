@@ -253,7 +253,7 @@ def reset_progress(db: Session = Depends(get_db)):
 class PetAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["pet", "treat", "play", "rest", "wake", "tuck", "milk", "trick", "buy", "wear", "outing", "grow"]
+    action: Literal["pet", "treat", "play", "rest", "wake", "tuck", "milk", "trick", "buy", "wear", "outing", "grow", "adopt"]
     game: Literal["fetch", "hide", "bubbles", "disc", "catch", "memory", "brush"] | None = None   # which minigame a finished play round was
     score: Annotated[int, Field(ge=0, le=100)] | None = None   # how well it went: stars and best scores
     option: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,20}$")] | None = None   # the food, trick, item or look

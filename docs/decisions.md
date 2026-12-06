@@ -446,3 +446,14 @@ is uppercase only.
   in the shop. The legend under the room is a collapsible section and the demo controls sit on top.
 - Consequences: no new dependency. Everything stays a look; nothing changes the rules.
 
+## ADR-039: Office pet levels from the agents' work, one active pet, and the office scene as its room
+
+- Decision: the top bar of the Office has "Add a pet to the office" (or the pet with its level), which opens a picker
+  with a moving preview of each kind in the office's scene, its level and a name. Only the active pet (`active`, set
+  with the `adopt` action) gains experience from finished turns (10), skills (4) and recovered errors (15); each kind
+  keeps its own experience and a new one starts at level 1. Level n needs 100 x n experience to reach n + 1, up to 30,
+  and every new level gives 10 stars. Never from tokens. The care window shows the pet in the office's scene (outdoor
+  scenes as a matching backdrop, indoor ones in their colours), so room themes left the shop; the shop is an inventory
+  with pictures of the pet wearing each item.
+- Consequences: no new dependency. The practice pet in Demo mirrors it and learns from the demo's finished turns.
+

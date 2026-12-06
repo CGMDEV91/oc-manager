@@ -14,6 +14,13 @@ const TRICKS = ['sit', 'spin', 'high_five', 'roll_over', 'bow']
 const PLACES = ['park', 'beach', 'rooftop']
 const GROW_DAYS: [string, number][] = [['young', 7], ['adult', 30]]
 const MILK_COOLDOWN_S = 3600
+const KINDS = ['critter', 'cat', 'dog', 'robot'], LEVEL_CAP = 30, LEVEL_STARS = 10
+/** (level, experience into it, experience it needs): level n needs 100 * n, like the server. */
+export function levelOf(xp: number): [number, number, number] {
+  let level = 1, left = Math.max(0, Math.floor(xp))
+  while (level < LEVEL_CAP && left >= 100 * level) { left -= 100 * level; level++ }
+  return [level, left, 100 * level]
+}
 
 type Inner = {
   mood: number; energy: number; fullness: number; asleep: boolean; wakeAt: number; sleptAt: number; treats: number; at: number
@@ -21,6 +28,7 @@ type Inner = {
   foodsTried: string[]; favourite: string; stars: number; best: Record<string, number>; tricks: string[]
   owned: string[]; wearing: Partial<Record<Slot, string>>; places: string[]; bond: number; looks: Record<string, 'a' | 'b'>
   milestones: Record<string, string>; cheer: PetState['cheer']; napEnd: number
+  active: string | null; xp: Record<string, number>; levelUp: PetState['level_up']
 }
 
 function statusOf(s: Inner): PetStatus {
@@ -54,10 +62,23 @@ export class DemoPet {
     this.s = {
       mood: 70, energy: MAX, fullness: 70, asleep: false, wakeAt: MAX, sleptAt: 0, treats: 20, at: clock(), pettedAt: 0, games: [],
       tucked: false, planned: false, lullaby: 0, milkAt: 0, foodsTried: [], favourite: FOODS[Math.floor(clock()) % FOODS.length].id,
-      stars: 40, best: {}, tricks: [], owned: [], wearing: {}, places: [], bond: 1, looks: {}, milestones: {}, cheer: null, napEnd: 0,
+      stars: 40, best: {}, tricks: [], owned: [], wearing: {}, places: [], bond: 1, looks: {}, milestones: {}, cheer: null, napEnd: 0, active: null, xp: {}, levelUp: null,
     }
   }
 
+  /** Finished work of the (simulated) team: a cheer, and experience for the pet in the office, with stars at a new level. */
+  work(kind: 'done' | 'recovered' = 'done') {
+    this.tick()
+    const s = this.s, now = this.clock()
+    s.cheer = { kind, at: now }
+    if (s.active) {
+      const before = levelOf(s.xp[s.active] ?? 0)[0]
+      s.xp[s.active] = (s.xp[s.active] ?? 0) + (kind === 'recovered' ? 15 : 10)
+      const after = levelOf(s.xp[s.active])[0]
+      if (after > before) { const stars = LEVEL_STARS * (after - before); s.stars += stars; s.levelUp = { kind: s.active, level: after, stars, at: now } }
+    }
+    this.onSave?.(this.s)
+  }
   /** Called after every change, with what to keep. */
   onSave: ((snapshot: unknown) => void) | null = null
   restore(snapshot: Partial<Inner>) { Object.assign(this.s, snapshot, { at: this.clock() }) }
@@ -79,6 +100,7 @@ export class DemoPet {
     this.tick()
     const s = this.s, now = this.clock()
     const tried = s.foodsTried
+    const lv = s.active ? levelOf(s.xp[s.active] ?? 0) : [1, 0, 100]
     return {
       mood: Math.round(s.mood), energy: Math.round(s.energy), fullness: Math.round(s.fullness), bond: s.bond, asleep: s.asleep, status: statusOf(s),
       wakes_in_s: s.asleep ? Math.max(0, Math.round(((s.wakeAt - s.energy) / this.rate()) * 60)) : null,
@@ -90,6 +112,8 @@ export class DemoPet {
       owned: [...s.owned], wearing: { ...s.wearing }, prices: PRICES,
       outing_in_s: 0, places: [...s.places], stage: stageOf(s.bond), looks: { ...s.looks }, can_grow: pendingGrowth(s),
       milestones: { ...s.milestones }, cheer: s.cheer,
+      active: s.active, level: lv[0], level_xp: lv[1], level_need: lv[2],
+      levels: Object.fromEntries(Object.entries(s.xp).map(([k, x]) => [k, levelOf(x)[0]])), level_up: s.levelUp,
     }
   }
 
@@ -197,6 +221,11 @@ export class DemoPet {
         animation = 'outing'
         break
       }
+      case 'adopt':
+        if (!option || !KINDS.includes(option)) no('Unknown kind of pet.')
+        s.active = option!; s.xp[option!] ??= 0
+        animation = 'pet'
+        break
       case 'grow': {
         const stage = pendingGrowth(s)
         if (!stage) no('It has nothing to grow into yet.')

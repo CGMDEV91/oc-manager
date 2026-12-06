@@ -278,3 +278,24 @@ def test_a_rested_pet_wakes_by_itself_at_a_random_time_but_a_tired_one_does_not(
     tired, _ = act({**pet_care.fresh(T0), "energy": 20.0}, "rest", T0)
     assert tired["nap_end"] is None
     assert public(tired, T0 + 25 * MIN)["asleep"] is True   # it sleeps until it has recovered
+
+
+def test_only_the_active_pet_gains_experience_from_finished_work_and_each_kind_keeps_its_level():
+    assert pet_care.level_of(0) == (1, 0, 100)
+    assert pet_care.level_of(100) == (2, 0, 200)
+    assert pet_care.level_of(350) == (3, 50, 300)
+    s = grant(pet_care.fresh(T0), [("turns", "build", 5)], T0)
+    assert public(s, T0)["level"] == 1 and public(s, T0)["levels"] == {}   # no pet in the office yet: nobody learns
+    s, _ = act(s, "adopt", T0, option="cat")
+    s = grant(s, [("turns", "build", 10), ("tokens", None, 9_000_000)], T0)
+    p = public(s, T0)
+    assert p["active"] == "cat" and p["level"] == 2 and p["level_up"]["level"] == 2
+    assert p["stars"] == 10 and p["level_up"]["stars"] == 10   # a new level gives stars for the shop
+    s, _ = act(s, "adopt", T0, option="dog")
+    assert public(s, T0)["level"] == 1   # a new pet starts at level 1
+    s = grant(s, [("turns", "build", 1)], T0)
+    s, _ = act(s, "adopt", T0, option="cat")
+    p = public(s, T0)
+    assert p["level"] == 2 and p["levels"] == {"cat": 2, "dog": 1}
+    with pytest.raises(NotNow):
+        act(s, "adopt", T0, option="dragon")

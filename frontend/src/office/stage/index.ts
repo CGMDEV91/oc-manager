@@ -10,7 +10,7 @@ import { FLOOR, room, shadow, STAGE_H, STAGE_W } from './scene'
 import { viewAt, type StageOpts, type View } from './timeline'
 
 export { DURATION, GROWTH, setPetStyle, type Detail, type StageOpts, type View } from './timeline'
-export { FLOOR, STAGE_H, STAGE_W } from './scene'
+export { FLOOR, sceneTheme, STAGE_H, STAGE_W } from './scene'
 export type { Hud } from './hud'
 
 const frame = new Raster(STAGE_W, STAGE_H)

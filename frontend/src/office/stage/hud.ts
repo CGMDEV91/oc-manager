@@ -10,6 +10,8 @@ export type Hud = {
   name: string; status: string
   mood: number; energy: number; fullness: number
   treats: number; stars: number; bond: number
+  /** Its level, from the agents' finished work while it is the pet in the office. */
+  level?: number
   /** A text window over the middle of the screen (the album): a title and lines. */
   panel?: { title: string; lines: string[] }
   /** The bottom line: a hint, a game message, a reason or an error. */
@@ -63,8 +65,10 @@ export function drawHud(r: Raster, h: Hud) {
   // Top: name and status on the left, treats and bond on the right, then the three bars.
   band(r, 0, 24)
   const name = h.name.toUpperCase().slice(0, 9)
-  text(r, name, 4, 3, WHITE)
-  text(r, h.status.toUpperCase(), 4 + width(name) + 6, 3, GOLD)
+  let nx = 4
+  if (h.level) { const lv = `LV${h.level}`; r.fillRect(3, 2, width(lv) + 4, 9, hex('#5fbf6a')); text(r, lv, 5, 3, INK); nx += width(lv) + 7 }
+  text(r, name, nx, 3, WHITE)
+  text(r, h.status.toUpperCase(), nx + width(name) + 6, 3, GOLD)
   let x = STAGE_W - 4
   for (const [icon, label, value] of [['bond', 'DAY', String(h.bond)], ['star', 'STARS', String(h.stars)], ['treat', 'TREATS', String(h.treats)]] as const) {
     const t = `${label} ${value}`
