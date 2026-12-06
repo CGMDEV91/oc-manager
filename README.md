@@ -253,8 +253,9 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 </details>
 
 <details>
-<summary><b>The toolbar: Agents, Office and Pet</b></summary>
+<summary><b>The toolbar: Agents ▾, Office ▾ and the pet</b></summary>
 
+- The toolbar is one row: **Agents ▾** and **Office ▾** open small panels, the pet buttons stay visible.
 - **Agents:** *Activity words* (READING, EDITING, RUNNING… over each agent) and *Calm mode* (no funny moments: no fires, grumbles or coffee breaks).
 - **Office:** the *Scene*, the *Light* (follow the clock of the time zone in Settings, or a fixed part of the day) and *Sounds* (a chime when an agent asks for permission or an answer, or a session finishes; the page must be open).
 - **Pet:** choose, rename or switch the pet, and **Look after it**.

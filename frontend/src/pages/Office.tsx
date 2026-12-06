@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Select } from '../components/select'
@@ -304,40 +304,33 @@ export default function Office() {
       </details>}
       <Card>
         <div className="office-bar mb-3">
-          <section className="office-group" aria-label="Agents">
-            <h3 className="office-group-title">Agents</h3>
-            <div className="office-group-row">
-              <label className="flex items-center gap-1.5 text-sm" title="Short words over each agent saying what it is doing"><input type="checkbox" checked={view.words}
-                onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
-              <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
-                onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm mode</label>
-            </div>
+          <BarMenu label="Agents" value={view.calm ? 'Calm' : view.words ? 'Activity words' : 'Plain'}>
+            <label className="flex items-center gap-1.5 text-sm" title="Short words over each agent saying what it is doing"><input type="checkbox" checked={view.words}
+              onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
+            <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
+              onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm mode</label>
             <p className="muted text-xs">What the characters show while they work.</p>
-          </section>
-          <section className="office-group" aria-label="Office">
-            <h3 className="office-group-title">Office</h3>
-            <div className="office-group-fields">
-              <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
-                options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
-              <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
-                options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
-            </div>
+          </BarMenu>
+          <BarMenu label="Office" value={sceneById(prefs.scene).name}>
+            <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
+              options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
+            <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
+              options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
             <SoundControl value={sound} onChange={changeSound} />
             <p className="muted text-xs">The place, its light and sounds. The pet lives in the same scene.</p>
-          </section>
-          <section className="office-group" aria-label="Pet">
-            <h3 className="office-group-title">Pet</h3>
-            <div className="office-group-row">
-              {prefs.pet ? <>
-                <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose, rename or switch the office pet" onClick={() => setPicking(true)}>
-                  🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}
-                  {petInfo?.active === prefs.petKind && <span className="office-level">Lv {petInfo.level}</span>}
-                </button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => setCaring(true)}>Look after it</button>
-              </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet</button>}
-            </div>
-            <p className="muted text-xs">{prefs.pet && petInfo?.active === prefs.petKind ? `Levels up while your agents work: ${petInfo.level_xp} / ${petInfo.level_need} XP` : 'A companion that levels up while your agents work.'}</p>
-          </section>
+          </BarMenu>
+          <div className="office-pet-bar" aria-label="Pet" role="group"
+            title={prefs.pet && petInfo?.active === prefs.petKind ? `Levels up while your agents work: ${petInfo.level_xp} / ${petInfo.level_need} XP` : 'A companion that levels up while your agents work.'}>
+            {prefs.pet ? <>
+              <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose, rename or switch the office pet" onClick={() => setPicking(true)}>
+                🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}
+                {petInfo?.active === prefs.petKind && <span className="office-level">Lv {petInfo.level}</span>}
+              </button>
+              {petInfo?.active === prefs.petKind && <span className="office-xp" aria-label={`${petInfo.level_xp} of ${petInfo.level_need} XP to the next level`}>
+                <span style={{ width: `${Math.min(100, (100 * petInfo.level_xp) / Math.max(1, petInfo.level_need))}%` }} /></span>}
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setCaring(true)}>Look after it</button>
+            </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet</button>}
+          </div>
         </div>
         <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * MAX_SCALE }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
@@ -382,5 +375,27 @@ export default function Office() {
         <PetCare kind={prefs.petKind} name={prefs.petName} sound={sound} scene={scene} reduced={!!reducedQuery()?.matches} demo={mode === 'demo'} onClose={() => setCaring(false)} onChange={feels} />
       )}
     </Page>
+  )
+}
+
+/** A toolbar button that opens a small panel of settings (closes on Escape or a click outside it). */
+function BarMenu({ label, value, children }: { label: string; value: string; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (e: Event) => {
+      const t = e.target as Element
+      if (!ref.current?.open || ref.current.contains(t) || t.closest?.('[role=listbox]')) return
+      ref.current.open = false
+    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open && !document.querySelector('[role=listbox]')) ref.current.open = false }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc) }
+  }, [])
+  return (
+    <details ref={ref} className="office-menu">
+      <summary className="btn btn-sm"><span className="muted">{label}</span> {value}<span aria-hidden className="office-menu-caret">▾</span></summary>
+      <div className="office-menu-panel" role="group" aria-label={label}>{children}</div>
+    </details>
   )
 }
