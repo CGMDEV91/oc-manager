@@ -139,21 +139,21 @@ Pick **one** place for it. Inside WSL is recommended when you use WSL.
 **WSL / Linux / macOS terminal**
 
 ```bash
-git clone https://github.com/CGMDEV91/opencode-accounts-manager.git
+git clone https://github.com/CGMDEV91/oc-manager.git
 ```
 
 ```bash
-cd opencode-accounts-manager
+cd oc-manager
 ```
 
 **Windows (PowerShell or cmd)**
 
 ```bash
-git clone https://github.com/CGMDEV91/opencode-accounts-manager.git
+git clone https://github.com/CGMDEV91/oc-manager.git
 ```
 
 ```bash
-cd opencode-accounts-manager
+cd oc-manager
 ```
 
 <details>
@@ -187,7 +187,7 @@ Make sure **Docker is running** (on Windows, open Docker Desktop and wait for th
 Run it through WSL (replace the path with yours):
 
 ```bash
-wsl --cd ~/opencode-accounts-manager -- bash -ic ./install-oc-manager.sh
+wsl --cd ~/oc-manager -- bash -ic ./install-oc-manager.sh
 ```
 
 </details>
