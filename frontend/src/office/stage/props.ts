@@ -4,7 +4,7 @@ import { FLOOR, STAGE_H, STAGE_W } from './scene'
 import { capsule, checker, ellipse, hex, poly, ramp, rect, Raster } from './raster'
 
 export type Prop =
-  | { k: 'hand'; x: number; y: number; tilt?: number; down?: boolean }
+  | { k: 'hand'; x: number; y: number; tilt?: number; down?: boolean; open?: boolean }
   | { k: 'heart'; x: number; y: number }
   | { k: 'sparkle'; x: number; y: number; big?: boolean }
   | { k: 'treat'; x: number; y: number }
@@ -94,9 +94,38 @@ const GLOVE_COLOURS = { k: hex('#1a1420'), w: WHITE, g: hex('#b8bccc'), c: hex('
 const glove = new Raster(GLOVE_ROWS[0].length, GLOVE_ROWS.length)
 glove.grid(GLOVE_ROWS, GLOVE_COLOURS, 0, 0)
 
+// The open hand, same glove style with five fingers, for when the pointer only hovers. Built from a mask: a cell is
+// white inside, grey on its right edge, and a dark line around it.
+const OPEN_W = 19, OPEN_H = 19
+const OPEN_ROWS = (() => {
+  const mask = Array.from({ length: OPEN_H }, () => Array<boolean>(OPEN_W).fill(false))
+  const fill = (x0: number, x1: number, y0: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mask[y][x] = true }
+  ;[[4, 3], [7, 1], [10, 0], [13, 2]].forEach(([x, top]) => fill(x, x + 1, top, 9))   // index, middle, ring, pinky
+  fill(3, 15, 9, 14)                                 // the palm
+  fill(1, 4, 8, 11); fill(0, 2, 7, 9)                // the thumb, out to the left
+  fill(4, 14, 15, 15)                                // the wrist
+  const at = (x: number, y: number) => !!mask[y]?.[x]
+  const rows: string[] = []
+  for (let y = 0; y < OPEN_H; y++) {
+    let row = ''
+    for (let x = 0; x < OPEN_W; x++) row += at(x, y) ? (!at(x + 1, y) || !at(x, y + 1) ? 'g' : 'w')
+      : at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? 'k' : '.'
+    rows.push(row)
+  }
+  rows.push('....kccccccccccck....', '....kcckcckcckcck....', '....kkkkkkkkkkkkk....')
+  return rows.map((r) => r.slice(0, OPEN_W).padEnd(OPEN_W, '.'))
+})()
+const openHand = new Raster(OPEN_W, OPEN_ROWS.length)
+openHand.grid(OPEN_ROWS, GLOVE_COLOURS, 0, 0)
+
 /** The mouse pointer and the petting hand on the stage. (x, y) is the fingertip. Pointing down, it strokes the head
  *  with its finger; tilt slides it a little while stroking. */
-function pointerHand(r: Raster, x: number, y: number, tilt: number, down: boolean) {
+function pointerHand(r: Raster, x: number, y: number, tilt: number, down: boolean, open = false) {
+  if (open) {   // hovering: a flat open hand with the cursor on the palm
+    const ox = Math.round(x - OPEN_W), oy = Math.round(y - 8 * 2)
+    for (let yy = 0; yy < openHand.h; yy++) for (let xx = 0; xx < openHand.w; xx++) { const c = openHand.data[yy * openHand.w + xx]; if (c) r.fillRect(ox + xx * 2, oy + yy * 2, 2, 2, c) }
+    return
+  }
   const ox = Math.round(x - 5 * 2 + tilt * 6), oy = Math.round(down ? y - glove.h * 2 : y)
   for (let yy = 0; yy < glove.h; yy++) for (let xx = 0; xx < glove.w; xx++) {
     const c = glove.data[(down ? glove.h - 1 - yy : yy) * glove.w + xx]
@@ -113,7 +142,7 @@ function drawDuck(r: Raster, x: number, y: number, k: number) {
 
 export function drawProp(r: Raster, p: Prop) {
   switch (p.k) {
-    case 'hand': return pointerHand(r, p.x, p.y, p.tilt ?? 0, p.down ?? false)
+    case 'hand': return pointerHand(r, p.x, p.y, p.tilt ?? 0, p.down ?? false, p.open ?? false)
     case 'heart': return r.grid(HEART, { k: DEEP, p: PINK, w: WHITE }, p.x - 4, p.y - 4)
     case 'sparkle': {
       const n = p.big ? 4 : 2

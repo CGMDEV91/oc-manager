@@ -62,22 +62,26 @@ export function wrap(s: string, max: number): string[] {
 export function drawHud(r: Raster, h: Hud) {
   // Top: name and status on the left, treats and bond on the right, then the three bars.
   band(r, 0, 24)
-  const name = h.name.toUpperCase().slice(0, 14)
+  const name = h.name.toUpperCase().slice(0, 9)
   text(r, name, 4, 3, WHITE)
   text(r, h.status.toUpperCase(), 4 + width(name) + 6, 3, GOLD)
   let x = STAGE_W - 4
-  for (const [icon, value] of [['bond', `${h.bond}D`], ['star', String(h.stars)], ['treat', String(h.treats)]] as const) {
-    x -= width(value)
-    text(r, value, x, 3, WHITE)
+  for (const [icon, label, value] of [['bond', 'DAY', String(h.bond)], ['star', 'STARS', String(h.stars)], ['treat', 'TREATS', String(h.treats)]] as const) {
+    const t = `${label} ${value}`
+    x -= width(t)
+    text(r, label, x, 3, SOFT)
+    text(r, value, x + (label.length + 1) * 6, 3, WHITE)
     x -= 8
     r.grid(ICONS[icon].rows, ICONS[icon].c, x, 4)
-    x -= 6
+    x -= 5
   }
-  const bars: [keyof typeof ICONS, number, string][] = [['mood', h.mood, '#ff6f9c'], ['energy', h.energy, '#ffc43d'], ['fullness', h.fullness, '#5fbf6a']]
-  bars.forEach(([icon, value, colour], i) => {
+  // Each bar says what it is: mood (pink), energy (yellow), food (green, how full its tummy is).
+  const bars: [keyof typeof ICONS, string, number, string][] = [['mood', 'MOOD', h.mood, '#ff6f9c'], ['energy', 'ENERGY', h.energy, '#ffc43d'], ['fullness', 'FOOD', h.fullness, '#5fbf6a']]
+  bars.forEach(([, label, value, colour], i) => {
     const bx = 4 + i * 106
-    r.grid(ICONS[icon].rows, ICONS[icon].c, bx, 13)
-    bar(r, bx + 10, 14, 90, value, colour)
+    text(r, label, bx, 14, SOFT)
+    const lw = 38
+    bar(r, bx + lw, 14, 100 - lw - 8, value, colour)
   })
   if (h.panel) {   // the album
     const lines = h.panel.lines.flatMap((l) => wrap(l.toUpperCase(), 44)).slice(0, 11)

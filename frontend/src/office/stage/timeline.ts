@@ -129,7 +129,8 @@ export function viewAt(o: StageOpts): View {
   const v = momentOf(o)
   const idle = !o.anim || o.elapsed >= DURATION[o.anim]
   if (o.pointer) {   // the mouse hand replaces the automatic one while petting
-    v.props = [...v.props.filter((p) => p.k !== 'hand'), { k: 'hand', ...o.pointer }]
+    // Hovering shows an open hand; it turns into the pointing glove while it touches the pet.
+    v.props = [...v.props.filter((p) => p.k !== 'hand'), { k: 'hand', ...o.pointer, open: idle }]
     // Awake and idle, its eyes follow the hand.
     if (idle && !o.reduced && !o.asleep && v.pet && !v.pet.lie) {
       const dx = o.pointer.x - v.pet.x
