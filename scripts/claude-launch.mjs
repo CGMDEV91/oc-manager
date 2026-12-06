@@ -94,7 +94,7 @@ export function delegateSkill(node, script) {
   const run = `"${node.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}" claude`
   return `---
 name: ask-other-model
-description: Ask a model from OpenCode Accounts Manager (Gemini, OpenRouter, OpenAI or another Claude account) for a second opinion or a task. Use only when the user explicitly asks for another model.
+description: Ask a model from OC Manager (Gemini, OpenRouter, OpenAI or another Claude account) for a second opinion or a task. Use only when the user explicitly asks for another model.
 ---
 ${DELEGATE_MARK}
 

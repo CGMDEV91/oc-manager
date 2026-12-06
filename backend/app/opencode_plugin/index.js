@@ -1,4 +1,4 @@
-// OpenCode plugin of OpenCode Accounts Manager: tells the local Office tab what each session is doing.
+// OpenCode plugin of OC Manager: tells the local Office tab what each session is doing.
 // This file is copied next to the app's own OpenCode config by "sync". Do not edit the copy.
 //
 // Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill/provider/model

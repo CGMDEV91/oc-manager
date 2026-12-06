@@ -83,7 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.http.aclose()
 
     # No interactive docs: they would load third-party scripts and describe the API to anyone local.
-    app = FastAPI(title="OpenCode Accounts Manager", version="0.1.0", lifespan=lifespan,
+    app = FastAPI(title="OC Manager", version="0.1.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,

@@ -1,4 +1,4 @@
-// Claude Code hook of OpenCode Accounts Manager: tells the local Office tab what a session is doing (ADR-028).
+// Claude Code hook of OC Manager: tells the local Office tab what a session is doing (ADR-028).
 // Claude Code runs it once per event, in the background, with the event as JSON on stdin.
 //
 // Privacy: everything outgoing is built field by field. Only states, ids, agent/tool/skill/model names and an error

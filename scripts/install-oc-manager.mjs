@@ -247,7 +247,7 @@ async function uninstall(win, unix) {
 
 // ---------------------------------------------------------------- main
 async function main() {
-  banner(`OpenCode Accounts Manager ${UNINSTALL ? 'uninstaller' : 'installer'}`)
+  banner(`OC Manager ${UNINSTALL ? 'uninstaller' : 'installer'}`)
 
   // A clone inside WSL must be installed from WSL: Windows Docker would start a second, conflicting server.
   const wslClone = HOST === 'windows' && /^(\\\\wsl(\.localhost|\$)\\|[A-Z]:\\home\\)/i.test(ROOT)

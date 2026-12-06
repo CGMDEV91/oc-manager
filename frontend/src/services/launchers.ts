@@ -5,7 +5,7 @@ export function windowsLauncher(app: AppInfo, model: string): string {
   const ask = `wsl.exe -d ${app.distro} -- bash -lic "'${app.node}' '${app.dir}/scripts/oc-manager.mjs' claude env --model ${model}"`
   return [
     '@echo off',
-    `rem Claude Code with ${model}, through OpenCode Accounts Manager. Put this file in the folder you want to work in.`,
+    `rem Claude Code with ${model}, through OC Manager. Put this file in the folder you want to work in.`,
     'setlocal',
     'cd /d "%~dp0"',
     'set "ANTHROPIC_BASE_URL="',
@@ -29,7 +29,7 @@ export function windowsLauncher(app: AppInfo, model: string): string {
 
 export function shellLauncher(app: AppInfo, model: string): string {
   return `#!/usr/bin/env bash
-# Claude Code with ${model}, through OpenCode Accounts Manager. Put this file in the folder you want to work in.
+# Claude Code with ${model}, through OC Manager. Put this file in the folder you want to work in.
 cd "$(dirname "$0")" || exit 1
 exec '${app.node}' '${app.dir}/scripts/oc-manager.mjs' claude --model ${model} "$@"
 `

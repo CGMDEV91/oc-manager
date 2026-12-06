@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// oc-manager: everyday commands for OpenCode Accounts Manager. Installed on your PATH by the installer.
+// oc-manager: everyday commands for OC Manager. Installed on your PATH by the installer.
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
@@ -198,7 +198,7 @@ async function claude() {
     for (const [name, value] of Object.entries(wanted)) console.log(`FAMENV|${name}|${value}`)
     return 0
   }
-  console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OpenCode Accounts Manager.`))
+  console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OC Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
   const bin = process.env.FAM_CLAUDE_BIN || 'claude'
   const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
@@ -242,7 +242,7 @@ const COMMANDS = {
   }],
   describe: ['Show URLs, containers and whether every requirement is installed', async () => {
     const up = await serverUp()
-    console.log(`\n${bold('OpenCode Accounts Manager')}\n`)
+    console.log(`\n${bold('OC Manager')}\n`)
     console.log(`  Status      ${up ? green('● running') : yellow(env.FAM_MASTER_KEY ? '○ stopped (oc-manager start)' : '○ not installed (run the installer)')}`)
     console.log(`  Dashboard   ${cyan(DASHBOARD)}`)
     console.log(`  Proxy       http://127.0.0.1:${PORT}/v1`)
@@ -310,7 +310,7 @@ const COMMANDS = {
   uninstall: ['Remove the app. Asks whether to keep your data', () =>
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), '--uninstall'])],
   help: ['Show this help', () => {
-    console.log(`\n${bold('oc-manager')} ${dim('(OpenCode Accounts Manager)')}\n`)
+    console.log(`\n${bold('oc-manager')} ${dim('(OC Manager)')}\n`)
     for (const [name, [text]] of Object.entries(COMMANDS)) console.log(`  ${cyan(name.padEnd(10))} ${text}`)
     console.log(dim(`\n  Dashboard ${DASHBOARD}, installed at ${ROOT}\n`))
     return 0

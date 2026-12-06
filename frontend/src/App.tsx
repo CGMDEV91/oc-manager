@@ -66,8 +66,8 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
         <Logo />
         {!collapsed && (
           <div className="leading-tight">
-            <div className="text-[14px] font-semibold">Accounts Manager</div>
-            <div className="muted text-[11px]">for OpenCode</div>
+            <div className="text-[14px] font-semibold">OC Manager</div>
+            <div className="muted text-[11px]">accounts and agents for OpenCode</div>
           </div>
         )}
       </div>

@@ -92,5 +92,5 @@ export function drawCard(ctx: CanvasRenderingContext2D, data: CardData, looks: R
     drawText(ctx, data.achievements.length ? 'New achievements' : 'No new achievements', 10, 123, '#5fd0c4')
   }
   data.achievements.forEach((title, i) => drawText(ctx, title.slice(0, 18), 10 + (i % 2) * 114, 132 + Math.floor(i / 2) * 9, '#ffffff'))
-  drawText(ctx, 'OpenCode Accounts Manager', CARD_W - 10 - textWidth('OpenCode Accounts Manager'), 150, '#8d85c4')
+  drawText(ctx, 'OC Manager', CARD_W - 10 - textWidth('OC Manager'), 150, '#8d85c4')
 }

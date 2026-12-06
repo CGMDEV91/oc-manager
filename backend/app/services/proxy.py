@@ -156,7 +156,7 @@ class Proxy:
         with session_scope() as s:
             alias = model_registry.resolve(s, alias_id) if isinstance(alias_id, str) else None
             if alias is None:
-                return openai_error(404, f"Model '{alias_id}' does not exist in OpenCode Accounts Manager.",
+                return openai_error(404, f"Model '{alias_id}' does not exist in OC Manager.",
                              "invalid_request_error", "model_not_found")
             acc: Account = alias.account
             if acc.provider.value != provider:

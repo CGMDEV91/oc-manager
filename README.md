@@ -1,8 +1,10 @@
 <div align="center">
 
-# 🧭 OpenCode Accounts Manager
+# 🧭 OC Manager
 
 **Use every Gemini, Claude, OpenAI (Codex) and OpenRouter API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
+
+<sub>OC Manager is an independent project. It is not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI or OpenRouter.</sub>
 
 <p>
   <img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-1.x-7c3aed?style=for-the-badge">
