@@ -5,13 +5,16 @@ export type PetStatus = 'happy' | 'content' | 'bored' | 'hungry' | 'tired' | 'sl
 export type PetState = {
   mood: number; energy: number; fullness: number; bond: number; asleep: boolean; status: PetStatus
   wakes_in_s: number | null; can_wake: boolean; treats: number; treats_today: number; treats_per_day: number; treat_stock: number
+  /** Minigames it has played at least once. */
+  games?: string[]
 }
 export type PetAction = 'pet' | 'treat' | 'play' | 'rest' | 'wake'
 export type PetAnimation = 'pet' | 'pet_sleep' | 'treat' | 'refuse' | 'play' | 'play_tired' | 'exhausted' | 'sleep' | 'wake'
 
 export const loadPet = (): Promise<PetState> => api('/office/pet')
-export const petAction = (action: PetAction): Promise<{ state: PetState; animation: PetAnimation }> =>
-  api('/office/pet/actions', 'POST', { action })
+/** `game` names the minigame a finished play round was. */
+export const petAction = (action: PetAction, game?: string): Promise<{ state: PetState; animation: PetAnimation }> =>
+  api('/office/pet/actions', 'POST', game ? { action, game } : { action })
 
 export const STATUS: Record<PetStatus, { face: string; label: string }> = {
   happy: { face: '😊', label: 'Happy' },

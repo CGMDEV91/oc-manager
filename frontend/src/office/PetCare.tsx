@@ -1,9 +1,12 @@
-/** The care window: how the pet feels, and petting, treats, play and rest, each with its animation. */
+/** The care window: how the pet feels, and petting, treats, minigames and rest, each with its animation. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/modal'
 import { PET_KINDS, type PetKind } from './petArt'
 import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetState } from './petCare'
-import { DURATION, drawStage, FLOOR, STAGE_H, STAGE_W } from './petStage'
+import { GAMES, gameResult, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
+import { DURATION, drawView, onPet, STAGE_H, STAGE_W, type View } from './stage'
+import { handCursor } from './stage/cursor'
+import { viewAt } from './stage/timeline'
 
 const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string; colour: string }[] = [
   { key: 'mood', label: 'Mood', colour: '#ff6f9c' },
@@ -24,20 +27,30 @@ function Bar({ label, value, colour }: { label: string; value: number; colour: s
 
 function hint(s: PetState) {
   if (s.asleep) return s.wakes_in_s ? `Sleeping, awake in about ${minutes(s.wakes_in_s)} min. You can still pet it.` : 'Sleeping.'
-  return { happy: 'Having a great day.', content: 'Pet it, give it a treat or play with it.', bored: 'It wants attention: play with it or pet it.',
+  return { happy: 'Having a great day.', content: 'Pet it, give it a treat or play a game with it.', bored: 'It wants attention: play a game with it or pet it.',
     hungry: 'A treat would help.', tired: 'Let it rest, or it will fall asleep after a little more play.', sleeping: 'Sleeping.' }[s.status]
 }
+
+const KEYS: Record<string, Input['key']> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'act', ' ': 'act' }
+
+type Mode = 'care' | 'pick' | 'game'
 
 export function PetCare({ kind, name, reduced, onClose, onChange }: {
   kind: PetKind; name: string; reduced: boolean; onClose: () => void; onChange?: (s: PetState) => void
 }) {
   const [state, setState] = useState<PetState | null>(null)
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState<Mode>('care')
+  const [gameHint, setGameHint] = useState('')
   const anim = useRef<{ name: PetAnimation; start: number } | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const latest = useRef<PetState | null>(null)
   const lastStroke = useRef(0)
+  const game = useRef<Game | null>(null)
+  const inputs = useRef<Input[]>([])
+  const view = useRef<View | null>(null)
 
   const show = useCallback((s: PetState) => { latest.current = s; setState(s); onChange?.(s) }, [onChange])
   useEffect(() => {
@@ -48,28 +61,46 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
     return () => { live = false; clearInterval(timer) }
   }, [show])
 
+  const finish = useRef<(g: Game) => void>(() => {})
+
+  // One loop for everything: the pet's animations and, while one runs, the minigame.
   useEffect(() => {
-    const ctx = canvas.current?.getContext('2d')
-    if (!ctx) return
-    let frame = 0
-    const paint = () => {
-      const s = latest.current, now = performance.now(), a = anim.current
-      drawStage(ctx, { kind, status: s?.status ?? null, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, t: now, reduced })
-      frame = requestAnimationFrame(paint)
+    const ctx = canvas.current?.getContext('2d') ?? null
+    let frame = 0, last = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(50, Math.max(0, now - last))
+      last = now
+      const s = latest.current, base = { kind, status: s?.status ?? null, hour: new Date().getHours(), t: now }
+      const g = game.current
+      if (g) {
+        const queued = inputs.current.splice(0)
+        stepGame(g, dt, queued[0] ?? {})
+        for (const input of queued.slice(1)) stepGame(g, 0, input)
+        const v = gameView(g, base)
+        view.current = v
+        setGameHint((h) => (h === v.hint ? h : v.hint))
+        if (g.done) { game.current = null; finish.current(g) }
+      } else {
+        const a = anim.current
+        view.current = viewAt({ ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced })
+      }
+      if (ctx && view.current) drawView(ctx, view.current)
+      frame = requestAnimationFrame(tick)
     }
-    paint()
+    frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [kind, reduced])
 
-  const run = async (action: PetAction) => {
+  const run = async (action: PetAction, gameId?: GameId) => {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      const r = await petAction(action)
-      anim.current = { name: r.animation, start: performance.now() }
+      const r = await petAction(action, gameId)
+      // After a minigame only the exhausted fall asleep is worth showing; the game was the play.
+      if (!gameId || r.animation === 'exhausted') anim.current = { name: r.animation, start: performance.now() }
       // The bars change when the animation is over, so the reaction is seen first.
-      setTimeout(() => show(r.state), reduced ? 0 : Math.min(DURATION[r.animation], 1500))
+      setTimeout(() => show(r.state), reduced || gameId ? 0 : Math.min(DURATION[r.animation], 1500))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -77,16 +108,51 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
     }
   }
 
-  /** Moving the mouse over the pet strokes it, at most once every two seconds. */
-  const stroke = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+  finish.current = (g: Game) => {
+    setMode('care')
+    setNote(gameResult(g))
+    void run('play', g.id)
+  }
+
+  const play = (id: GameId) => {
+    const s = latest.current
+    inputs.current = []
+    anim.current = null
+    game.current = startGame(id, { seed: Date.now(), tired: !!s && (s.status === 'tired' || s.energy < 30), reduced })
+    setNote('')
+    setMode('game')
+    requestAnimationFrame(() => canvas.current?.focus())
+  }
+  const stop = () => { game.current = null; inputs.current = []; setMode('care'); setNote('Game stopped. It did not count as a play round.') }
+
+  const stagePoint = (ev: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>) => {
     const r = ev.currentTarget.getBoundingClientRect()
-    const x = ((ev.clientX - r.left) * STAGE_W) / r.width, y = ((ev.clientY - r.top) * STAGE_H) / r.height
+    if (!r.width || !r.height) return null
+    return { x: ((ev.clientX - r.left) * STAGE_W) / r.width, y: ((ev.clientY - r.top) * STAGE_H) / r.height }
+  }
+
+  /** Moving the mouse over the pet strokes it, at most once every two seconds. The cursor turns into the hand there. */
+  const stroke = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    const at = stagePoint(ev), v = view.current
+    const over = mode === 'care' && !!at && !!v && onPet(v, at.x, at.y)
+    ev.currentTarget.style.cursor = mode === 'game' ? 'pointer' : over ? handCursor() : 'default'
+    if (!over) return
     const now = performance.now()
     const playing = anim.current && now - anim.current.start < DURATION[anim.current.name]
-    if (Math.abs(x - STAGE_W / 2) < 13 && y > FLOOR - 20 && y < FLOOR + 2 && !playing && now - lastStroke.current > 2000) {
+    if (!playing && !busy && now - lastStroke.current > 2000) {
       lastStroke.current = now
       void run('pet')
     }
+  }
+  const click = (ev: React.MouseEvent<HTMLCanvasElement>) => {
+    const at = stagePoint(ev)
+    if (mode === 'game' && at) inputs.current.push({ click: at })
+  }
+  const key = (ev: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (mode !== 'game') return
+    if (ev.key === 'Escape') { ev.preventDefault(); stop(); return }
+    const k = KEYS[ev.key]
+    if (k) { ev.preventDefault(); inputs.current.push({ key: k }) }
   }
 
   const species = PET_KINDS.find((k) => k.value === kind)?.label ?? 'Pet'
@@ -99,44 +165,59 @@ export function PetCare({ kind, name, reduced, onClose, onChange }: {
   ]
   const reasons = state ? [...new Set(actions.map((a) => blocked(a.action, state)).filter(Boolean))] : []
 
+  const footer = mode === 'game'
+    ? <button type="button" className="btn" onClick={stop}>Stop</button>
+    : mode === 'pick'
+      ? <button type="button" className="btn" onClick={() => setMode('care')}>Back</button>
+      : actions.map(({ action, label }) => (
+        <button key={action} type="button" className={`btn ${action === 'play' || action === 'treat' ? 'btn-primary' : ''}`}
+          disabled={!state || busy || !!blocked(action, state)} onClick={() => (action === 'play' ? setMode('pick') : void run(action))}>{label}</button>
+      ))
+
   return (
     <Modal label={`Look after ${name || species}`} title={name || species} subtitle={name ? species : 'Give it a name next to the Pet box in the Office'} onClose={onClose}
-      footer={(
-        <>
-          {actions.map(({ action, label }) => (
-            <button key={action} type="button" className={`btn ${action === 'play' || action === 'treat' ? 'btn-primary' : ''}`}
-              disabled={!state || busy || !!blocked(action, state)} onClick={() => void run(action)}>{label}</button>
-          ))}
-        </>
-      )}>
+      footer={footer}>
       <div className="space-y-4 text-sm">
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="text-3xl">{status?.face ?? '…'}</span>
           <div>
             <div className="font-semibold">{status?.label ?? 'Loading'}</div>
-            <div className="muted text-xs">
-              {state ? hint(state) : ''}
-            </div>
+            <div className="muted text-xs">{state ? hint(state) : ''}</div>
           </div>
         </div>
-        <canvas ref={canvas} className="pet-stage" width={STAGE_W} height={STAGE_H} role="img"
-          aria-label={`${name || species}, ${status?.label.toLowerCase() ?? 'loading'}`} onPointerMove={stroke} />
-        {state && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {BARS.map((b) => <Bar key={b.key} label={b.label} value={state[b.key]} colour={b.colour} />)}
-            <div>
-              <div className="flex justify-between text-xs"><span className="font-semibold">Bond</span><span className="num muted">{state.bond} {state.bond === 1 ? 'day' : 'days'}</span></div>
-              <div className="muted text-xs">One point for each day you look after it.</div>
-            </div>
+        <canvas ref={canvas} className="pet-stage" width={STAGE_W} height={STAGE_H} role="img" tabIndex={mode === 'game' ? 0 : -1}
+          aria-label={mode === 'game' ? `Game: ${gameHint}` : `${name || species}, ${status?.label.toLowerCase() ?? 'loading'}`}
+          onPointerMove={stroke} onClick={click} onKeyDown={key} />
+        {mode === 'game' && <p className="text-xs font-semibold" aria-live="polite">{gameHint}</p>}
+        {mode === 'pick' && (
+          <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Choose a game">
+            {GAMES.map((g) => (
+              <button key={g.id} type="button" className="pet-game" onClick={() => play(g.id)}>
+                <span aria-hidden="true" className="text-2xl">{g.icon}</span>
+                <span className="font-semibold">{g.title}</span>
+                <span className="muted text-xs">{g.blurb}</span>
+              </button>
+            ))}
+            <p className="muted text-xs sm:col-span-3">Each finished game is one play round: it lifts the mood and uses some energy. Stopping half way counts nothing.</p>
           </div>
         )}
-        {state && (
-          <p className="muted text-xs">
-            Treats come from finished work: a finished turn, a skill or a recovered error. {state.treats_today} of {state.treats_per_day} earned
-            today, {state.treats} of {state.treat_stock} kept. It never gets sick and nothing bad happens if you are away.
-          </p>
+        {mode === 'care' && state && (
+          <>
+            {note && <p className="text-xs font-semibold" role="status">{note}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {BARS.map((b) => <Bar key={b.key} label={b.label} value={state[b.key]} colour={b.colour} />)}
+              <div>
+                <div className="flex justify-between text-xs"><span className="font-semibold">Bond</span><span className="num muted">{state.bond} {state.bond === 1 ? 'day' : 'days'}</span></div>
+                <div className="muted text-xs">One point for each day you look after it.</div>
+              </div>
+            </div>
+            <p className="muted text-xs">
+              Treats come from finished work: a finished turn, a skill or a recovered error. {state.treats_today} of {state.treats_per_day} earned
+              today, {state.treats} of {state.treat_stock} kept. It never gets sick and nothing bad happens if you are away.
+            </p>
+            {reasons.map((r) => <p key={r} className="text-xs" role="status">{r}</p>)}
+          </>
         )}
-        {reasons.map((r) => <p key={r} className="text-xs" role="status">{r}</p>)}
         {error && <p className="text-xs" role="alert" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
       </div>
     </Modal>

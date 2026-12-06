@@ -1,6 +1,6 @@
 # Office pet: looking after it (plan)
 
-Status: built (ADR-035). The art keeps the current style (12x9 grids doubled by `refine`). Every phase ends
+Status: built (ADR-035, ADR-036). The Office room keeps its 12x9 sprites; the care window has its own 320x200 art. Every phase ends
 with tests, screenshots and a stop for review.
 
 ## What exists today
@@ -128,7 +128,20 @@ action every day, bond 30.
 | 3 | Animations for the four species and the props |
 | 4 | Room pet follows the state, click opens the popup, achievements |
 
-Later, if you want: a short "fetch" minigame inside the popup as a longer form of Play.
+## Art and games (ADR-036)
+
+- The care window draws its own 320x200 stage (`frontend/src/office/stage`): a room with the sky of the hour and
+  colours that follow the mood, and the pet as a chibi rig of shaded parts with big anime eyes. All four species get
+  every action. The hand is a big white glove, also the cursor over the pet.
+- Play opens three minigames. Only a finished game counts as one play round (`play` with `game`):
+
+| Game | How it works |
+|---|---|
+| Fetch | Click the floor (or arrows and Enter) to throw the ball; it runs and brings it back. 3 throws. |
+| Hide and seek | It hides in one of three boxes, they shuffle, you pick one. 3 rounds. |
+| Bubbles | Click to blow bubbles; it jumps for the low ones. 15 seconds. |
+
+- Playing all three unlocks "Game night".
 
 ## Numbers to confirm
 

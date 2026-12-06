@@ -29,6 +29,8 @@ const G: Record<string, number[]> = {
 export const GLYPH_W = 5
 export const GLYPH_H = 7
 export const ADVANCE = 6
+/** The 7 rows of one character, '?' when it is not drawn. */
+export const glyph = (ch: string) => G[ch.toUpperCase()] ?? G['?']
 export const hasGlyph = (ch: string) => ch.toUpperCase() in G
 export const textWidth = (s: string) => (s.length ? s.length * ADVANCE - 1 : 0)
 

@@ -96,3 +96,17 @@ def test_the_api_looks_after_it_and_unlocks_care_achievements(client):
                                                {"seq": 2, "ts": 2, "type": "idle", "session": "s1", "agent": "build"}]}
     assert client.post("/office/events", json=body, headers=PROXY).status_code == 200
     assert client.get("/api/office/pet", headers=ADMIN).json()["treats"] == 3
+
+
+def test_minigames_are_remembered_and_unlock_game_night(client):
+    for game in ("fetch", "hide", "fetch"):
+        r = client.post("/api/office/pet/actions", json={"action": "play", "game": game}, headers=ADMIN)
+        assert r.status_code == 200 and r.json()["animation"] == "play"
+    assert r.json()["state"]["games"] == ["fetch", "hide"]
+    assert client.post("/api/office/pet/actions", json={"action": "play", "game": "chess"}, headers=ADMIN).status_code == 422
+    unlocked = lambda: {a["id"] for a in client.get("/api/office/progress", headers=ADMIN).json()["achievements"] if a["unlocked_at"]}
+    assert "game_night" not in unlocked()
+    client.post("/api/office/pet/actions", json={"action": "play", "game": "bubbles"}, headers=ADMIN)
+    assert "game_night" in unlocked()
+    with pytest.raises(NotNow):
+        act(pet_care.fresh(T0), "play", T0, "chess")

@@ -398,3 +398,19 @@ is uppercase only.
   tokens.
 - Consequences: no new dependency and no new art files. Never sick, never dies, no notifications. Reduced motion shows
   one still moment of each action.
+
+## ADR-036: Bigger art and minigames in the care window
+
+- Context: the care window scaled up the 12x9 Office sprite, so the pet looked blocky and the petting hand was hard to
+  read. The user wanted cute anime-style animals in a handheld console pixel style when the pet is shown big, a hand
+  that reads clearly, and a choice of games.
+- Decision: the care window has its own 320x200 stage, drawn by a small renderer on a Uint32Array (`office/stage`).
+  Pets are chibi rigs of shaded parts (three tones per colour, lines in a darker tone of each colour, a darker
+  silhouette line) moved by a pose made of numbers, with big eyes drawn pixel by pixel (gradient iris, two
+  highlights, lashes; LED eyes for the robot). The Office room keeps its small sprites. The hand is a large white
+  glove, also used as the mouse cursor over the pet. Play opens three minigames (Fetch, Hide and seek, Bubbles), each a
+  state machine tested without a canvas; only a finished game is sent to the server, as `play` with its `game`, with
+  the same cost and mood as before. The server remembers which games were played for the "Game night" achievement.
+- Consequences: no new dependency and no image files. About 3 ms per frame. Games work with the keyboard (arrows and
+  Enter) and with reduced motion (faster moves, no tweening of the shuffle).
+

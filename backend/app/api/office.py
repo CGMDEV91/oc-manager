@@ -254,6 +254,7 @@ class PetAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["pet", "treat", "play", "rest", "wake"]
+    game: Literal["fetch", "hide", "bubbles"] | None = None   # which minigame a finished play round was
 
 
 @router.get("/pet")
@@ -267,7 +268,7 @@ def pet_action(body: PetAction, db: Session = Depends(get_db)):
     now = time.time()
     row = db.get(AppSetting, PET_KEY)
     try:
-        state, animation = pet_care.act(row.value if row else None, body.action, now)
+        state, animation = pet_care.act(row.value if row else None, body.action, now, body.game if body.action == "play" else None)
     except pet_care.NotNow as reason:
         raise HTTPException(409, str(reason)) from None
     if row is None:
@@ -281,6 +282,7 @@ def pet_action(body: PetAction, db: Session = Depends(get_db)):
         facts.append(("pet_treats", None, 1))
     if animation in ("play", "play_tired", "exhausted"):
         facts.append(("pet_plays", None, 1))
+        facts.append(("pet_game_kinds", None, len(state.get("games", []))))
     progress = db.get(AppSetting, PROGRESS_KEY)
     if progress is None:
         progress = AppSetting(key=PROGRESS_KEY, value=None)

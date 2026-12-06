@@ -26,6 +26,7 @@ TREATS_PER_DAY, TREAT_STOCK = 10, 20
 TREAT_FACTS = ("turns", "skills", "recovered_429")   # finished work, never tokens
 
 ACTIONS = ("pet", "treat", "play", "rest", "wake")
+GAMES = ("fetch", "hide", "bubbles")   # the minigames behind Play: same cost and reward, only the fun differs
 
 
 class NotNow(Exception):
@@ -87,11 +88,12 @@ def public(stored: dict | None, now: float) -> dict:
     return {"mood": round(s["mood"]), "energy": round(s["energy"]), "fullness": round(s["fullness"]), "bond": s["bond"],
             "asleep": s["asleep"], "status": status(s), "wakes_in_s": wakes_in(s), "can_wake": can_wake,
             "treats": s["treats"], "treats_today": s["treats_today"], "treats_per_day": TREATS_PER_DAY,
-            "treat_stock": TREAT_STOCK}
+            "treat_stock": TREAT_STOCK, "games": list(s.get("games", []))}
 
 
-def act(stored: dict | None, action: str, now: float) -> tuple[dict, str]:
-    """Applies one action. Returns the new state and the animation to play; raises NotNow with the reason."""
+def act(stored: dict | None, action: str, now: float, game: str | None = None) -> tuple[dict, str]:
+    """Applies one action. Returns the new state and the animation to play; raises NotNow with the reason.
+    `game` says which minigame a finished play round was, so the pet remembers which ones it has played."""
     s = state_at(stored, now)
     if action == "pet":
         animation = "pet_sleep" if s["asleep"] else "pet"
@@ -112,6 +114,10 @@ def act(stored: dict | None, action: str, now: float) -> tuple[dict, str]:
     elif action == "play":
         if s["asleep"]:
             raise NotNow("It is sleeping.")
+        if game is not None and game not in GAMES:
+            raise NotNow("Unknown game.")
+        if game and game not in s.setdefault("games", []):
+            s["games"].append(game)
         animation = "play_tired" if s["energy"] < TIRED else "play"
         s["energy"] = max(0.0, s["energy"] - PLAY_ENERGY)
         s["mood"] = min(MAX, s["mood"] + PLAY_MOOD)
