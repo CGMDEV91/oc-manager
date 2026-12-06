@@ -27,9 +27,10 @@ def _bridged(request: Request, model: str):
     provider = anthropic_bridge.provider_of(model)
     if provider not in anthropic_bridge.PROVIDERS:
         return None, None
-    if not request.app.state.settings.claude_bridge:
-        return None, anthropic_error(400, f"'{model}' is not a Claude model. To use it from Claude Code, turn on "
-                                     "'Other providers in Claude Code' in Settings.", "invalid_request_error")
+    settings = request.app.state.settings
+    if not (settings.claude_bridge and model in settings.claude_models):
+        return None, anthropic_error(400, f"'{model}' is not enabled for Claude Code. Enable it on the Claude Code page "
+                                     "of the dashboard.", "invalid_request_error")
     return provider, None
 
 

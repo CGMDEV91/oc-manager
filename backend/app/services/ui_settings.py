@@ -21,14 +21,16 @@ def apply(settings: Settings, stored: dict, defaults: dict) -> None:
     settings.opencode_config_path = base.with_name(stored.get("opencode_config_filename") or base.name)
     settings.quota_thresholds = stored.get("quota_thresholds") or defaults["quota_thresholds"]
     settings.office_plugin = stored.get("office_plugin", defaults["office_plugin"])
-    settings.claude_model = stored.get("claude_model", defaults["claude_model"])
+    # Older installs kept one chosen model instead of a list: it stays enabled.
+    older = [stored["claude_model"]] if stored.get("claude_model") else defaults["claude_models"]
+    settings.claude_models = list(stored.get("claude_models", older))
     settings.claude_bridge = stored.get("claude_bridge", defaults["claude_bridge"])
 
 
 def defaults_from(settings: Settings) -> dict:
     return {"opencode_format": settings.opencode_format, "opencode_config_path": settings.opencode_config_path,
             "quota_thresholds": list(settings.quota_thresholds), "office_plugin": settings.office_plugin,
-            "claude_bridge": settings.claude_bridge, "claude_model": settings.claude_model}
+            "claude_bridge": settings.claude_bridge, "claude_models": list(settings.claude_models)}
 
 
 def save(session: Session, values: dict) -> dict:

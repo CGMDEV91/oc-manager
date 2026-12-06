@@ -72,7 +72,7 @@ export const HELP = {
   claude: <p>The shortcut opens a separate Claude Code window that uses the chosen model and your API key for it. Free models have small daily limits and may handle files and commands worse than Claude. Subscription models never go through this app.</p>,
   models: (
     <>
-      <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one as configured; <b>Use in Claude Code</b> makes it the model Claude Code starts with. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
+      <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one; Claude Code models are enabled on the Claude Code page. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
       <ul>
         <li><b>Display name</b>: the name you see in OpenCode and in the dashboard, always “account - model”. To change it, edit the account's display name.</li>
         <li><b>Capabilities</b>: tools, images (vision) and reasoning that OpenCode may use with it.</li>

@@ -5,7 +5,6 @@ import { Banner, Card, ErrorBox, Field, fmtNum, Page, Status } from '../componen
 import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
 
-const LAUNCH = 'node scripts/oc-manager.mjs claude'
 const STATE = {
   ready: ['Ready', 'var(--ok, #34c77b)'], disabled: ['Disabled', 'var(--muted)'], key_rejected: ['Key rejected', 'var(--bad)'],
   off: ['Not enabled', '#e0a526'], unsupported: ['Not supported', 'var(--muted)'],
@@ -22,22 +21,16 @@ export default function Models() {
   const { data, error, reload } = useLoad<Alias[]>('/aliases', 15000)
   const [message, setMessage] = useState<string | null>(null)
 
-  async function run(fn: () => Promise<unknown>, done = 'Saved. Restart OpenCode to see the changes in /models.') {
+  async function run(fn: () => Promise<unknown>) {
     try {
       await fn()
-      setMessage(done)
+      setMessage('Saved. Restart OpenCode to see the changes in /models.')
       await reload()
     } catch (e) {
       setMessage(`✕ ${(e as Error).message}`)
     }
   }
   const patch = (a: Alias, body: object) => run(() => api(`/aliases/${a.id}`, 'PATCH', body))
-  /** Chooses the model Claude Code starts with. Turning translation on is asked first. */
-  const useInClaude = (a: Alias) => {
-    if (a.claude_code === 'off' && !confirm(`${a.display_name} is not a Claude model. Turn on translation so Claude Code can use your Gemini, OpenRouter and OpenAI models? Thinking and web search are not available with them.`)) return
-    void run(() => api('/settings', 'PUT', { claude_model: a.alias_id, ...(a.claude_code === 'off' ? { claude_bridge: true } : {}) }), `Done. Start Claude Code with: ${LAUNCH}`)
-  }
-  const noDefault = () => run(() => api('/settings', 'PUT', { claude_model: '' }), 'Claude Code has no default model now.')
   const remove = (a: Alias) => {
     if (!confirm(`Delete ${a.display_name}? It is removed from OpenCode and its usage history, errors and limits are deleted. This cannot be undone. To keep them, use Disable instead.`)) return
     void run(() => api(`/aliases/${a.id}`, 'DELETE'))
@@ -47,7 +40,7 @@ export default function Models() {
       actions={<a className="btn" href="#accounts"><Icon name="plus" size={15} />Add account or model</a>}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
-      <p className="muted text-[13px]">How to use these models in Claude Code: see <a className="link" href="#claude">Claude Code</a>. "Ready" means configured here.</p>
+      <p className="muted text-[13px]">Enable models for Claude Code on its <a className="link" href="#claude">own page</a>. "Ready" means configured here.</p>
       <Card title="Models" subtitle="Context and output are limits of the model. Account quota is separate (see Accounts &gt; Quota).">
         <table className="tbl">
           <thead><tr><th>Model</th><th>Account</th><th>Limits and capabilities</th><th>Ready in</th><th>State</th></tr></thead>
@@ -71,9 +64,6 @@ export default function Models() {
                     <div className="flex flex-col items-start gap-1.5">
                       <App name="OpenCode" state={a.opencode ?? 'ready'} />
                       <App name="Claude Code" state={a.claude_code ?? 'ready'} />
-                      {a.claude_default
-                        ? <button className="btn btn-sm btn-primary whitespace-nowrap" title="The model oc-manager claude starts with. Press to clear it." onClick={() => void noDefault()}><Icon name="check" size={13} />Starting model</button>
-                        : (a.claude_code === 'ready' || a.claude_code === 'off') && <button className="btn btn-sm" onClick={() => useInClaude(a)}>Use in Claude Code</button>}
                     </div>
                   </td>
                   <td>

@@ -244,3 +244,5 @@ body {
 .diff { margin: .25rem 0 0; padding: .5rem; overflow-x: auto; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 11.5px; line-height: 1.5; }
 .diff [data-mark="+"] { background: color-mix(in srgb, #34c77b 18%, transparent); }
 .diff [data-mark="-"] { background: color-mix(in srgb, #e5484d 18%, transparent); }
+.model-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 12px; }
+.model-row.is-selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }

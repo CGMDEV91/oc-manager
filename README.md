@@ -409,13 +409,7 @@ version show as *Not recorded*.
 
 **Keep your subscription and ask another model.** Run `node scripts/oc-manager.mjs claude delegate install` once, restart Claude Code, and ask it to consult another model. It adds one skill to `~/.claude/skills` (`delegate remove` takes it away). 
 
-**Other providers (experimental).** In **Models**, each model shows whether OpenCode and Claude Code can use it. Press **Use in Claude Code** to make it the default (it asks before turning translation on), then run `node scripts/oc-manager.mjs claude`. Or turn on *Other providers in Claude Code* in Settings and name the model:
-
-```bash
-node scripts/oc-manager.mjs claude --model <model-id>
-```
-
-Requests to Gemini, OpenRouter or OpenAI models are translated. Claude Code is made for Claude, so other models may use its tools worse; thinking and web search are not available, and Codex models are not supported. It has been tested with a simulated provider only.
+**Other providers (experimental).** On the **Claude Code** page of the dashboard, press **Enable** on a Gemini, OpenRouter or OpenAI model, select it and follow the two steps shown. Requests are translated: Claude Code is made for Claude, so other models may use its tools worse; thinking and web search are not available, and Codex models are not supported. It has been tested with a simulated provider only.
 
 ## 🛠 Everyday commands: `oc-manager`
 

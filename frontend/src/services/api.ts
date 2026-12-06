@@ -47,7 +47,7 @@ export type Alias = {
   id: number; alias_id: string; qualified_id: string; section: string; account_id: number; account_name: string; quota_scope: string
   upstream_model: string; display_name: string; context_limit: number; output_limit: number
   cap_tools: boolean; cap_vision: boolean; cap_reasoning: boolean; enabled: boolean
-  opencode?: 'ready' | 'disabled' | 'key_rejected'; claude_code?: 'ready' | 'disabled' | 'key_rejected' | 'off' | 'unsupported'; claude_default?: boolean
+  opencode?: 'ready' | 'disabled' | 'key_rejected'; claude_code?: 'ready' | 'disabled' | 'key_rejected' | 'off' | 'unsupported'
 }
 /** A model a key can use, as listed by the provider and completed from the models.dev catalogue. */
 export type ProviderModel = {

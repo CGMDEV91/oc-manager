@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Request, APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,7 +10,7 @@ from app.database import get_db
 from app.models import Account, ModelAlias, NotificationKind, Severity
 from app.models.provider import AccountStatus
 from app.security.auth import require_admin
-from app.services import account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
+from app.services import ui_settings, account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
 from app.services.account_manager import slugify
 from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
 
@@ -28,9 +29,9 @@ def readiness(a: ModelAlias, settings: Settings) -> dict:
     if base == "ready" and provider != "anthropic":
         if provider == "openai" and "codex" in a.upstream_model:
             claude = "unsupported"
-        elif not settings.claude_bridge:
+        elif not (settings.claude_bridge and a.alias_id in settings.claude_models):
             claude = "off"
-    return {"opencode": base, "claude_code": claude, "claude_default": a.alias_id == settings.claude_model}
+    return {"opencode": base, "claude_code": claude}
 
 
 def to_out(a: ModelAlias, settings: Settings) -> AliasOut:
@@ -71,6 +72,27 @@ def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> 
         f"{sections.qualified(settings, a)} -> {a.upstream_model} on {acc.display_name}. Restart OpenCode to see it.",
         account_id=acc.id, alias_id=a.alias_id, data={"upstream_model": a.upstream_model})
     return a
+
+
+class ClaudeUse(BaseModel):
+    enabled: bool
+
+
+@router.put("/{alias_pk}/claude-code", response_model=AliasOut)
+def use_in_claude_code(alias_pk: int, payload: ClaudeUse, request: Request, db: Session = Depends(get_db),
+                       settings: Settings = Depends(get_app_settings)):
+    """Enables a non-Claude model for Claude Code (translation is turned on with the first one) or disables it."""
+    a = db.get(ModelAlias, alias_pk)
+    if not a or a.account.deleted_at:
+        raise HTTPException(404, "Model not found")
+    if a.account.provider.value == "anthropic":
+        raise HTTPException(400, "Claude models are always available in Claude Code.")
+    if payload.enabled and readiness(a, settings)["claude_code"] not in ("ready", "off"):
+        raise HTTPException(400, "Claude Code cannot use this model.")
+    chosen = [m for m in settings.claude_models if m != a.alias_id] + ([a.alias_id] if payload.enabled else [])
+    values = {"claude_models": chosen, **({"claude_bridge": True} if payload.enabled else {})}
+    ui_settings.apply(settings, ui_settings.save(db, values), request.app.state.setting_defaults)
+    return to_out(a, settings)
 
 
 @router.post("", status_code=201)

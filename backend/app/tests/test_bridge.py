@@ -61,9 +61,10 @@ def test_off_by_default_then_answers_and_counts(client):
         "choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 7, "completion_tokens": 2}}))
     body = {"model": alias, "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]}
     off = client.post("/anthropic/v1/messages", json=body, headers=PROXY)
-    assert off.status_code == 400 and "Settings" in off.json()["error"]["message"] and not upstream.called
+    assert off.status_code == 400 and "Claude Code page" in off.json()["error"]["message"] and not upstream.called
 
-    assert client.put("/api/settings", json={"claude_bridge": True}, headers=ADMIN).json()["claude_bridge"] is True
+    pk = client.get("/api/aliases", headers=ADMIN).json()[0]["id"]
+    assert client.put(f"/api/aliases/{pk}/claude-code", json={"enabled": True}, headers=ADMIN).json()["claude_code"] == "ready"
     on = client.post("/anthropic/v1/messages", json=body, headers=PROXY).json()
     assert on["content"] == [{"type": "text", "text": "ok"}] and on["stop_reason"] == "end_turn" and on["usage"]["output_tokens"] == 2
     assert json.loads(upstream.calls[0].request.content)["model"] == "acme/model:free"
@@ -76,14 +77,19 @@ def test_off_by_default_then_answers_and_counts(client):
 
 
 @respx.mock
-def test_each_model_says_which_app_can_use_it_and_a_default_can_be_chosen(client):
-    alias = add_router_account(client)
+def test_enabling_a_model_for_claude_code(client):
+    add_router_account(client)
     row = lambda: client.get("/api/aliases", headers=ADMIN).json()[0]
-    assert (row()["opencode"], row()["claude_code"], row()["claude_default"]) == ("ready", "off", False)
-    client.put("/api/settings", json={"claude_bridge": True, "claude_model": alias}, headers=ADMIN)
-    assert (row()["claude_code"], row()["claude_default"]) == ("ready", True)
-    client.put("/api/settings", json={"claude_model": ""}, headers=ADMIN)
-    assert row()["claude_default"] is False
+    use = lambda on: client.put(f"/api/aliases/{row()['id']}/claude-code", json={"enabled": on}, headers=ADMIN)
+    assert (row()["opencode"], row()["claude_code"]) == ("ready", "off")
+    assert use(True).status_code == 200 and row()["claude_code"] == "ready"
+    assert client.get("/api/settings", headers=ADMIN).json()["claude_bridge"] is True
+    client.put("/api/settings", json={"claude_bridge": False}, headers=ADMIN)
+    assert row()["claude_code"] == "off"
+    client.put("/api/settings", json={"claude_bridge": True}, headers=ADMIN)
+    assert row()["claude_code"] == "ready"   # the choice was kept
+    use(False)
+    assert row()["claude_code"] == "off"
 
 
 def test_launcher_paths_are_only_given_when_safe_to_write_into_a_script(client, settings):

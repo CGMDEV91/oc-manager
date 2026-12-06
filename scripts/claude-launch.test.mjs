@@ -28,7 +28,7 @@ test('several accounts are never chosen for you, and models never mix accounts',
 
 test('no Claude model, an unknown one or a disabled one is an error', () => {
   assert.match(choose([ONE[3]]).error, /no enabled Claude model/i)
-  assert.match(choose(ONE, { model: 'flash' }).error, /not a Claude model/)
+  assert.match(choose(ONE, { model: 'flash' }).error, /not enabled for Claude Code/)
   assert.match(choose([alias('s', 'claude-sonnet-x', 1, { enabled: false })]).error, /no enabled/i)
   assert.match(choose(ONE, { account: 'Nobody' }).error, /No Claude model for account/)
 })
@@ -63,7 +63,7 @@ test('the plugin folder of installed skills and agents is passed only when it ex
 })
 
 test('another provider is used only when named and switched on', () => {
-  assert.match(choose(ONE, { model: 'flash' }).error, /No enabled Claude model|not a Claude model/)
+  assert.match(choose(ONE, { model: 'flash' }).error, /not enabled for Claude Code/)
   const c = choose(ONE, { model: 'flash', bridge: true })
   assert.equal(c.bridged, true)
   assert.deepEqual(Object.values(c.families), Array(4).fill('flash'))

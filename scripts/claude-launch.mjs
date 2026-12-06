@@ -23,7 +23,7 @@ export function choose(aliases, { account = null, model = null, bridge = false }
   // A model of another provider is only used when it is named and the translation is on: one model for everything.
   const other = model === null ? null : aliases.find((a) => a.alias_id === model && a.enabled && a.section !== SECTION)
   if (other) {
-    if (!bridge) return { error: `'${model}' is not a Claude model. Turn on 'Other providers in Claude Code' in the dashboard's Settings to use it.` }
+    if (!bridge || other.claude_code === 'off') return { error: `'${model}' is not enabled for Claude Code. Enable it on the Claude Code page of the dashboard.` }
     if (account !== null && account.toLowerCase() !== other.account_name.toLowerCase()) return { error: `'${model}' does not belong to account '${account}'.` }
     return { account: other.account_name, main: other, families: Object.fromEntries(FAMILIES.map((f) => [f, other.alias_id])), bridged: true }
   }

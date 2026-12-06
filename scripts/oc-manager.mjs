@@ -170,18 +170,14 @@ async function claude() {
   }
   if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
   if (rest[0] === 'models') {
-    const { claude_bridge: bridge } = await api('GET', '/api/settings')
-    const usable = (await api('GET', '/api/aliases')).filter((a) => a.claude_code === 'ready' || (a.claude_code === 'off' && !bridge))
-    for (const a of usable) console.log(`${a.alias_id}  ${a.display_name}${a.claude_code === 'off' ? '  (turn translation on in the dashboard first)' : ''}`)
-    if (!usable.length) console.log('No model is ready. Check Models in the dashboard.')
+    const usable = (await api('GET', '/api/aliases')).filter((a) => a.claude_code === 'ready')
+    for (const a of usable) console.log(`${a.alias_id}  ${a.display_name}`)
+    if (!usable.length) console.log('No model is enabled. Enable one on the Claude Code page of the dashboard.')
     return 0
   }
   const forLauncher = rest[0] === 'env'   // read by the Windows launcher, which starts its own claude.exe
   const own = parseArgs(forLauncher ? rest.slice(1) : rest)
-  const settings = await api('GET', '/api/settings')
-  const fallback = own.model === null && own.account === null && settings.claude_model ? settings.claude_model : null
-  const choice = choose(await api('GET', '/api/aliases'), { ...own, model: own.model ?? fallback, bridge: settings.claude_bridge })
-  if (fallback && choice.error) choice.error += ' (It is the default chosen in the dashboard: change it in Models or use --model.)'
+  const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
   if (choice.error) { fail(choice.error); return 2 }
   if (forLauncher) {
     const wanted = claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
