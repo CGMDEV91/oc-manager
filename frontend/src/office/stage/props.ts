@@ -4,12 +4,11 @@ import { FLOOR, STAGE_H, STAGE_W } from './scene'
 import { capsule, checker, ellipse, hex, poly, ramp, rect, Raster } from './raster'
 
 export type Prop =
-  | { k: 'hand'; x: number; y: number; tilt?: number }
+  | { k: 'hand'; x: number; y: number; tilt?: number; down?: boolean }
   | { k: 'heart'; x: number; y: number }
   | { k: 'sparkle'; x: number; y: number; big?: boolean }
   | { k: 'treat'; x: number; y: number }
   | { k: 'crumb'; x: number; y: number }
-  | { k: 'bag'; x: number; y: number }
   | { k: 'ball'; x: number; y: number; spin: number }
   | { k: 'bubble'; x: number; y: number; r: number; pop?: boolean }
   | { k: 'box'; x: number; open?: number; shake?: number; pick?: boolean }
@@ -22,11 +21,11 @@ export type Prop =
   | { k: 'rumble'; x: number; y: number }
 
 /** Props drawn behind the pet; the rest go in front. */
-export const BEHIND = new Set<Prop['k']>(['bag', 'cushion', 'marker'])
+export const BEHIND = new Set<Prop['k']>(['cushion', 'marker'])
 
 const INK = hex('#2a1626'), WHITE = hex('#ffffff')
-const GLOVE = { ...ramp('#ffffff', '#3e2418'), lo: hex('#d6d8e8') }, CUFF = ramp('#ffd86a', '#2a2040')
-const COOKIE = ramp('#e9b46c', '#6a3a1a'), KRAFT = ramp('#d9a25a', '#5a3a1a'), RED = ramp('#ef5a5f', '#6a1a26')
+const GLOVE = { ...ramp('#ffffff', '#3e2418'), lo: hex('#d6d8e8') }
+const COOKIE = ramp('#e9b46c', '#6a3a1a'), RED = ramp('#ef5a5f', '#6a1a26')
 const CARD = ramp('#d8a468', '#5a3818'), TAPE = ramp('#f2d9a8', '#8a6a3a'), CUSHION = ramp('#9a7ae0', '#3a2a6a')
 const BUBBLE_EDGE = hex('#5fb8f0'), BUBBLE_IN = hex('#d2f2ff')
 const PINK = hex('#ff5c8a'), DEEP = hex('#9a1a4a'), GOLD = hex('#ffd23f'), DROP = ramp('#8fd8ff', '#2a6a9a')
@@ -54,39 +53,47 @@ export function text(r: Raster, s: string, x: number, y: number, colour: number,
   }
 }
 
-/** The hand: an open white glove seen from the palm, fingers up, like a pointer cursor with the hand spread. It is the
- *  mouse pointer on the stage and the hand that strokes the pet. (x, y) is the middle of the palm. */
-function hand(l: Raster, x: number, y: number, tilt = 0, k = 1) {
-  const c = Math.cos(tilt), sn = Math.sin(tilt)
-  const P = (dx: number, dy: number): [number, number] => [x + (dx * c - dy * sn) * k, y + (dx * sn + dy * c) * k]
-  const cap = (a: [number, number], b: [number, number], rr: number) => capsule(a[0], a[1], b[0], b[1], rr * k)
-  const [cx, cy] = P(0, 14)
-  l.shape(ellipse(cx, cy, 8 * k, 3.5 * k, tilt), CUFF, { flat: true })
-  const [px, py] = P(0, 3)
-  l.shape(ellipse(px, py, 10 * k, 9.5 * k, tilt), GLOVE, { rim: true })
-  // Fingers, spread a little: index, middle, ring, little.
-  for (const [fx, len, lean] of [[-6, 13, -1.6], [-2, 15, -0.5], [2.5, 14, 0.6], [6.5, 10, 1.8]]) {
-    l.shape(cap(P(fx, -2), P(fx + lean, -2 - len), 2.6), GLOVE, { rim: true })
-  }
-  l.shape(cap(P(-7, 6), P(-15, -2), 2.8), GLOVE, { rim: true })   // thumb
-}
+// The hand: a white cartoon glove pointing with its index finger, like the classic pointer cursor. Drawn as a small
+// picture (one character per pixel) at 2x2 stage pixels: k line, w white, g grey shade, c cuff. Original drawing.
+const GLOVE_ROWS = [
+  '.....kkk.........',
+  '....kwwwk........',
+  '....kwwwk........',
+  '....kwwgk........',
+  '....kwwgk........',
+  '....kwwgkkk......',
+  '....kwwgkwwkkk...',
+  '.kkkkwwgkwgkwwk..',
+  'kwwwkwwwwwgkwgkk.',
+  'kwggkwwwwwwwwgkwk',
+  'kwwgwwwwwwwwwwgwk',
+  '.kwwgwwwwwwwwwwgk',
+  '..kwwwwwwwwwwwwgk',
+  '...kwwwwwwwwwwggk',
+  '....kwwwwwwwwwgk.',
+  '.....kwwwwwwwggk.',
+  '.....kkkkkkkkkkk.',
+  '.....kcccccccck..',
+  '.....kcckcckcck..',
+  '.....kkkkkkkkkk..',
+]
+const GLOVE_COLOURS = { k: hex('#1a1420'), w: WHITE, g: hex('#b8bccc'), c: hex('#e4e6f0') }
+const glove = new Raster(GLOVE_ROWS[0].length, GLOVE_ROWS.length)
+glove.grid(GLOVE_ROWS, GLOVE_COLOURS, 0, 0)
 
-// Half resolution layer, so the hand has the same chunky pixels as the pets (2x2 here, 3x3 for the pets).
-const half = new Raster(Math.ceil(STAGE_W / 2), Math.ceil(STAGE_H / 2))
-
-function chunkyHand(r: Raster, x: number, y: number, tilt: number) {
-  half.clear()
-  hand(half, x / 2, y / 2, tilt, 0.75)
-  half.outline(-0.85)
-  for (let yy = 0; yy < half.h; yy++) for (let xx = 0; xx < half.w; xx++) {
-    const c = half.data[yy * half.w + xx]
-    if (c) r.fillRect(xx * 2, yy * 2, 2, 2, c)
+/** The mouse pointer and the petting hand on the stage. (x, y) is the fingertip. Pointing down, it strokes the head
+ *  with its finger; tilt slides it a little while stroking. */
+function pointerHand(r: Raster, x: number, y: number, tilt: number, down: boolean) {
+  const ox = Math.round(x - 5 * 2 + tilt * 6), oy = Math.round(down ? y - glove.h * 2 : y)
+  for (let yy = 0; yy < glove.h; yy++) for (let xx = 0; xx < glove.w; xx++) {
+    const c = glove.data[(down ? glove.h - 1 - yy : yy) * glove.w + xx]
+    if (c) r.fillRect(ox + xx * 2, oy + yy * 2, 2, 2, c)
   }
 }
 
 export function drawProp(r: Raster, p: Prop) {
   switch (p.k) {
-    case 'hand': return chunkyHand(r, p.x, p.y, p.tilt ?? 0)
+    case 'hand': return pointerHand(r, p.x, p.y, p.tilt ?? 0, p.down ?? false)
     case 'heart': return r.grid(HEART, { k: DEEP, p: PINK, w: WHITE }, p.x - 4, p.y - 4)
     case 'sparkle': {
       const n = p.big ? 4 : 2
@@ -101,15 +108,6 @@ export function drawProp(r: Raster, p: Prop) {
       return
     }
     case 'crumb': { r.set(p.x, p.y, COOKIE.base); r.set(p.x + 1, p.y, COOKIE.lo); return }
-    case 'bag': {
-      const { x, y } = p
-      r.shape(ellipse(x, y - 15, 15, 16), KRAFT)
-      r.shape(poly([[x - 9, y - 40], [x + 9, y - 40], [x + 5, y - 28], [x - 5, y - 28]]), KRAFT)
-      r.shape(rect(x - 7, y - 31, 14, 3), RED, { flat: true })
-      r.shape(ellipse(x, y - 13, 8, 7), ramp('#fff6e6', '#5a3a1a'), { flat: true })
-      r.grid(['.p.p.', 'ppppp', '.ppp.', '..p..'], { p: PINK }, x - 2, y - 15)
-      return
-    }
     case 'ball': {
       r.shape(ellipse(p.x, p.y, 7, 7), RED)
       const s = ellipse(p.x, p.y, 7, 7)
@@ -166,7 +164,7 @@ export function drawProp(r: Raster, p: Prop) {
     case 'cushion': {
       r.shape(ellipse(p.x, FLOOR - 3, 50, 12), CUSHION)
       r.shape(ellipse(p.x, FLOOR - 6, 40, 7), ramp('#b9a0f0', '#3a2a6a'), { noLine: true })
-      for (const side of [-1, 1]) r.shape(ellipse(p.x + side * 50, FLOOR - 3, 2.5, 3), CUFF, { flat: true })
+      for (const side of [-1, 1]) r.shape(ellipse(p.x + side * 50, FLOOR - 3, 2.5, 3), ramp('#ffd86a', '#2a2040'), { flat: true })
       return
     }
     case 'marker': {

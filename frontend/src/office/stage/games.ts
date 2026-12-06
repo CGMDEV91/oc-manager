@@ -8,7 +8,7 @@ import type { PetStatus } from '../petCare'
 import type { Prop } from './props'
 import type { Pose } from './rig'
 import { FLOOR } from './scene'
-import { BAG_X, CX, headTop, headX, pose, type View } from './timeline'
+import { CX, headTop, headX, pose, type View } from './timeline'
 
 export type GameId = 'fetch' | 'hide' | 'bubbles'
 export const GAMES: { id: GameId; title: string; blurb: string; icon: string }[] = [
@@ -52,7 +52,7 @@ export function stepGame(g: Game, dt: number, input: Input = {}): Game {
 
 export function gameView(g: Game, base: Base): View & { hint: string } {
   const v = g.id === 'fetch' ? fetchView(g, base.t) : g.id === 'hide' ? hideView(g, base.t) : bubblesView(g, base.t)
-  return { ...base, asleep: false, ...v, props: g.id === 'hide' ? v.props : [{ k: 'bag', x: BAG_X, y: FLOOR }, ...v.props] }
+  return { ...base, asleep: false, ...v, props: v.props }
 }
 
 /** What the player did, for the message at the end. */

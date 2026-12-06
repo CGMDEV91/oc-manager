@@ -89,7 +89,7 @@ sequence (1 to 3 seconds) and then returns to idle in the popup.
 | Sleeping | breathing, "Z" rising, a smile when petted |
 | Wake up | stretches, shakes, blinks |
 | Bored (low mood) | sits looking down, sighs |
-| Hungry (low fullness) | looks at the treat bag, tummy rumble lines |
+| Hungry (low fullness) | looks around for food, tummy rumble lines |
 | Happy (high mood) | little hops between idles |
 
 Extras drawn with the same pixel rules: a hand, a treat, a ball, hearts, a sweat drop, Z letters, sparkles.

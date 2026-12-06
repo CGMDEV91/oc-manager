@@ -22,7 +22,6 @@ export type StageOpts = {
 }
 
 export const CX = 160
-export const BAG_X = 44
 const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k))
 const ease = (k: number) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k) }
 
@@ -56,7 +55,7 @@ function momentOf(o: StageOpts): View {
   const anim = o.anim && o.elapsed < DURATION[o.anim] ? o.anim : null
   const e = still && anim ? DURATION[anim] * 0.6 : o.elapsed
   const base = { kind: o.kind, status: o.status, asleep: o.asleep, hour: o.hour ?? new Date().getHours(), t }
-  const props: Prop[] = [{ k: 'bag', x: BAG_X, y: FLOOR }]
+  const props: Prop[] = []
   const wag = still ? 0 : Math.sin(t / 380) * 0.18
   const breathe = still ? 0 : Math.sin(t / 650) * 0.025
   const blink = !still && t % 3400 < 120
@@ -74,7 +73,7 @@ function momentOf(o: StageOpts): View {
       })
       const top = headTop(p)
       const stroke = still ? 0 : Math.sin(e / 150) * 11
-      return done(p, [{ k: 'hand', x: headX(p) - 4 + stroke, y: top + 5, tilt: stroke / 60 }, ...hearts(headX(p), top, e, still), ...(asleep ? zs(headX(p) + 28, top + 6, o.t, still) : [])])
+      return done(p, [{ k: 'hand', x: headX(p) - 4 + stroke, y: top + 12, tilt: stroke / 60, down: true }, ...hearts(headX(p), top, e, still), ...(asleep ? zs(headX(p) + 28, top + 6, o.t, still) : [])])
     }
     case 'treat': {
       if (e < 700) {
