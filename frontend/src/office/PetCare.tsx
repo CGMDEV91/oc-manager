@@ -1,5 +1,5 @@
 /** The care window, a small handheld console: the screen shows the pet, its status and a line of text; the buttons are
- *  under it. Petting, treats, minigames, tricks, walks, a shop for looks, growing up, an album and rest. */
+ *  under it. Petting, treats, minigames, tricks, walks, a shop, growing up, a photo button and rest. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/modal'
 import { PET_KINDS, type PetKind } from './petArt'
@@ -27,10 +27,10 @@ function hint(s: PetState) {
 
 const KEYS: Record<string, Input['key']> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'act', ' ': 'act' }
 const ICON: Record<string, string> = {
-  pet: '✋', treat: '🍪', play: '🎾', rest: '🌙', wake: '☀️', tuck: '🛏️', milk: '🥛', outing: '🌳', shop: '🛍️', album: '📖', grow: '🌱', tricks: '🎓', back: '◀', stop: '■',
+  pet: '✋', treat: '🍪', play: '🎾', rest: '🌙', wake: '☀️', tuck: '🛏️', milk: '🥛', outing: '🌳', shop: '🛍️', grow: '🌱', tricks: '🎓', back: '◀', stop: '■',
 }
 
-type Mode = 'care' | 'play' | 'food' | 'tricks' | 'shop' | 'grow' | 'album' | 'game'
+type Mode = 'care' | 'play' | 'food' | 'tricks' | 'shop' | 'grow' | 'game'
 type Playing = { name: PetAnimation; start: number; detail?: Detail }
 type Opts = { game?: GameId; score?: number; option?: string }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -316,22 +316,10 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
           : mode === 'tricks' ? note || 'Draw on the screen: down Sit, up High five, sideways Bow, circle Spin, zigzag Roll over.'
             : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Pick a kind, then an item to buy or wear it. Games earn stars.`
               : mode === 'grow' ? 'It can grow up! Compare the two looks, then choose one.'
-                : mode === 'album' ? note
-                  : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
+                : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
   hud.current = {
     name: name || species, status: status?.label ?? '', mood: state?.mood ?? 0, energy: state?.energy ?? 0, fullness: state?.fullness ?? 0,
     treats: state?.treats ?? 0, stars: state?.stars ?? 0, bond: state?.bond ?? 0, line, alert: !!error,
-    panel: mode === 'album' && state ? {
-      title: `${name || species} - album`,
-      lines: [
-        `${STAGE_LABEL[state.stage]}, ${plural(state.bond, 'day', 'days')} together`,
-        `Tricks: ${state.tricks.length ? state.tricks.map(trickLabel).join(', ') : 'none yet'}`,
-        `Favourite food: ${state.favourite ? foodLabel(state.favourite) : 'not found yet'}`,
-        `Best: ${Object.entries(state.best).map(([g, n]) => `${g} ${n}`).join(', ') || 'no scores yet'}`,
-        `Places: ${state.places.map((p) => PLACE_LABEL[p] ?? p).join(', ') || 'none yet'}`,
-        ...Object.entries(state.milestones).map(([k, d]) => `${MILESTONES[k] ?? k} (${d})`),
-      ],
-    } : undefined,
   }
 
   type PadProps = { label: string; icon?: string; main?: boolean; on?: boolean; disabled?: boolean; title?: string; onClick: () => void }
@@ -381,17 +369,12 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       {pad('ok', { label: 'Grow up!', icon: ICON.grow, main: true, onClick: () => { void run('grow', { option: growLook }).then((r) => { if (r) go('care') }) } })}
       {backTo('care')}
     </>
-  } else if (mode === 'album') {
-    pads = <>
-      {pad('photo', { label: 'Save photo', icon: '📷', main: true, onClick: photo })}
-      {backTo('care')}
-    </>
   } else if (state?.asleep) {
     pads = <>
       {pad('pet', { label: 'Pet', icon: ICON.pet, onClick: () => void run('pet') })}
       {pad('tuck', { label: 'Tuck in', icon: ICON.tuck, main: true, disabled: !!care('tuck'), title: care('tuck') ?? 'A blanket helps it recover faster', onClick: () => void run('tuck') })}
       {pad('milk', { label: 'Warm milk', icon: ICON.milk, main: true, disabled: !!care('milk'), title: care('milk') ?? 'Costs 2 treats: more energy', onClick: () => void run('milk') })}
-      {pad('album', { label: 'Album', icon: ICON.album, onClick: () => go('album') })}
+      {pad('photo', { label: 'Photo', icon: '📷', title: 'Download a picture of it', onClick: photo })}
       {pad('wake', { label: 'Wake up', icon: ICON.wake, disabled: !!care('wake'), title: care('wake') ?? undefined, onClick: () => void run('wake') })}
     </>
   } else {
@@ -401,7 +384,7 @@ export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onC
       {pad('play', { label: 'Play', icon: ICON.play, main: true, disabled: !state, onClick: () => go('play') })}
       {pad('outing', { label: 'Walk', icon: ICON.outing, disabled: !state || !!care('outing'), title: care('outing') ?? 'A walk can find presents', onClick: () => void run('outing') })}
       {pad('shop', { label: 'Shop', icon: ICON.shop, onClick: () => go('shop') })}
-      {pad('album', { label: 'Album', icon: ICON.album, onClick: () => go('album') })}
+      {pad('photo', { label: 'Photo', icon: '📷', title: 'Download a picture of it', onClick: photo })}
       {state?.can_grow && pad('grow', { label: 'Grow up!', icon: ICON.grow, main: true, onClick: () => { setGrowLook('a'); go('grow') } })}
       {pad('rest', { label: 'Rest', icon: ICON.rest, onClick: () => void run('rest') })}
     </>
