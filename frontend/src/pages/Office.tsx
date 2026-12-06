@@ -38,16 +38,17 @@ const MAX_SCALE = 4
 /** Nearest-neighbour only when every canvas pixel covers a whole number of screen pixels. */
 const sharp = (scale: number) => Number.isInteger((scale * (window.devicePixelRatio || 1)) / DETAIL)
 
-/** Integer number of screen pixels per room pixel that fits the box. */
+/** Screen pixels per room pixel that fit the box: a whole number on big screens, so every pixel is the same size; on a
+ *  phone, where a whole number would leave wide black bars, the room fills the width (or the height) instead. */
 function useScale(box: React.RefObject<HTMLDivElement | null>) {
   const [scale, setScale] = useState(2)
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      const byWidth = Math.floor(el.clientWidth / SCREEN_W)
-      const byHeight = Math.floor((window.innerHeight * 0.68) / SCREEN_H)
-      setScale(Math.max(1, Math.min(byWidth, byHeight, MAX_SCALE)))
+      const width = el.clientWidth / SCREEN_W, height = (window.innerHeight * 0.68) / SCREEN_H
+      const whole = Math.min(Math.floor(width), Math.floor(height), MAX_SCALE)
+      setScale(whole >= 2 ? whole : Math.max(0.5, Math.min(width, height, 2)))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -267,7 +268,17 @@ export default function Office() {
   return (
     <Page title="Office" help={HELP.office}
       subtitle="Your OpenCode agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
-      {mode === 'demo' && <Card title="Demo controls" subtitle="Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Nothing leaves your browser.">
+      <div className="office-source">
+        <div className="seg" role="group" aria-label="Where the activity comes from">
+          <button type="button" className={mode === 'live' ? 'seg-on' : ''} aria-pressed={mode === 'live'} title="Real activity from OpenCode" onClick={() => setMode('live')}>Live</button>
+          <button type="button" className={mode === 'demo' ? 'seg-on' : ''} aria-pressed={mode === 'demo'} title="Simulated agents, to try every behaviour" onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
+        </div>
+        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet. Nothing leaves your browser.'}</span>
+        {mode === 'live' && <span role="status" className="chip text-xs">{STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}</span>}
+      </div>
+      {mode === 'demo' && <details className="card office-demo">
+        <summary className="card-title">Test activity <span className="muted text-xs font-normal">Make the simulated agents work, ask, fail or finish, one event at a time or at random</span></summary>
+        <p className="muted mb-3 mt-2 text-xs">Each button sends one simulated event to the chosen character, as the OpenCode plugin will. Finished turns also teach the practice pet.</p>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-56">
             <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Character</span>
@@ -288,42 +299,54 @@ export default function Office() {
           <button className="btn btn-sm" title="Pretend this turn has been going on for 11 minutes" onClick={() => { fire('busy'); engine.current?.antics.age(target, 11 * 60_000) }}>Long task</button>
           <button className="btn btn-sm" title="40 events in 200 ms" onClick={() => demo.current?.burst(target)}>Burst</button>
         </div>
-      </Card>}
+      </details>}
       <Card>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <button className={`btn btn-sm ${mode === 'live' ? 'btn-primary' : ''}`} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
-          <button className={`btn btn-sm ${mode === 'demo' ? 'btn-primary' : ''}`} aria-pressed={mode === 'demo'} onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
-          <div className="ml-2 w-48">
-            <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
-              options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
-          </div>
-          <div className="w-48">
-            <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
-              options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
-          </div>
-          <SoundControl value={sound} onChange={changeSound} />
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={view.words}
-            onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
-          {prefs.pet ? <>
-            <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose or switch the office pet" onClick={() => setPicking(true)}>
-              🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}{petInfo?.active === prefs.petKind ? ` · Lv ${petInfo.level}` : ''}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => setCaring(true)}>Look after it</button>
-          </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet to the office</button>}
-          <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
-            onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm office</label>
-          {mode === 'live' && (
-            <span role="status" className="muted ml-auto text-xs">
-              {STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}
-            </span>
-          )}
+        <div className="office-bar mb-3">
+          <section className="office-group" aria-label="Agents">
+            <h3 className="office-group-title">Agents</h3>
+            <div className="office-group-row">
+              <label className="flex items-center gap-1.5 text-sm" title="Short words over each agent saying what it is doing"><input type="checkbox" checked={view.words}
+                onChange={(e) => changeView({ ...view, words: e.target.checked })} /> Activity words</label>
+              <label className="flex items-center gap-1.5 text-sm" title="No funny moments, only what the agents do"><input type="checkbox" checked={view.calm}
+                onChange={(e) => changeView({ ...view, calm: e.target.checked })} /> Calm mode</label>
+            </div>
+            <p className="muted text-xs">What the characters show while they work.</p>
+          </section>
+          <section className="office-group" aria-label="Office">
+            <h3 className="office-group-title">Office</h3>
+            <div className="office-group-row">
+              <div className="w-44">
+                <Select label="Scene" value={sceneById(prefs.scene).id} onChange={(scene) => change({ ...latest.current, scene })}
+                  options={SCENES.filter((s) => s.id === prefs.scene || isUnlocked('scene', s.id, topLevel(progress.real))).map((s) => ({ value: s.id, label: s.name }))} />
+              </div>
+              <div className="w-44">
+                <Select label="Light" value={view.time} onChange={(v) => changeView({ ...view, time: v as View['time'] })}
+                  options={[{ value: 'now', label: 'Follow the clock' }, ...PHASES]} />
+              </div>
+              <SoundControl value={sound} onChange={changeSound} />
+            </div>
+            <p className="muted text-xs">The place, its light and sounds. The pet lives in the same scene.</p>
+          </section>
+          <section className="office-group" aria-label="Pet">
+            <h3 className="office-group-title">Pet</h3>
+            <div className="office-group-row">
+              {prefs.pet ? <>
+                <button type="button" className="btn btn-sm" disabled={!loaded} title="Choose, rename or switch the office pet" onClick={() => setPicking(true)}>
+                  🐾 {prefs.petName || PET_KINDS.find((k) => k.value === prefs.petKind)?.label}
+                  {petInfo?.active === prefs.petKind && <span className="office-level">Lv {petInfo.level}</span>}
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setCaring(true)}>Look after it</button>
+              </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet</button>}
+            </div>
+            <p className="muted text-xs">{prefs.pet && petInfo?.active === prefs.petKind ? `Levels up while your agents work: ${petInfo.level_xp} / ${petInfo.level_need} XP` : 'A companion that levels up while your agents work.'}</p>
+          </section>
         </div>
         <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * MAX_SCALE }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
             width={SCREEN_W * DETAIL} height={SCREEN_H * DETAIL} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.
             onPointerLeave={(ev) => { if (ev.pointerType !== 'touch' && engine.current) engine.current.pointer = null }}
-            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: sharp(scale) ? 'pixelated' : 'auto', cursor: 'pointer' }} />
+            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: sharp(scale) || scale < 2 ? 'pixelated' : 'auto', cursor: 'pointer' }} />
         </div>
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (
