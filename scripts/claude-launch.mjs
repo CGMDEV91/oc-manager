@@ -67,6 +67,15 @@ export function claudeEnv(base, { url, token, choice }) {
   return env
 }
 
+/** The same for a Claude Code on Windows whose app lives in WSL: each hook runs inside the distribution. The script is
+ *  one quoted argument, so Git Bash does not rewrite its Linux paths. */
+export function windowsOfficeSettings(distro, node, script) {
+  const safe = [distro, node, script].every((v) => /^[A-Za-z0-9_./ -]+$/.test(v))
+  if (!safe) return null
+  const hook = { type: 'command', command: `wsl.exe -d "${distro}" -- bash -c "exec '${node}' '${script}'"`, async: true, timeout: 20 }
+  return { hooks: Object.fromEntries(HOOK_EVENTS.map((event) => [event, [{ hooks: [hook] }]])) }
+}
+
 /** Adds the MCP servers installed from the Store, next to the user's own. `=` keeps the option from taking what follows. */
 export function mcpArgs(file, text) {
   try { return Object.keys(JSON.parse(text).mcpServers ?? {}).length ? [`--mcp-config=${file}`] : [] } catch { return [] }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs, windowsOfficeSettings } from './claude-launch.mjs'
 
 const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
   ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
@@ -76,4 +76,10 @@ test('the delegate skill runs only on request and quotes the paths', () => {
   assert.ok(text.includes(DELEGATE_MARK))
   assert.ok(text.includes('"C:/Program Files/node.exe" "/opt/a b/oc-manager.mjs" claude --model MODEL_ID -p'))
   assert.match(text, /explicitly asks/)
+})
+
+test('the Windows hook runs inside WSL and refuses odd paths', () => {
+  const s = windowsOfficeSettings('Ubuntu', '/usr/bin/node', '/opt/a b/claude-hook.mjs')
+  assert.equal(s.hooks.SubagentStart[0].hooks[0].command, `wsl.exe -d "Ubuntu" -- bash -c "exec '/usr/bin/node' '/opt/a b/claude-hook.mjs'"`)
+  assert.equal(windowsOfficeSettings('Ubuntu', '/usr/bin/node', '/opt/$(x)/claude-hook.mjs'), null)
 })

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
+import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -125,6 +125,20 @@ async function officeArgs(given, childEnv) {
   return ['--settings', file]
 }
 
+/** For the Windows launcher: a settings file with our hook, and what the hook needs. Empty when the Office is off. */
+async function windowsOfficeEnv() {
+  const distro = process.env.WSL_DISTRO_NAME
+  if (!distro || !(await api('GET', '/api/settings')).office_plugin) return {}
+  const settings = windowsOfficeSettings(distro, process.execPath, path.join(ROOT, 'scripts', 'claude-hook.mjs'))
+  if (!settings) return {}
+  const file = path.join(ROOT, 'data', 'claude-settings-windows.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`)
+  const windows = spawnSync('wslpath', ['-w', file], { encoding: 'utf8' }).stdout?.trim()
+  if (!windows) return {}
+  return { FAM_CLAUDE_SETTINGS: windows, FAM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, FAM_API_TOKEN: env.FAM_API_TOKEN }
+}
+
 function storeArgs() {
   const dir = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
   const file = path.join(dir, 'claude-mcp.json')
@@ -180,7 +194,7 @@ async function claude() {
   const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
   if (choice.error) { fail(choice.error); return 2 }
   if (forLauncher) {
-    const wanted = claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
+    const wanted = { ...claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice }), ...(await windowsOfficeEnv()) }
     for (const [name, value] of Object.entries(wanted)) console.log(`FAMENV|${name}|${value}`)
     return 0
   }

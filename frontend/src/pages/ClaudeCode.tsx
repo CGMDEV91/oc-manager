@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Section } from '../components/accordion'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
-import { Card, ErrorBox, Page } from '../components/ui'
+import { ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
 import { save, shellLauncher, windowsShortcut, type AppInfo } from '../services/launchers'
@@ -12,19 +12,7 @@ const APP = 'node scripts/oc-manager.mjs claude'
 function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
   const [state, setState] = useState<string | null>(null)
   const copy = () => navigator.clipboard.writeText(text).then(() => setState('Copied'), () => setState('The browser did not allow copying'))
-  return <button type="button" className={`btn ${primary ? 'btn-primary' : ''}`} onClick={() => void copy()}>{state === 'Copied' && <Icon name="check" size={14} />}{state ?? label}</button>
-}
-
-function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-  return (
-    <div className="flex gap-3">
-      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{n}</span>
-      <div className="min-w-0 flex-1 space-y-2">
-        <h2 className="pt-0.5 font-semibold">{title}</h2>
-        {children}
-      </div>
-    </div>
-  )
+  return <button type="button" className={`btn self-start ${primary ? 'btn-primary' : ''}`} onClick={() => void copy()}>{state === 'Copied' && <Icon name="check" size={14} />}{state ?? label}</button>
 }
 
 const STATE = { ready: 'Enabled', off: 'Not enabled', unsupported: 'Not supported', disabled: 'Model disabled', key_rejected: 'Key rejected' } as const
@@ -52,12 +40,42 @@ function Row({ a, selected, onSelect, onUse }: { a: Alias; selected: boolean; on
   )
 }
 
-/** Everything about Claude Code in one place: which models it may use, and the shortcut for the selected one. */
+const INSTALLERS = [
+  { value: 'windows', label: 'Windows: shortcut on the desktop (recommended)' },
+  { value: 'linux', label: 'Linux or WSL: launcher script' },
+  { value: 'skill', label: 'Your normal Claude: ask another model only when you want' },
+] as const
+type Installer = typeof INSTALLERS[number]['value']
+
+/** What to do for the chosen kind of installer. */
+function Install({ kind, app, model }: { kind: Installer; app: AppInfo; model: Alias }) {
+  if (kind === 'linux') return (
+    <>
+      <p>Claude Code must be installed there. Download the launcher, put it in your project folder and run <code className="break-all">bash claude-{model.alias_id}.sh</code></p>
+      <button type="button" className="btn btn-primary self-start" onClick={() => save(`claude-${model.alias_id}.sh`, shellLauncher(app, model.alias_id))}><Icon name="download" size={14} />Download launcher</button>
+    </>
+  )
+  if (kind === 'skill') return (
+    <p>You stay on your subscription. Run <code className="break-all">{APP} delegate install</code> once in the app's folder, then ask Claude, for example, "ask another model to review this". It is not tied to the selected model.</p>
+  )
+  if (!app.distro) return <p>The Windows shortcut needs this app to run in WSL.</p>
+  return (
+    <>
+      <p>Press the button, open <b>PowerShell</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>
+      <CopyButton key={model.alias_id} primary label="Copy command" text={windowsShortcut(app, model.alias_id, model.display_name)} />
+      <p>Then double click the new <b>Claude</b> icon on your desktop. This app must be running.</p>
+      <p className="modal-hint">To go back to your subscription, close that window and open Claude as always. A shortcut made before the last update does not show in the Office: create it again.</p>
+    </>
+  )
+}
+
+/** Everything about Claude Code in one place: which models it may use, and the installer for the selected one. */
 export default function ClaudeCode() {
   const { data: aliases, error, reload } = useLoad<Alias[]>('/aliases', 15000)
   const { data: settings, reload: reread } = useLoad<{ claude_bridge: boolean }>('/settings')
   const { data: app } = useLoad<Partial<AppInfo>>('/claude/launcher')
   const [picked, setPicked] = useState('')
+  const [kind, setKind] = useState<Installer>('windows')
   const [failed, setFailed] = useState<string | null>(null)
   const ready = aliases?.filter((a) => a.claude_code === 'ready') ?? []
   const model = ready.find((a) => a.alias_id === picked) ?? ready[0]
@@ -78,56 +96,38 @@ export default function ClaudeCode() {
   return (
     <Page title="Claude Code" help={HELP.claude} subtitle="Choose which models Claude Code can use. Your normal Claude and your subscription stay as they are.">
       <ErrorBox error={error ?? failed} />
-      <Card>
-        <label className="flex items-start gap-3">
-          <input type="checkbox" className="mt-1" checked={!!settings?.claude_bridge} onChange={(e) => void change(() => api('/settings', 'PUT', { claude_bridge: e.target.checked }))} />
-          <span>
-            <span className="block font-semibold">Let Claude Code use Gemini, OpenRouter and OpenAI models</span>
-            <span className="muted block text-xs">Their requests are translated, without thinking or web search. Pressing Enable below turns this on.</span>
-          </span>
-        </label>
-      </Card>
-
-      <div className="space-y-4 text-sm">
-        <Card>
-          <Step n={1} title="Enable and select a model">
-            {aliases?.length === 0 && <p>There are no models yet. <a className="link" href="#accounts">Add an account</a> first.</p>}
-            <ul className="space-y-2">
-              {aliases?.map((a) => <Row key={a.id} a={a} selected={model?.alias_id === a.alias_id} onSelect={() => setPicked(a.alias_id)} onUse={(on) => use(a, on)} />)}
-            </ul>
-          </Step>
-        </Card>
-        {model && (
-          <Card>
-            <div className="space-y-6">
-              {known?.distro ? (
-                <>
-                  <Step n={2} title="Create the shortcut (once per model)">
-                    <p>For <b>{model.display_name}</b>: press the button, open <b>PowerShell</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>
-                    <CopyButton key={model.alias_id} primary label="Copy command" text={windowsShortcut(known, model.alias_id, model.display_name)} />
-                  </Step>
-                  <Step n={3} title="Work">
-                    <p>Double click the new <b>Claude</b> icon on your desktop. This app must be running.</p>
-                    <p className="modal-hint">To go back to your subscription, close that window and open Claude as always. Nothing else to undo.</p>
-                  </Step>
-                </>
-              ) : (
-                <Step n={2} title="Prepare the app (once)">
-                  <p>In the app's folder run <code>{APP} models</code>, then reload this page.</p>
-                </Step>
-              )}
-            </div>
-          </Card>
-        )}
-      </div>
-
-      {model && known && (
-        <Section title="I use the terminal in Linux or WSL" note="Claude Code must be installed there">
-          <p>Download the launcher, put it in your project folder and run <code className="break-all">bash claude-{model.alias_id}.sh</code></p>
-          <button type="button" className="btn self-start" onClick={() => save(`claude-${model.alias_id}.sh`, shellLauncher(known, model.alias_id))}><Icon name="download" size={14} />Download launcher</button>
-          <p>Or stay on your subscription and only ask this app's models when you want: run <code>{APP} delegate install</code> once, in the app's folder.</p>
+      <div className="space-y-3 text-sm">
+        <Section title="1. Enable models in Claude Code" note={aliases ? `${ready.length} enabled` : undefined}>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-1" checked={!!settings?.claude_bridge} onChange={(e) => void change(() => api('/settings', 'PUT', { claude_bridge: e.target.checked }))} />
+            <span>
+              <span className="block font-semibold">Let Claude Code use Gemini, OpenRouter and OpenAI models</span>
+              <span className="muted block text-xs">Their requests are translated, without thinking or web search. Pressing Enable below turns this on.</span>
+            </span>
+          </label>
+          {aliases?.length === 0 && <p>There are no models yet. <a className="link" href="#accounts">Add an account</a> first.</p>}
+          {!!aliases?.length && <p className="muted text-xs">Enable the models you want and select the one to install.</p>}
+          <ul className="space-y-2">
+            {aliases?.map((a) => <Row key={a.id} a={a} selected={model?.alias_id === a.alias_id} onSelect={() => setPicked(a.alias_id)} onUse={(on) => use(a, on)} />)}
+          </ul>
         </Section>
-      )}
+        <Section title="2. Create an installer" note={model?.display_name ?? 'Enable a model first'}>
+          {!model && <p>Enable a model in step 1 first.</p>}
+          {model && !known && <p>Prepare the app once: in its folder run <code>{APP} models</code>, then reload this page.</p>}
+          {model && known && (
+            <>
+              <p>For <b>{model.display_name}</b></p>
+              <label className="block">
+                <span className="mb-1 block font-semibold">Installer</span>
+                <select className="input" value={kind} onChange={(e) => setKind(e.target.value as Installer)}>
+                  {INSTALLERS.map((i) => <option key={i.value} value={i.value}>{i.label}</option>)}
+                </select>
+              </label>
+              <Install kind={kind} app={known} model={model} />
+            </>
+          )}
+        </Section>
+      </div>
     </Page>
   )
 }
