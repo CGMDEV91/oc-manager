@@ -94,6 +94,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(SecurityHeadersMiddleware)
 
+    @app.middleware("http")
+    async def _claude_requests(request: Request, call_next):
+        # The Office learns only that a Claude Code request is running, to tell thinking from a closed window.
+        if request.url.path != "/anthropic/v1/messages" or request.method != "POST":
+            return await call_next(request)
+        hub = request.app.state.office
+        hub.claude_request(True)
+        try:
+            response = await call_next(request)
+        except BaseException:
+            hub.claude_request(False)
+            raise
+        inner = response.body_iterator
+
+        async def body():
+            try:
+                async for chunk in inner:
+                    yield chunk
+            finally:
+                hub.claude_request(False)
+        response.body_iterator = body()
+        return response
+
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):
         # FastAPI's default echoes the submitted input, which can contain API keys or passwords.

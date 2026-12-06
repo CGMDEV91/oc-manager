@@ -425,7 +425,7 @@ def test_a_silent_claude_code_session_stays_while_it_works():
     """Its hooks run once per event, so nothing pings during a long command."""
     now = [0.0]
     hub = OfficeHub(clock=lambda: now[0])
-    hub.ingest("a", [{**event(1, session="cc_busy"), "client": "claude-code"},
+    hub.ingest("a", [{**event(1, "tool.start", session="cc_busy", tool="bash"), "client": "claude-code"},
                      {**event(2, "idle", session="cc_idle"), "client": "claude-code"},
                      {**event(3, session="oc_busy"), "client": "opencode"}])
     now[0] = SESSION_TTL_S + 1
@@ -439,3 +439,24 @@ def test_a_late_closing_hook_does_not_bring_a_session_back():
     hub.ingest("a", [{**event(1, kind, session="gone"), "seq": i, "client": "claude-code"}
                      for i, kind in enumerate(("idle", "tool.end", "skill.end", "wait.done"))])
     assert hub.snapshot()["sessions"] == []
+
+
+def test_a_claude_code_closed_while_thinking_leaves_soon():
+    """Ctrl+C ends Claude Code without its last hooks; no request to the model means it is not thinking."""
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest("a", [{**event(1, session="cc"), "client": "claude-code"}])
+    hub.claude_request(True)
+    now[0] = 100
+    assert len(hub.snapshot()["sessions"]) == 1   # a slow answer is still on its way
+    hub.claude_request(False)
+    now[0] = 130
+    assert len(hub.snapshot()["sessions"]) == 1
+    now[0] = 150
+    assert hub.snapshot()["sessions"] == []
+
+
+def test_the_proxy_tells_the_office_when_a_claude_request_ends(client):
+    hub = client.app.state.office
+    client.post("/anthropic/v1/messages", json={"model": "x"}, headers=PROXY)
+    assert hub.claude_requests == 0 and hub.claude_last > float("-inf")

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 SESSION_TTL_S = 2 * 60   # unused this long, a session leaves; the plugin pings the ones still working
 HOOK_BUSY_TTL_S = 15 * 60   # Claude Code hooks cannot ping: a working or waiting session may be silent this long
+CLAUDE_QUIET_S = 45   # "thinking" means a request to the model; with none for this long, Claude Code was closed (Ctrl+C)
 MAX_SESSIONS = 100
 BLOCKED_RECHECK_S = 60
 MAX_SOURCES = 200
@@ -68,6 +69,14 @@ class OfficeHub:
         self.subscribers: set[Subscriber] = set()
         self._last_seq: OrderedDict[str, int] = OrderedDict()
         self.facts: list[tuple[str, str | None, int]] = []   # progress not yet saved
+        self.claude_requests = 0                  # Claude Code requests to the proxy right now
+        self.claude_last = float("-inf")          # when the last one ended
+
+    def claude_request(self, started: bool) -> None:
+        """Called by the proxy around each Claude Code request. Nothing of the request is kept."""
+        self.claude_requests = max(0, self.claude_requests + (1 if started else -1))
+        if not started:
+            self.claude_last = self.clock()
 
     def take_facts(self) -> list[tuple[str, str | None, int]]:
         facts, self.facts = self.facts, []
@@ -177,7 +186,13 @@ class OfficeHub:
     def prune(self) -> None:
         """Idle sessions, and those of an OpenCode that was closed without saying goodbye (no more pings), leave
         after SESSION_TTL_S, unless they are waiting for a quota to recover."""
-        limit = self.clock() - SESSION_TTL_S
+        now = self.clock()
+        # A Claude Code closed with Ctrl+C never says goodbye: thinking with no request to the model is not thinking.
+        quiet = self.claude_requests == 0 and now - self.claude_last > CLAUDE_QUIET_S
+        for state in [s for s in self.sessions.values() if quiet and s.client == "claude-code" and s.busy
+                      and not s.tool and not s.skill and not s.wait and now - s.seen > CLAUDE_QUIET_S]:
+            self._end(state.session)
+        limit = now - SESSION_TTL_S
         for state in [s for s in self.sessions.values() if s.seen < limit]:
             if state.client == "claude-code" and (state.busy or state.wait) and state.seen >= self.clock() - HOOK_BUSY_TTL_S:
                 continue

@@ -22,12 +22,12 @@ const PAGES = {
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   office: { label: 'Office', icon: 'office', component: Office },
-  claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode },
+  claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode, badge: 'Experimental' },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
   notifications: { label: 'Notifications', icon: 'bell', component: Notifications },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
-} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element }>
+} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; badge?: string }>
 type PageKey = keyof typeof PAGES
 const pageFromHash = (): PageKey => {
   const key = location.hash.slice(1).split('/')[0]
@@ -79,7 +79,8 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
             <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page ? 'page' : undefined}
               className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
               <Icon name={PAGES[key].icon} />
-              {!collapsed && <span className="flex-1">{PAGES[key].label}</span>}
+              {!collapsed && <span className="flex-1 whitespace-nowrap">{PAGES[key].label}</span>}
+              {!collapsed && key === 'claude' && <span className="pill-experimental">{PAGES.claude.badge}</span>}
               {key === 'notifications' && unread > 0 && (
                 <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
                   style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
