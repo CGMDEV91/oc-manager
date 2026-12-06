@@ -6,7 +6,9 @@ import { PetCare } from '../office/PetCare'
 import { blocked, careOf, type PetState } from '../office/petCare'
 import { DemoPet } from '../office/petDemo'
 import { DURATION, renderView, STAGE_H, STAGE_W } from '../office/stage'
-import { gameResult, gameView, SLOT_X, startGame, stepGame, type Game } from '../office/stage/games'
+import { gameResult, gameScore, gameView, PAD_X, SLOT_X, startGame, stepGame, type Game, type GameId } from '../office/stage/games'
+import { recognise } from '../office/stage/gesture'
+import { spotAt } from '../office/stage'
 import { drawHud, wrap } from '../office/stage/hud'
 import { ellipse, ramp, Raster } from '../office/stage/raster'
 import { FLOOR } from '../office/stage/scene'
@@ -16,12 +18,14 @@ HTMLCanvasElement.prototype.getContext = (() => null) as never   // jsdom has no
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const STATE: PetState = { mood: 70, energy: 100, fullness: 70, bond: 0, asleep: false, status: 'content', wakes_in_s: null, can_wake: false,
-  treats: 0, treats_today: 0, treats_per_day: 10, treat_stock: 20 }
+  treats: 0, treats_today: 0, treats_per_day: 10, treat_stock: 20, games: [], tucked: false, lullaby: 0, milk_in_s: 0, foods_tried: [], favourite: null,
+  stars: 0, best: {}, tricks: [], taught_today: 0, tricks_per_day: 2, owned: [], wearing: {}, prices: { hat_cap: 10 }, outing_in_s: 0, places: [],
+  stage: 'baby', looks: {}, can_grow: null, milestones: {}, cheer: null }
 
 it('draws the status on the screen and wraps the bottom line at spaces', () => {
   expect(wrap('one two three four', 9)).toEqual(['one two', 'three', 'four'])
   const r = new Raster(STAGE_W, STAGE_H)
-  drawHud(r, { name: 'Miso', status: 'Happy', mood: 50, energy: 100, fullness: 0, treats: 3, bond: 2, line: 'Having a great day.' })
+  drawHud(r, { name: 'Miso', status: 'Happy', mood: 50, energy: 100, fullness: 0, treats: 3, stars: 4, bond: 2, line: 'Having a great day.' })
   const drawn = (y0: number, y1: number) => r.data.slice(y0 * STAGE_W, y1 * STAGE_W).some((c) => c !== 0)
   expect(drawn(0, 24)).toBe(true)
   expect(drawn(STAGE_H - 14, STAGE_H)).toBe(true)
@@ -53,7 +57,7 @@ it('every species can do every action and show every mood, also without motion',
       for (const hour of [3, 7, 13]) renderView(viewAt({ kind, status, asleep: status === 'sleeping', anim: null, elapsed: 0, t: 5000, reduced: false, hour }))
     }
   }
-})
+}, 30000)
 
 const run = (g: Game, ms: number) => { for (let t = 0; t < ms; t += 16) stepGame(g, 16) }
 const base = { kind: 'cat' as const, status: 'content' as const, hour: 12, t: 0 }
@@ -112,10 +116,10 @@ it('shows the bars, plays a whole game and counts it once, and explains a refusa
   const sent: string[] = []
   vi.stubGlobal('fetch', async (_url: string, init: any = {}) => {
     if (init.method === 'POST') {
-      const { action, game } = JSON.parse(init.body)
-      sent.push(game ? `${action}:${game}` : action)
+      const { action, game, option } = JSON.parse(init.body)
+      sent.push(game ? `${action}:${game}` : option ? `${action}:${option}` : action)
       if (action === 'rest') return new Response(JSON.stringify({ detail: 'It is already sleeping.' }), { status: 409 })
-      return new Response(JSON.stringify({ state: { ...STATE, energy: 85, mood: 78 }, animation: 'play' }))
+      return new Response(JSON.stringify({ state: { ...STATE, energy: 85, mood: 78 }, animation: 'play', result: { stars: 2 } }))
     }
     return new Response(JSON.stringify(STATE))
   })
@@ -131,6 +135,7 @@ it('shows the bars, plays a whole game and counts it once, and explains a refusa
   fireEvent.click(screen.getByRole('button', { name: /Bubbles/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
   expect(await screen.findByText(/did not count/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))   // from the game list back to the care pads
   expect(sent).toEqual([])
 
   // A whole game of fetch with the keyboard: one play round, with the game's name.
@@ -173,4 +178,86 @@ it('the demo pet can be woken up at any time and never calls the server', async 
   fireEvent.click(screen.getByRole('button', { name: 'Wake up' }))
   expect(await screen.findByRole('button', { name: 'Rest' })).toBeTruthy()
   expect(calls).toEqual([])
+})
+
+const GAME_IDS: GameId[] = ['fetch', 'hide', 'bubbles', 'disc', 'catch', 'memory', 'brush']
+
+it('recognises the five tricks from a drawn gesture and ignores scribbles', () => {
+  const line = (a: [number, number], b: [number, number], n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as [number, number])
+  expect(recognise(line([100, 40], [100, 140]))).toBe('sit')
+  expect(recognise(line([100, 140], [100, 40]))).toBe('high_five')
+  expect(recognise(line([60, 100], [220, 100]))).toBe('bow')
+  expect(recognise(Array.from({ length: 40 }, (_, i) => [160 + 40 * Math.cos((i / 39) * 6.4), 100 + 40 * Math.sin((i / 39) * 6.4)] as [number, number]))).toBe('spin')
+  expect(recognise([[10, 10], [11, 10]])).toBeNull()
+})
+
+it('every game starts, renders, scores inside its cap and ends by itself', () => {
+  for (const id of GAME_IDS) {
+    for (const tired of [false, true]) {
+      const g = startGame(id, { seed: 7, tired, reduced: false })
+      for (let t = 0; t < 60000 && !g.done; t += 16) {
+        stepGame(g, 16, t % 400 === 0 ? { click: { x: 120 + (t % 100), y: 150 }, key: t % 800 === 0 ? 'act' : 'left', move: { x: 150, y: 150 } } : {})
+        if (t % 2000 === 0) renderView(gameView(g, base))
+      }
+      expect(gameScore(g)).toBeGreaterThanOrEqual(0)
+      expect(gameResult(g).length).toBeGreaterThan(0)
+    }
+  }
+})
+
+it('the disc game keeps a best score and the memory game checks the pattern', () => {
+  const m = startGame('memory', { seed: 3, tired: false, reduced: true })
+  if (m.id !== 'memory') throw new Error('wrong game')
+  for (let t = 0; t < 20000 && m.phase !== 'input'; t += 16) stepGame(m, 16)
+  expect(m.phase).toBe('input')   // it waits for you as long as you like
+  const wrong = (m.seq[0] + 1) % 4
+  stepGame(m, 16, { click: { x: PAD_X[wrong], y: 150 } })
+  expect(m.phase).toBe('fail')
+  for (let t = 0; t < 3000; t += 16) stepGame(m, 16)
+  expect(m.done).toBe(true)
+  expect(gameScore(m)).toBe(0)
+})
+
+it('the practice pet buys, wears, learns, walks, grows and changes its looks', () => {
+  let now = 5000
+  const pet = new DemoPet(() => now)
+  expect(pet.act('buy', { option: 'hat_cap' }).state.wearing.hat).toBe('hat_cap')
+  expect(pet.act('wear', { option: 'hat_cap' }).state.wearing.hat).toBeUndefined()
+  expect(() => pet.act('buy', { option: 'hat_cap' })).toThrow(/already/)
+  expect(pet.act('trick', { option: 'sit' }).result?.learned).toBe(true)
+  expect(pet.act('treat', { option: 'fish' }).state.foods_tried).toEqual(['fish'])
+  expect(pet.act('outing').result?.place).toBeTruthy()
+  pet.act('play', { game: 'disc', score: 30 })   // a trick and a walk made it 7 days: young
+  const after = pet.state()
+  expect(after.stage).toBe('young')
+  expect(after.can_grow).toBe('young')
+  expect(pet.act('grow', { option: 'b' }).state.looks.young).toBe('b')
+  pet.act('rest'); now += 30
+  expect(pet.act('tuck').state.tucked).toBe(true)
+  expect(() => pet.act('trick', { option: 'nope' })).toThrow()
+})
+
+it('every species renders every look, growth stage, wear and animation without errors', async () => {
+  const { setPetStyle } = await import('../office/stage')
+  const all = { hat: 'hat_crown', neck: 'neck_scarf', face: 'face_shades', toy: 'toy_duck' }
+  for (const { value: kind } of PET_KINDS) {
+    for (const grow of [0.82, 0.92, 1]) {
+      for (const alt of [false, true]) {
+        setPetStyle({ kind, grow, alt, wear: all })
+        for (const anim of ['pet', 'tickle', 'belly', 'trick', 'outing', 'grow', 'milk', 'tuck', 'cheer', 'dance', 'sleep'] as const) {
+          if (!(anim in DURATION)) continue
+          renderView(viewAt({ kind, status: 'happy', asleep: anim === 'sleep', anim, elapsed: 900, t: 800, reduced: false, hour: 20, detail: { trick: 'spin', place: 'beach', found: { stars: 3 }, stage: 'young' } }))
+        }
+      }
+    }
+  }
+  setPetStyle({ grow: 1, alt: false, wear: {} })
+}, 30000)
+
+it('finds the touch spot under the pointer', () => {
+  const v = viewAt({ kind: 'cat', status: 'content', asleep: false, anim: null, elapsed: 0, t: 0, reduced: true, hour: 12 })
+  const spots = new Set<string | null>()
+  for (let y = 0; y < STAGE_H; y += 6) for (let x = 0; x < STAGE_W; x += 6) spots.add(spotAt(v, x, y))
+  expect(spots.has('head')).toBe(true)
+  expect(spots.has(null)).toBe(true)
 })

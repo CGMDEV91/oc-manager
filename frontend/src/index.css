@@ -274,13 +274,13 @@ body {
 .modal.card.pet-console { width: min(600px, 100%); background: linear-gradient(180deg, #4a3f78, #352c5c); border-color: #6a5ca8; }
 .pet-console .modal-head { border-bottom: 0; padding-bottom: .4rem; color: #f4f0ff; }
 .pet-console .modal-head .muted { color: #c9c2e0; }
-.pet-console .modal-body { overflow: hidden; padding: .2rem 1rem 1rem; display: flex; flex-direction: column; align-items: center; gap: .8rem; }
+.pet-console .modal-body { overflow-y: auto; overflow-x: hidden; padding: .2rem 1rem 1rem; display: flex; flex-direction: column; align-items: center; gap: .8rem; }
 /* The screen keeps 8:5 and fits the height left over, so the window never scrolls. */
-.pet-screen { width: min(100%, calc((100dvh - 230px) * 1.6)); padding: 8px; border-radius: 14px 14px 26px 14px; background: #1c1730; box-shadow: inset 0 0 0 2px #120e22, 0 2px 0 #5e50a0; }
+.pet-screen { width: min(100%, calc((100dvh - 300px) * 1.6)); padding: 8px; border-radius: 14px 14px 26px 14px; background: #1c1730; box-shadow: inset 0 0 0 2px #120e22, 0 2px 0 #5e50a0; }
 .pet-stage { display: block; width: 100%; aspect-ratio: 8 / 5; image-rendering: pixelated; border-radius: 4px; cursor: none; }
 .pet-stage:focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; }
-.pet-pads { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; width: 100%; }
-.pet-pad { display: inline-flex; align-items: center; gap: .4rem; min-width: 6.5rem; justify-content: center; padding: .55rem .9rem; border-radius: 999px; font-weight: 700; font-size: 13px; color: #2a2040; background: #e8e2f8; box-shadow: 0 3px 0 #8f84b8; transition: transform .08s, box-shadow .08s; }
+.pet-pads { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; width: 100%; min-height: 2.4rem; }
+.pet-pad { display: inline-flex; align-items: center; gap: .4rem; min-width: 5.2rem; justify-content: center; padding: .4rem .7rem; border-radius: 999px; font-weight: 700; font-size: 12px; color: #2a2040; background: #e8e2f8; box-shadow: 0 3px 0 #8f84b8; transition: transform .08s, box-shadow .08s; }
 .pet-pad-main { background: #ffd23f; box-shadow: 0 3px 0 #b88a10; }
 .pet-pad:hover:not(:disabled) { filter: brightness(1.06); }
 .pet-pad:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #8f84b8; }

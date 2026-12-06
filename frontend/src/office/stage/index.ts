@@ -5,11 +5,11 @@
 import { drawHud, type Hud } from './hud'
 import { BEHIND, drawProp } from './props'
 import { Raster } from './raster'
-import { drawPet } from './rig'
+import { drawPet, headAt } from './rig'
 import { FLOOR, room, shadow, STAGE_H, STAGE_W } from './scene'
-import { headTop, viewAt, type StageOpts, type View } from './timeline'
+import { viewAt, type StageOpts, type View } from './timeline'
 
-export { DURATION, type StageOpts, type View } from './timeline'
+export { DURATION, GROWTH, setPetStyle, type Detail, type StageOpts, type View } from './timeline'
 export { FLOOR, STAGE_H, STAGE_W } from './scene'
 export type { Hud } from './hud'
 
@@ -18,7 +18,7 @@ const petLayer = new Raster(STAGE_W, STAGE_H)
 
 /** Paints a view into a raster. Pure: no canvas needed. */
 export function renderView(v: View, out: Raster = frame): Raster {
-  out.copyFrom(room(v.status, v.asleep, v.hour))
+  out.copyFrom(room(v.status, v.asleep, v.hour, v.theme))
   for (const p of v.props) if (BEHIND.has(p.k)) drawProp(out, p)
   if (v.pet) {
     if (v.pet.lift >= 0) shadow(out, v.pet.x, v.pet.lie > 0.5 ? 80 : 60, v.pet.lift)
@@ -44,9 +44,14 @@ export function drawView(ctx: CanvasRenderingContext2D, v: View, hud?: Hud) {
 }
 export const drawStage = (ctx: CanvasRenderingContext2D, o: StageOpts) => drawView(ctx, viewAt(o))
 
-/** True when a stage point is on the pet (its head or body), for stroking it with the mouse. */
-export function onPet(v: View, x: number, y: number) {
-  if (!v.pet) return false
-  const top = headTop(v.pet)
-  return Math.abs(x - v.pet.x) < 40 && y > top - 4 && y < FLOOR - v.pet.lift
+/** Where on the pet a stage point is: its head, its cheek (the sides of the head) or its body; null when it is not on it. */
+export function spotAt(v: View, x: number, y: number): 'head' | 'cheek' | 'body' | null {
+  if (!v.pet) return null
+  const head = headAt(v.pet, FLOOR), reach = (v.pet.kind === 'robot' ? 36 : 40) * v.pet.grow
+  if (Math.abs(x - v.pet.x) >= reach || y <= head.top - 4 || y >= FLOOR - v.pet.lift) return null
+  const bottom = head.y + (head.y - head.top) * 0.9   // a little under the middle of the head
+  if (y > bottom) return 'body'
+  return Math.abs(x - head.x) > reach * 0.55 ? 'cheek' : 'head'
 }
+/** True when a stage point is on the pet (its head or body), for stroking it with the mouse. */
+export const onPet = (v: View, x: number, y: number) => spotAt(v, x, y) !== null

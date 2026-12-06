@@ -1,6 +1,6 @@
-# Office pet: recovering faster (plan, not built)
+# Office pet: recovering faster (plan, built)
 
-Status: proposal, waiting for review. Nothing here is implemented yet.
+Status: built as part of ADR-037 (tuck in, warm milk, lullaby, planned nap).
 
 ## Context
 

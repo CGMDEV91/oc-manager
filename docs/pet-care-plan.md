@@ -1,6 +1,6 @@
 # Office pet: looking after it (plan)
 
-Status: built (ADR-035, ADR-036). The Office room keeps its 12x9 sprites; the care window has its own 320x200 art. Every phase ends
+Status: built (ADR-035, ADR-036, ADR-037). The Office room keeps its 12x9 sprites; the care window has its own 320x200 art. Every phase ends
 with tests, screenshots and a stop for review.
 
 ## What exists today

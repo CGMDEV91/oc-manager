@@ -1,11 +1,15 @@
-/** The care window: how the pet feels, and petting, treats, minigames and rest, each with its animation. */
+/** The care window, a small handheld console: the screen shows the pet, its status and a line of text; the buttons are
+ *  under it. Petting, treats, minigames, tricks, walks, a shop for looks, growing up, an album and rest. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/modal'
 import { PET_KINDS, type PetKind } from './petArt'
-import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetState } from './petCare'
-import { GAMES, gameResult, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
-import { DURATION, drawView, onPet, STAGE_H, STAGE_W, type Hud, type View } from './stage'
+import { blocked, loadPet, minutes, petAction, STATUS, type PetAction, type PetAnimation, type PetReply, type PetState } from './petCare'
 import { DemoPet } from './petDemo'
+import { FOODS, ITEMS, itemLabel, MILESTONES, PLACE_LABEL, SLOTS, STAGE_LABEL, TRICKS, type Slot } from './petShop'
+import { playPet, unlockAudio, type PetCue, type SoundPrefs } from './sounds'
+import { DURATION, drawView, GROWTH, setPetStyle, spotAt, STAGE_H, STAGE_W, type Detail, type Hud, type View } from './stage'
+import { GAMES, gameResult, gameScore, gameView, startGame, stepGame, type Game, type GameId, type Input } from './stage/games'
+import { recognise, type Point } from './stage/gesture'
 import { viewAt } from './stage/timeline'
 
 const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string }[] = [
@@ -13,28 +17,38 @@ const BARS: { key: 'mood' | 'energy' | 'fullness'; label: string }[] = [
 ]
 
 function hint(s: PetState) {
-  if (s.asleep) return s.wakes_in_s ? `Sleeping, awake in about ${minutes(s.wakes_in_s)} min. You can still pet it.` : 'Sleeping.'
+  if (s.asleep) {
+    const wake = s.wakes_in_s ? `Sleeping, awake in about ${minutes(s.wakes_in_s)} min.` : 'Sleeping.'
+    return `${wake}${s.tucked ? ' Tucked in.' : ''}${s.lullaby ? ` The team's work gave it +${s.lullaby}.` : ''}`
+  }
   return { happy: 'Having a great day.', content: 'Pet it, give it a treat or play a game.', bored: 'It wants attention: play a game or pet it.',
     hungry: 'A treat would help.', tired: 'Let it rest, or it falls asleep after a little more play.', sleeping: 'Sleeping.' }[s.status]
 }
 
 const KEYS: Record<string, Input['key']> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'act', ' ': 'act' }
+const ICON: Record<string, string> = {
+  pet: '✋', treat: '🍪', play: '🎾', rest: '🌙', wake: '☀️', tuck: '🛏️', milk: '🥛', outing: '🌳', shop: '🛍️', album: '📖', grow: '🌱', tricks: '🎓', back: '◀', stop: '■',
+}
 
-type Mode = 'care' | 'pick' | 'game'
+type Mode = 'care' | 'play' | 'food' | 'tricks' | 'shop' | 'grow' | 'album' | 'game'
+type Playing = { name: PetAnimation; start: number; detail?: Detail }
+type Opts = { game?: GameId; score?: number; option?: string }
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const foodLabel = (id: string) => FOODS.find((f) => f.id === id)?.label ?? id
+const trickLabel = (id: string) => TRICKS.find((t) => t.id === id)?.label ?? id
+const lookOf = (s: PetState) => s.looks[s.stage] ?? (s.stage === 'adult' ? s.looks.young : undefined)
 
-const ICON: Record<PetAction, string> = { pet: '✋', treat: '🍪', play: '🎾', rest: '🌙', wake: '☀️' }
-
-export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }: {
-  kind: PetKind; name: string; reduced: boolean; demo?: boolean; onClose: () => void; onChange?: (s: PetState) => void
+export function PetCare({ kind, name, reduced, demo = false, sound, onClose, onChange }: {
+  kind: PetKind; name: string; reduced: boolean; demo?: boolean; sound?: SoundPrefs; onClose: () => void; onChange?: (s: PetState) => void
 }) {
   // In the Office demo a practice pet in the browser stands in for the real one.
   const practice = useRef<DemoPet | null>(null)
   if (demo && !practice.current) practice.current = new DemoPet()
   const source = useRef({
     load: () => (practice.current ? Promise.resolve(practice.current.state()) : loadPet()),
-    act: (action: PetAction, game?: GameId) => {
-      if (!practice.current) return petAction(action, game)
-      try { return Promise.resolve(practice.current.act(action, game)) } catch (e) { return Promise.reject(e) }
+    act: (action: PetAction, o: Opts = {}): Promise<PetReply> => {
+      if (!practice.current) return petAction(action, o)
+      try { return Promise.resolve(practice.current.act(action, o)) } catch (e) { return Promise.reject(e) }
     },
   }).current
   const [state, setState] = useState<PetState | null>(null)
@@ -43,7 +57,9 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<Mode>('care')
   const [gameHint, setGameHint] = useState('')
-  const anim = useRef<{ name: PetAnimation; start: number } | null>(null)
+  const [shopSlot, setShopSlot] = useState<Slot>('hat')
+  const [growLook, setGrowLook] = useState<'a' | 'b'>('a')
+  const anim = useRef<Playing | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const latest = useRef<PetState | null>(null)
   const lastStroke = useRef(0)
@@ -52,15 +68,51 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
   const view = useRef<View | null>(null)
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const hud = useRef<Hud | undefined>(undefined)
+  const drawing = useRef<Point[] | null>(null)
+  const cheerSeen = useRef<number | null | undefined>(undefined)
+  const lullabyUntil = useRef(0)
+  const volume = useRef(0)
+  volume.current = sound?.on ? sound.volume : 0
+  const sfx = useCallback((cue: PetCue) => playPet(cue, volume.current), [])
 
   const show = useCallback((s: PetState) => { latest.current = s; setState(s); onChange?.(s) }, [onChange])
+
+  // How it looks: its size for its age, its second look and what it wears, for the stage.
+  useEffect(() => {
+    if (!state) return
+    const next = mode === 'grow' ? state.can_grow ?? state.stage : state.stage
+    setPetStyle({ kind, grow: GROWTH[next], alt: (mode === 'grow' ? growLook : lookOf(state)) === 'b', wear: state.wearing })
+  }, [state, kind, mode, growLook])
+
   useEffect(() => {
     let live = true
-    const read = () => source.load().then((s) => { if (live) show(s) }, (e: Error) => live && setError(e.message))
+    const read = () => source.load().then((s) => {
+      if (!live) return
+      // The team's finished work cheers it on, or is a lullaby while it sleeps. The first read only sets the baseline.
+      const at = s.cheer?.at ?? null
+      if (cheerSeen.current === undefined) cheerSeen.current = at
+      else if (at !== null && at !== cheerSeen.current && s.cheer) {
+        cheerSeen.current = at
+        if (s.asleep) { lullabyUntil.current = performance.now() + 6000; setNote('Your team finished a turn: a lullaby for the sleeper.') }
+        else if (!game.current) {
+          anim.current = { name: s.cheer.kind === 'recovered' ? 'dance' : 'cheer', start: performance.now() }
+          setNote(s.cheer.kind === 'recovered' ? 'Your team recovered from an error!' : 'Your team finished a turn!')
+        }
+        sfx('cheer')
+      }
+      show(s)
+    }, (e: Error) => live && setError(e.message))
     read()
-    const timer = setInterval(read, 30_000)
+    const timer = setInterval(read, 10_000)
     return () => { live = false; clearInterval(timer) }
-  }, [show, source])
+  }, [show, source, sfx])
+
+  // A message stays on the screen for a few seconds.
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(''), 6000)
+    return () => clearTimeout(timer)
+  }, [note])
 
   const finish = useRef<(g: Game) => void>(() => {})
 
@@ -75,16 +127,20 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
       const g = game.current
       if (g) {
         const queued = inputs.current.splice(0)
-        stepGame(g, dt, queued[0] ?? {})
+        stepGame(g, dt, { ...(queued[0] ?? {}), move: pointer.current ?? undefined })
         for (const input of queued.slice(1)) stepGame(g, 0, input)
         const v = gameView(g, base)
-        if (pointer.current) v.props = [...v.props, { k: 'hand', ...pointer.current }]
+        if (pointer.current && g.id !== 'brush') v.props = [...v.props, { k: 'hand', ...pointer.current }]
         view.current = v
         setGameHint((h) => (h === v.hint ? h : v.hint))
         if (g.done) { game.current = null; finish.current(g) }
       } else {
         const a = anim.current
-        view.current = viewAt({ ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced, pointer: pointer.current })
+        view.current = viewAt({
+          ...base, asleep: !!s?.asleep, anim: a?.name ?? null, elapsed: a ? now - a.start : 0, reduced, pointer: pointer.current, detail: a?.detail,
+          tucked: !!s?.tucked, lullaby: now < lullabyUntil.current, tricks: s?.tricks,
+        })
+        if (drawing.current) view.current.props = [...view.current.props, { k: 'trail', pts: drawing.current }]
       }
       if (ctx && view.current) drawView(ctx, view.current, hud.current)
       frame = requestAnimationFrame(tick)
@@ -93,34 +149,74 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
     return () => cancelAnimationFrame(frame)
   }, [kind, reduced])
 
-  const run = async (action: PetAction, gameId?: GameId) => {
-    if (busy) return
+  /** What to tell the player about what just happened. */
+  const say = (action: PetAction, o: Opts, r: PetReply, before: PetState | null): string => {
+    const res = r.result ?? {}
+    const place = PLACE_LABEL[res.place ?? ''] ?? 'town'
+    switch (action) {
+      case 'treat':
+        if (r.animation === 'refuse') return 'Not hungry now. The treat is kept.'
+        return res.loved ? `It LOVED that! ${foodLabel(o.option ?? '')} is its favourite.` : o.option ? 'Yum! Not its favourite: keep trying.' : 'Yum!'
+      case 'trick': return res.learned ? `Learned ${trickLabel(o.option ?? '')}!` : `${trickLabel(o.option ?? '')}!`
+      case 'buy': return `Got the ${itemLabel(o.option ?? '').toLowerCase()}. It is wearing it.`
+      case 'outing':
+        return res.found?.stars ? `A walk in ${place}. It found a present: ${plural(res.found.stars, 'star', 'stars')}!`
+          : res.found?.item ? `A walk in ${place}. It found a present: ${itemLabel(res.found.item).toLowerCase()}!`
+            : `A walk in ${place}. No present this time.`
+      case 'grow': return 'It grew up!'
+      case 'milk': return res.woke ? 'Warm milk helped: it woke up.' : 'Warm milk: more energy.'
+      case 'tuck': return 'Tucked in: it recovers faster.'
+      case 'play': {
+        const was = o.game && before ? before.best[o.game] ?? 0 : 0
+        const best = !!o.game && was > 0 && (r.state.best[o.game] ?? 0) > was
+        return res.stars ? `+${plural(res.stars, 'star', 'stars')}${best ? '. New best!' : ''}` : ''
+      }
+      default: return ''
+    }
+  }
+
+  /** Does an action on the server (or the practice pet) and shows what happened. Returns the reply, or null. */
+  const run = async (action: PetAction, o: Opts = {}, as?: PetAnimation): Promise<PetReply | null> => {
+    if (busy) return null
     setBusy(true)
     setError('')
+    if (volume.current > 0) unlockAudio()
     try {
-      const r = await source.act(action, gameId)
+      const before = latest.current
+      const r = await source.act(action, o)
+      const silent = action === 'buy' || action === 'wear'
       // After a minigame only the exhausted fall asleep is worth showing; the game was the play.
-      if (!gameId || r.animation === 'exhausted') anim.current = { name: r.animation, start: performance.now() }
+      const shown = !silent && (!o.game || r.animation === 'exhausted')
+      const nameOf = as && r.animation === 'pet' ? as : r.animation
+      if (shown) {
+        const res = r.result ?? {}
+        anim.current = { name: nameOf, start: performance.now(), detail: { trick: action === 'trick' ? o.option : undefined, place: res.place, found: res.found, stage: res.stage, loved: res.loved, woke: res.woke } }
+      }
       // The bars change when the animation is over, so the reaction is seen first.
-      setTimeout(() => show(r.state), reduced || gameId ? 0 : Math.min(DURATION[r.animation], 1500))
+      const delay = reduced || o.game || silent ? 0 : action === 'outing' ? DURATION.outing - 600 : Math.min(DURATION[nameOf], 1500)
+      setTimeout(() => show(r.state), delay)
+      const said = say(action, o, r, before)
+      if (said) setNote(said)
+      sfx(action === 'treat' ? (r.animation === 'refuse' ? 'bad' : 'treat') : action === 'grow' ? 'grow' : action === 'play' ? 'win' : action === 'trick' || action === 'outing' ? 'cheer' : 'pet')
+      return r
     } catch (e) {
       setError((e as Error).message)
+      sfx('bad')
+      return null
     } finally {
       setBusy(false)
     }
   }
 
-  // A message from the last game or action stays on the screen for a few seconds.
-  useEffect(() => {
-    if (!note) return
-    const timer = setTimeout(() => setNote(''), 6000)
-    return () => clearTimeout(timer)
-  }, [note])
-
+  // A finished game is one play round, with its score for the stars.
   finish.current = (g: Game) => {
     setMode('care')
-    setNote(gameResult(g))
-    void run('play', g.id)
+    const said = gameResult(g)
+    setNote(said)
+    void run('play', { game: g.id, score: gameScore(g) }).then((r) => {
+      const stars = r?.result?.stars
+      if (stars) setNote(`${said} +${plural(stars, 'star', 'stars')}!`)
+    })
   }
 
   const play = (id: GameId) => {
@@ -132,7 +228,8 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
     setMode('game')
     requestAnimationFrame(() => canvas.current?.focus())
   }
-  const stop = () => { game.current = null; inputs.current = []; setMode('care'); setNote('Game stopped. It did not count as a play round.') }
+  const stop = () => { game.current = null; inputs.current = []; setMode('play'); setNote('Game stopped. It did not count as a play round.') }
+  const go = (next: Mode) => { setNote(''); setError(''); setMode(next) }
 
   const stagePoint = (ev: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>) => {
     const r = ev.currentTarget.getBoundingClientRect()
@@ -140,18 +237,39 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
     return { x: ((ev.clientX - r.left) * STAGE_W) / r.width, y: ((ev.clientY - r.top) * STAGE_H) / r.height }
   }
 
-  /** On the stage the mouse pointer is the hand. Moving it over the pet strokes it, at most once every two seconds. */
-  const stroke = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+  /** On the screen the mouse pointer is the glove. Moving it over the pet strokes it, at most once every two seconds:
+   *  the head, the cheeks (ticklish) and the body (a belly rub) each get their own reaction. In the tricks screen
+   *  dragging draws the gesture. */
+  const move = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const at = stagePoint(ev), v = view.current
     pointer.current = at
-    const over = mode === 'care' && !!at && !!v && onPet(v, at.x, at.y)
-    if (!over) return
+    if (mode === 'tricks') {
+      if (drawing.current && at && ev.buttons) drawing.current.push([at.x, at.y])
+      return
+    }
+    const spot = mode === 'care' && at && v ? spotAt(v, at.x, at.y) : null
+    if (!spot) return
     const now = performance.now()
     const playing = anim.current && now - anim.current.start < DURATION[anim.current.name]
     if (!playing && !busy && now - lastStroke.current > 2000) {
       lastStroke.current = now
-      void run('pet')
+      void run('pet', {}, spot === 'cheek' ? 'tickle' : spot === 'body' ? 'belly' : 'pet')
     }
+  }
+  const down = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    const at = stagePoint(ev)
+    if (mode === 'tricks' && at && !busy) {
+      drawing.current = [[at.x, at.y]]
+      ev.currentTarget.setPointerCapture?.(ev.pointerId)
+    }
+  }
+  const up = () => {
+    const pts = drawing.current
+    drawing.current = null
+    if (mode !== 'tricks' || !pts) return
+    const trick = recognise(pts)
+    if (trick) void run('trick', { option: trick })
+    else if (pts.length > 3) setNote('Try a clearer swipe or shape.')
   }
   const click = (ev: React.MouseEvent<HTMLCanvasElement>) => {
     const at = stagePoint(ev)
@@ -165,41 +283,129 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
   }
 
   const species = PET_KINDS.find((k) => k.value === kind)?.label ?? 'Pet'
+
+  /** Saves a picture of the pet, without the status or the hand. */
+  const photo = () => {
+    const v = view.current
+    if (!v) return
+    const out = document.createElement('canvas')
+    out.width = STAGE_W; out.height = STAGE_H
+    const ctx = out.getContext('2d')
+    if (!ctx) return
+    drawView(ctx, { ...v, props: v.props.filter((p) => p.k !== 'hand') })
+    out.toBlob((blob) => {
+      if (!blob) return
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `${(name || species).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    })
+    setNote('Photo saved.')
+    sfx('win')
+  }
+
   const status = state ? STATUS[state.status] : null
-  const actions: { action: PetAction; label: string }[] = [
-    { action: 'pet', label: 'Pet' },
-    { action: 'treat', label: 'Treat' },
-    { action: 'play', label: 'Play' },
-    state?.asleep ? { action: 'wake', label: 'Wake up' } : { action: 'rest', label: 'Rest' },
-  ]
-  const reasons = state ? [...new Set(actions.map((a) => blocked(a.action, state)).filter(Boolean))] : []
+  const care = (action: PetAction) => (state ? blocked(action, state) : null)
+  const reason = state ? (['treat', 'play', 'wake', 'tuck', 'milk', 'outing'] as PetAction[]).map(care).find(Boolean) ?? '' : ''
 
-  const line = error || (mode === 'game' ? gameHint : mode === 'pick' ? 'Choose a game. A finished game is one play round.' : note || (state ? [hint(state), ...reasons].join(' ') : 'Loading'))
-  hud.current = state ? {
-    name: name || species, status: status?.label ?? '', mood: state.mood, energy: state.energy, fullness: state.fullness,
-    treats: state.treats, bond: state.bond, line, alert: !!error,
-  } : { name: name || species, status: '', mood: 0, energy: 0, fullness: 0, treats: 0, bond: 0, line, alert: !!error }
+  const line = error
+    || (mode === 'game' ? gameHint
+      : mode === 'play' ? note || 'Choose a game. A finished game is one play round and earns stars.'
+        : mode === 'food' ? `Choose a treat. ${state?.favourite ? `Its favourite is ${foodLabel(state.favourite)}.` : 'Its favourite is found by trying.'}`
+          : mode === 'tricks' ? note || 'Draw on the screen: down Sit, up High five, sideways Bow, circle Spin, zigzag Roll over.'
+            : mode === 'shop' ? note || `You have ${plural(state?.stars ?? 0, 'star', 'stars')}. Pick a kind, then an item to buy or wear it. Games earn stars.`
+              : mode === 'grow' ? 'It can grow up! Compare the two looks, then choose one.'
+                : mode === 'album' ? note
+                  : note || (state ? [hint(state), reason].filter(Boolean).join(' ') : 'Loading'))
+  hud.current = {
+    name: name || species, status: status?.label ?? '', mood: state?.mood ?? 0, energy: state?.energy ?? 0, fullness: state?.fullness ?? 0,
+    treats: state?.treats ?? 0, stars: state?.stars ?? 0, bond: state?.bond ?? 0, line, alert: !!error,
+    panel: mode === 'album' && state ? {
+      title: `${name || species} - album`,
+      lines: [
+        `${STAGE_LABEL[state.stage]}, ${plural(state.bond, 'day', 'days')} together`,
+        `Tricks: ${state.tricks.length ? state.tricks.map(trickLabel).join(', ') : 'none yet'}`,
+        `Favourite food: ${state.favourite ? foodLabel(state.favourite) : 'not found yet'}`,
+        `Best: ${Object.entries(state.best).map(([g, n]) => `${g} ${n}`).join(', ') || 'no scores yet'}`,
+        `Places: ${state.places.map((p) => PLACE_LABEL[p] ?? p).join(', ') || 'none yet'}`,
+        ...Object.entries(state.milestones).map(([k, d]) => `${MILESTONES[k] ?? k} (${d})`),
+      ],
+    } : undefined,
+  }
 
-  const buttons = mode === 'game'
-    ? <button type="button" className="pet-pad" onClick={stop}><span aria-hidden="true">■</span>Stop</button>
-    : mode === 'pick'
-      ? <>
-        {GAMES.map((g) => (
-          <button key={g.id} type="button" className="pet-pad pet-pad-main" title={g.blurb} onClick={() => play(g.id)}>
-            <span aria-hidden="true">{g.icon}</span>{g.title}
-          </button>
-        ))}
-        <button type="button" className="pet-pad" onClick={() => setMode('care')}><span aria-hidden="true">◀</span>Back</button>
-      </>
-      : actions.map(({ action, label }) => {
-        const why = state ? blocked(action, state) : ''
-        return (
-          <button key={action} type="button" className={`pet-pad ${action === 'play' || action === 'treat' ? 'pet-pad-main' : ''}`} title={why || undefined}
-            disabled={!state || busy || !!why} onClick={() => (action === 'play' ? setMode('pick') : void run(action))}>
-            <span aria-hidden="true">{ICON[action]}</span>{label}
-          </button>
-        )
+  type PadProps = { label: string; icon?: string; main?: boolean; on?: boolean; disabled?: boolean; title?: string; onClick: () => void }
+  const pad = (id: string, p: PadProps) => (
+    <button key={id} type="button" className={`pet-pad ${p.main ? 'pet-pad-main' : ''}`} title={p.title} aria-pressed={p.on} disabled={p.disabled || (busy && mode !== 'game')} onClick={p.onClick}>
+      {p.icon && <span aria-hidden="true">{p.icon}</span>}{p.label}
+    </button>
+  )
+  const backTo = (to: Mode) => pad('back', { label: 'Back', icon: ICON.back, onClick: () => go(to) })
+
+  let pads: React.ReactNode
+  let items: React.ReactNode = null
+  if (mode === 'game') pads = pad('stop', { label: 'Stop', icon: ICON.stop, onClick: stop })
+  else if (mode === 'play') {
+    pads = <>
+      {GAMES.map((g) => pad(g.id, { label: g.title, icon: g.icon, main: true, title: g.blurb, disabled: !state || state.asleep, onClick: () => play(g.id) }))}
+      {pad('tricks', { label: 'Tricks', icon: ICON.tricks, title: 'Teach it tricks by drawing shapes', disabled: !state || state.asleep, onClick: () => go('tricks') })}
+      {backTo('care')}
+    </>
+  } else if (mode === 'tricks') {
+    pads = <>
+      {TRICKS.map((t) => pad(t.id, { label: `${t.label}${state?.tricks.includes(t.id) ? ' ✓' : ''}`, title: `${t.label}: ${t.gesture}`, disabled: !state || state.asleep, onClick: () => void run('trick', { option: t.id }) }))}
+      {backTo('play')}
+    </>
+  } else if (mode === 'food') {
+    pads = <>
+      {FOODS.map((f) => pad(f.id, { label: f.label, icon: f.icon, main: true, disabled: !state || !!care('treat'), title: care('treat') ?? undefined, onClick: () => { go('care'); void run('treat', { option: f.id }) } }))}
+      {backTo('care')}
+    </>
+  } else if (mode === 'shop') {
+    pads = <>
+      {SLOTS.map((s) => pad(s.id, { label: s.label, icon: s.icon, on: shopSlot === s.id, onClick: () => setShopSlot(s.id) }))}
+      {backTo('care')}
+    </>
+    items = state && ITEMS.filter((i) => i.slot === shopSlot).map((i) => {
+      const owned = state.owned.includes(i.id), worn = state.wearing[i.slot] === i.id, price = state.prices[i.id] ?? 0
+      return pad(i.id, {
+        label: `${i.label} ${owned ? (worn ? '(on)' : '') : `${price}★`}`, main: !owned, on: worn, disabled: !owned && state.stars < price,
+        title: owned ? (worn ? 'Take it off' : 'Wear it') : state.stars < price ? `Costs ${price} stars` : `Buy for ${price} stars`,
+        onClick: () => void run(owned ? 'wear' : 'buy', { option: i.id }),
       })
+    })
+  } else if (mode === 'grow') {
+    pads = <>
+      {pad('a', { label: 'Look A', on: growLook === 'a', onClick: () => setGrowLook('a') })}
+      {pad('b', { label: 'Look B', on: growLook === 'b', onClick: () => setGrowLook('b') })}
+      {pad('ok', { label: 'Grow up!', icon: ICON.grow, main: true, onClick: () => { void run('grow', { option: growLook }).then((r) => { if (r) go('care') }) } })}
+      {backTo('care')}
+    </>
+  } else if (mode === 'album') {
+    pads = <>
+      {pad('photo', { label: 'Save photo', icon: '📷', main: true, onClick: photo })}
+      {backTo('care')}
+    </>
+  } else if (state?.asleep) {
+    pads = <>
+      {pad('pet', { label: 'Pet', icon: ICON.pet, onClick: () => void run('pet') })}
+      {pad('tuck', { label: 'Tuck in', icon: ICON.tuck, main: true, disabled: !!care('tuck'), title: care('tuck') ?? 'A blanket helps it recover faster', onClick: () => void run('tuck') })}
+      {pad('milk', { label: 'Warm milk', icon: ICON.milk, main: true, disabled: !!care('milk'), title: care('milk') ?? 'Costs 2 treats: more energy', onClick: () => void run('milk') })}
+      {pad('album', { label: 'Album', icon: ICON.album, onClick: () => go('album') })}
+      {pad('wake', { label: 'Wake up', icon: ICON.wake, disabled: !!care('wake'), title: care('wake') ?? undefined, onClick: () => void run('wake') })}
+    </>
+  } else {
+    pads = <>
+      {pad('pet', { label: 'Pet', icon: ICON.pet, onClick: () => void run('pet') })}
+      {pad('treat', { label: 'Treat', icon: ICON.treat, main: true, disabled: !state || !!care('treat'), title: care('treat') ?? 'Choose a treat', onClick: () => go('food') })}
+      {pad('play', { label: 'Play', icon: ICON.play, main: true, disabled: !state, onClick: () => go('play') })}
+      {pad('outing', { label: 'Walk', icon: ICON.outing, disabled: !state || !!care('outing'), title: care('outing') ?? 'A walk can find presents', onClick: () => void run('outing') })}
+      {pad('shop', { label: 'Shop', icon: ICON.shop, onClick: () => go('shop') })}
+      {pad('album', { label: 'Album', icon: ICON.album, onClick: () => go('album') })}
+      {state?.can_grow && pad('grow', { label: 'Grow up!', icon: ICON.grow, main: true, onClick: () => { setGrowLook('a'); go('grow') } })}
+      {pad('rest', { label: 'Rest', icon: ICON.rest, onClick: () => void run('rest') })}
+    </>
+  }
 
   return (
     <Modal label={`Look after ${name || species}`} title={name || species} subtitle={name ? species : 'Give it a name next to the Pet box in the Office'} onClose={onClose}
@@ -207,17 +413,18 @@ export function PetCare({ kind, name, reduced, demo = false, onClose, onChange }
       <div className="pet-screen">
         <canvas ref={canvas} className="pet-stage" width={STAGE_W} height={STAGE_H} role="img" tabIndex={mode === 'game' ? 0 : -1}
           aria-label={mode === 'game' ? `Game: ${gameHint}` : `${name || species}, ${status?.label.toLowerCase() ?? 'loading'}`}
-          onPointerMove={stroke} onPointerLeave={() => { pointer.current = null }} onClick={click} onKeyDown={key} />
+          onPointerMove={move} onPointerDown={down} onPointerUp={up} onPointerLeave={() => { pointer.current = null }} onClick={click} onKeyDown={key} />
       </div>
       {/* The same numbers as on the screen, for screen readers. */}
       <div className="sr-only">
         {status && <span>{status.label}</span>}
         {state && BARS.map((b) => <span key={b.key} role="meter" aria-label={b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state[b.key]}>{b.label} {state[b.key]}</span>)}
-        {state && <span>{state.treats} treats, bond {state.bond} {state.bond === 1 ? 'day' : 'days'}</span>}
+        {state && <span>{plural(state.treats, 'treat', 'treats')}, {plural(state.stars, 'star', 'stars')}, bond {plural(state.bond, 'day', 'days')}</span>}
         <span aria-live="polite" role={error ? 'alert' : 'status'}>{line}</span>
       </div>
-      <div className="pet-pads" role="group" aria-label={mode === 'pick' ? 'Choose a game' : 'Actions'}>{buttons}</div>
-      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that lives only in this page. Nothing is saved.</p>}
+      <div className="pet-pads" role="group" aria-label={mode === 'play' ? 'Choose a game' : mode === 'shop' ? 'Kinds of things to wear' : 'Actions'}>{pads}</div>
+      {items && <div className="pet-pads" role="group" aria-label="Items">{items}</div>}
+      {demo && <p className="muted pet-demo text-xs">Demo: a practice pet that lives only in this page. Nothing is saved. It ages quickly, and walks and lessons have no waiting time.</p>}
     </Modal>
   )
 }

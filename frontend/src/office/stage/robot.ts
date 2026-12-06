@@ -15,7 +15,7 @@ type Look = {
 const anime = (top: string, mid: string, low: string, lid: Ramp): EyeStyle =>
   ({ kind: 'anime', top: hex(top), mid: hex(mid), low: hex(low), lash: hex('#2a1626'), lid: lid.base, lidLine: lid.line })
 
-const critterCoat = ramp('#f2a65f', '#7a3d22'), catCoat = ramp('#aaa5c4', '#4a4466'), dogCoat = ramp('#d79d5e', '#6b3f22'), botShell = ramp('#c8d2e2', '#4a5670')
+const critterCoat = ramp('#f2a65f', '#7a3d22'), catCoat = ramp('#aaa5c4', '#4a4466'), dogCoat = ramp('#d79d5e', '#6b3f22'), botShell = ramp('#c8d2e2', '#4a5670'), botShellAlt = ramp('#f2c4d8', '#7a4a62')
 
 const LOOKS: Record<PetKind, Look> = {
   critter: { coat: critterCoat, belly: ramp('#fff2db', '#a0704a'), detail: ramp('#62c46c', '#24603a'), extra: ramp('#8bdc78', '#24603a'),
@@ -49,8 +49,8 @@ function rounded(cx: number, cy: number, rx: number, ry: number, angle = 0): Sha
  * Draws the pet with its feet at (pose.x, floor - lift). Returns where its head is, for props such as the hand.
  */
 export function drawChibi(r: Raster, kind: PetKind, p: Pose, floor: number, t = 0) {
-  const L = LOOKS[kind]
-  const ky = 1 - p.squash * 0.35, kx = 1 + p.squash * 0.25
+  const L = p.alt && kind === 'robot' ? { ...LOOKS.robot, coat: botShellAlt, detail: ramp('#c49af0', '#5a3a8a') } : LOOKS[kind]
+  const ky = (1 - p.squash * 0.35) * p.grow, kx = (1 + p.squash * 0.25) * p.grow
   const bob = p.step === null ? 0 : Math.abs(Math.sin(p.step)) * 2
   const ax = p.x, ay = floor - p.lift - bob
   const cl = Math.cos(p.lean), sl = Math.sin(p.lean)

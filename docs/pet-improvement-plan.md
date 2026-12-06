@@ -1,6 +1,6 @@
-# Office pet: improvement plan (not built)
+# Office pet: improvement plan (built)
 
-Status: proposal, waiting for review. Nothing here is implemented yet. The faster recovery ideas stay in
+Status: built (ADR-037). The faster recovery ideas stay in
 `docs/pet-recovery-plan.md` and are part of phase 2 below.
 
 ## What we learned from other pet games

@@ -1,6 +1,6 @@
 /** The little room of the care window: wallpaper, a window with the sky of the hour, a wooden floor and a rug. */
 import type { PetStatus } from '../petCare'
-import { checker, ellipse, hex, ramp, rect, Raster, tint } from './raster'
+import { checker, ellipse, hex, poly, ramp, rect, Raster, tint } from './raster'
 
 export const STAGE_W = 320
 export const STAGE_H = 200
@@ -20,8 +20,16 @@ export const skyAt = (hour: number): Sky => (hour >= 8 && hour < 18 ? 'day' : ho
 
 const cache = new Map<string, Raster>()
 
-/** The room for a mood and an hour. Drawn once and kept. */
-export function room(status: PetStatus | null, asleep: boolean, hour: number): Raster {
+/** The room for a mood and an hour, or a place from a theme (garden, beach, space) or a walk (park, beach, rooftop).
+ *  Drawn once and kept. */
+export function room(status: PetStatus | null, asleep: boolean, hour: number, theme?: string): Raster {
+  const place = theme?.replace(/^room_/, '').replace('garden', 'park')
+  if (place && PLACES.includes(place)) {
+    const sky = skyAt(hour), key = `${place}|${sky}`
+    let r = cache.get(key)
+    if (!r) { r = backdrop(place, sky); cache.set(key, r) }
+    return r
+  }
   const themeKey = asleep || status === 'sleeping' || status === 'tired' ? 'night' : status === 'happy' ? 'happy' : status === 'bored' ? 'bored' : 'content'
   const sky = skyAt(hour)
   const key = `${themeKey}|${sky}`
@@ -142,4 +150,105 @@ export function shadow(r: Raster, x: number, w: number, lift: number) {
   for (let y = e.box.y0; y <= e.box.y1; y++) for (let xx = e.box.x0; xx <= e.box.x1; xx++) {
     if (e.inside(xx, y) && (checker(xx, y) || k > 0.8)) r.blend(xx, y, hex('#3a2840'), 0.35)
   }
+}
+
+
+// Places: the outdoor and space backdrops, for room themes and walks. Each is one picture with a horizon and a floor.
+const PLACES = ['park', 'beach', 'rooftop', 'space']
+const SKY: Record<Sky, [string, string]> = { day: ['#7cc8ff', '#cdeeff'], dusk: ['#ff8f7a', '#ffd79a'], night: ['#1c2052', '#3c4288'] }
+const HORIZON = 124
+
+function fillSky(r: Raster, y1: number, kind: Sky) {
+  const T = hex(SKY[kind][0]), B = hex(SKY[kind][1])
+  for (let y = 0; y < y1; y++) for (let x = 0; x < STAGE_W; x++) {
+    const k = y / y1
+    r.set(x, y, k < 0.33 ? T : k < 0.4 && checker(x, y) ? T : k < 0.66 ? mix(T, B) : k < 0.73 && checker(x, y) ? mix(T, B) : B)
+  }
+  if (kind === 'night') {
+    for (let i = 0; i < 40; i++) r.set((i * 97 + 13) % STAGE_W, (i * 53 + 7) % (y1 - 20), hex('#ffffff'))
+    r.shape(ellipse(262, 34, 9, 9), ramp('#fff2b0'), { flat: true, noLine: true })
+    r.shape(ellipse(266, 31, 8, 8), ramp(SKY.night[0]), { flat: true, noLine: true })
+  } else {
+    r.shape(ellipse(kind === 'day' ? 262 : 60, kind === 'day' ? 34 : y1 - 24, 10, 10), ramp(kind === 'day' ? '#ffe46a' : '#ffb04a'), { flat: true, noLine: true })
+    for (const [cx, cy] of [[70, 32], [170, 52], [292, 62]]) {
+      r.shape(ellipse(cx, cy, 14, 5), ramp('#ffffff'), { flat: true, noLine: true })
+      r.shape(ellipse(cx + 8, cy - 4, 8, 5), ramp('#ffffff'), { flat: true, noLine: true })
+    }
+  }
+}
+
+/** A colour for the hour: the same, darker at night. */
+const shade = (h: string, kind: Sky) => {
+  if (kind !== 'night') return h
+  const n = parseInt(h.slice(1), 16)
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.55))
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+function backdrop(name: string, kind: Sky): Raster {
+  const r = new Raster(STAGE_W, STAGE_H)
+  const g = (h: string) => hex(shade(h, kind)), gr = (h: string, line?: string) => ramp(shade(h, kind), line && shade(line, kind))
+  if (name === 'space') return space(r)
+  fillSky(r, name === 'beach' ? 96 : HORIZON, name === 'rooftop' && kind === 'day' ? 'dusk' : kind)
+  if (name === 'park') {
+    for (const [h, base, amp, c] of [[104, 0, 5, '#9ad88a'], [112, 40, 4, '#6cc860']] as const) {
+      for (let x = 0; x < STAGE_W; x++) for (let y = h - Math.round(Math.sin((x + base) / 22) * amp + Math.sin((x + base) / 9) * 1.5); y < HORIZON; y++) r.set(x, y, g(c))
+    }
+    for (const tx of [34, 290]) {   // two trees
+      r.shape(rect(tx - 3, 84, 7, 44), gr('#a86a3a', '#4a2a14'), { flat: true })
+      for (const [dx, dy, rad] of [[0, 70, 20], [-14, 82, 13], [14, 82, 13], [0, 56, 14]]) r.shape(ellipse(tx + dx, dy, rad, rad * 0.9), gr('#4cb85a', '#1e5a2e'))
+    }
+    for (let x = 0; x < STAGE_W; x += 9) { r.shape(rect(x, 110, 6, 16), gr('#fff4e2', '#8a6a4a'), { flat: true }); r.fillRect(x, 109, 6, 1, g('#fff4e2')) }
+    r.fillRect(0, 114, STAGE_W, 2, g('#c9a37a')); r.fillRect(0, 121, STAGE_W, 2, g('#c9a37a'))
+    for (let y = HORIZON; y < STAGE_H; y++) for (let x = 0; x < STAGE_W; x++) {
+      const band = Math.floor((y - HORIZON) / 12) % 2
+      let c = band ? g('#6cc860') : g('#7ad46a')
+      if (y === HORIZON) c = g('#3e9a48')
+      else if ((x * 7 + y * 13) % 41 === 0) c = g('#3e9a48')
+      r.set(x, y, c)
+    }
+    for (const [x, y, c] of [[40, 150, '#ff7fb0'], [90, 192, '#ffe46a'], [250, 158, '#ffffff'], [296, 190, '#ff7fb0'], [132, 172, '#ffe46a'], [210, 196, '#ffffff']] as const) {
+      r.fillRect(x - 1, y, 3, 1, g(c)); r.fillRect(x, y - 1, 1, 3, g(c)); r.set(x, y, g('#ff9a3a'))
+    }
+  } else if (name === 'beach') {
+    for (let y = 96; y < 132; y++) for (let x = 0; x < STAGE_W; x++) {
+      const wave = (y - 96) % 7 === 0 && (x + y * 5) % 14 < 9
+      r.set(x, y, wave ? g('#8cd0f8') : y < 104 ? g('#3a9ae0') : g('#4aa8e8'))
+    }
+    for (let x = 0; x < STAGE_W; x++) if (checker(x, 0) || (x + 3) % 5 === 0) r.set(x, 131, g('#ffffff'))
+    for (let y = 132; y < STAGE_H; y++) for (let x = 0; x < STAGE_W; x++) r.set(x, y, (x * 11 + y * 17) % 29 === 0 ? g('#d8b86a') : y < 140 && checker(x, y) ? g('#e8cc86') : g('#f2dc9a'))
+    r.shape(rect(268, 96, 3, 62), gr('#fff4e2', '#8a6a4a'), { flat: true })   // umbrella
+    r.shape(poly([[240, 102], [300, 102], [284, 86], [256, 86]]), gr('#ff6a6a', '#7a1a26'))
+    r.shape(poly([[262, 102], [276, 102], [272, 86], [266, 86]]), gr('#ffffff', '#8a6a6a'), { flat: true, noLine: true })
+    for (const [x, y] of [[60, 160], [120, 188], [220, 176]]) r.shape(ellipse(x, y, 4, 3), gr('#ffb4c0', '#7a3a4a'), { flat: true })
+  } else {   // rooftop
+    for (const [x, w, h] of [[0, 34, 52], [30, 28, 70], [56, 36, 44], [90, 26, 78], [114, 40, 56], [152, 30, 66], [180, 34, 48], [212, 28, 82], [238, 38, 58], [274, 46, 70]] as const) {
+      r.shape(rect(x, HORIZON - 10 - h, w, h + 10), gr(kind === 'night' ? '#2a2a50' : '#6a5a8a', '#1a1a30'), { flat: true })
+      for (let wy = HORIZON - 4 - h; wy < HORIZON - 16; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 8) if ((wx * 3 + wy) % 5 < 3) r.fillRect(wx, wy, 3, 4, hex('#ffd98a'))
+    }
+    r.shape(rect(0, HORIZON - 10, STAGE_W, 20), gr('#b86a4a', '#5a2a1a'), { flat: true })   // the parapet
+    for (let y = HORIZON - 8; y < HORIZON + 8; y += 5) for (let x = (y % 10 ? 0 : 6); x < STAGE_W; x += 12) r.fillRect(x, y, 1, 5, g('#8a4a30'))
+    for (let y = HORIZON + 10; y < STAGE_H; y++) for (let x = 0; x < STAGE_W; x++) {
+      const row = Math.floor((y - HORIZON) / 14), tile = 30 + row * 6
+      r.set(x, y, (y - HORIZON) % 14 === 0 || (x + row * 9) % tile === 0 ? g('#7a7a8a') : (x + y) % 2 === 0 && row === 0 ? g('#9a9aaa') : g('#a8a8b8'))
+    }
+    for (let x = 6; x < STAGE_W; x += 24) { r.set(x, HORIZON - 26 + Math.round(Math.sin(x / 20) * 3), hex('#ffe46a')); r.set(x + 1, HORIZON - 26 + Math.round(Math.sin(x / 20) * 3), hex('#ffe46a')) }
+  }
+  return r
+}
+
+function space(r: Raster): Raster {
+  const T = hex('#0c0a24'), B = hex('#2a1a5a')
+  for (let y = 0; y < HORIZON; y++) for (let x = 0; x < STAGE_W; x++) r.set(x, y, y < 40 ? T : y < 48 && checker(x, y) ? T : y < 96 ? mix(T, B) : B)
+  for (let i = 0; i < 60; i++) r.set((i * 71 + 19) % STAGE_W, (i * 37 + 5) % (HORIZON - 4), i % 7 === 0 ? hex('#ffe46a') : hex('#ffffff'))
+  r.shape(ellipse(74, 58, 32, 32), ramp('#e8884a', '#5a2a3a'))
+  r.shape(ellipse(74, 58, 52, 8, -0.3), ramp('#ffd2a0', '#7a4a3a'), { flat: true, noLine: true, clip: false })
+  r.shape(ellipse(74, 58, 30, 30), ramp('#e8884a', '#5a2a3a'), { clip: false })
+  r.shape(ellipse(250, 30, 8, 8), ramp('#cfd2e8', '#4a4a6a'))
+  for (let y = HORIZON; y < STAGE_H; y++) for (let x = 0; x < STAGE_W; x++) {
+    const row = Math.floor((y - HORIZON) / 13), tile = 34 + row * 8
+    r.set(x, y, (y - HORIZON) % 13 === 0 || (x + row * 11) % tile === 0 ? hex('#34345a') : y === HORIZON + 1 ? hex('#7a7aa8') : checker(x, y) && row === 0 ? hex('#4a4a74') : hex('#52527e'))
+  }
+  for (const [x, y, c] of [[30, 150, '#6ff5e8'], [120, 140, '#ff7fb0'], [250, 168, '#6ff5e8'], [300, 146, '#ffe46a'], [190, 190, '#ff7fb0']] as const) r.fillRect(x, y, 3, 2, hex(c))
+  return r
 }

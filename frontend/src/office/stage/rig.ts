@@ -6,7 +6,9 @@
 import type { PetKind } from '../petArt'
 import type { Eyes, Mouth } from './face'
 import { capsule, ellipse, hex, poly, Raster, tint, type Ramp, type Shape } from './raster'
+import type { Slot } from '../petShop'
 import { drawChibi } from './robot'
+import { drawWear } from './wear'
 
 export type Pose = {
   /** Where it stands on the stage (stage pixels) and how high it is off the floor. */
@@ -28,15 +30,18 @@ export type Pose = {
   /** 0 sitting, 1 lying down asleep. */
   lie: number
   eyes: Eyes; mouth: Mouth | null; blush: boolean
+  /** Which pet this is, how grown up it is (babies are smaller), its second look and what it wears. Set by the stage. */
+  kind: PetKind; grow: number; alt: boolean; wear: Partial<Record<Slot, string>>
 }
 
-export const POSE: Pose = { x: 160, lift: 0, squash: 0, lean: 0, tilt: 0, look: 0, ears: 0, tail: 0, paws: 0, step: null, lie: 0, eyes: 'open', mouth: 'smile', blush: false }
+export const POSE: Pose = { x: 160, lift: 0, squash: 0, lean: 0, tilt: 0, look: 0, ears: 0, tail: 0, paws: 0, step: null, lie: 0, eyes: 'open', mouth: 'smile', blush: false, kind: 'cat', grow: 1, alt: false, wear: {} }
 
 /** Stage pixels per art pixel. */
 export const PX = 2
-/** Art pixels per design unit: the shapes below are measured in units of 3 stage pixels. */
-const S = 1.5
-const U = PX * S
+/** Art pixels per design unit at full size: the shapes below are measured in units of 3 stage pixels. */
+const BASE = 1.5
+/** The same for the pet being drawn now: a baby is smaller, with the same eyes, so it looks even cuter. */
+let S = BASE
 
 const OUT = hex('#3e2418')
 /** A flat colour with one shade and the shared dark outline. */
@@ -47,12 +52,19 @@ const tone = (base: string, shade?: string): Ramp => {
 
 type Look = { coat: Ramp; stripe: number; white: Ramp; inner: Ramp; nose: number; cheek: number; extra: Ramp; mouth: Mouth }
 
-const LOOKS: Record<Exclude<PetKind, 'robot'>, Look> = {
+type Species = Exclude<PetKind, 'robot'>
+const LOOKS: Record<Species, Look> = {
   cat: { coat: tone('#f7c98e', '#e9a86a'), stripe: hex('#e08a4a'), white: tone('#fff8f0', '#f0dcd0'), inner: tone('#f7a8b4'), nose: hex('#f58fa0'), cheek: hex('#ffa8b8'), extra: tone('#e08a4a'), mouth: 'cat' },
   dog: { coat: tone('#e8b27a', '#d49a60'), stripe: hex('#c88a52'), white: tone('#e8b27a', '#d49a60'), inner: tone('#a8643a', '#8c4e2a'), nose: hex('#3e2418'), cheek: hex('#ffa0a0'), extra: tone('#e5484d', '#c23a40'), mouth: 'smile' },
   critter: { coat: tone('#f5a860', '#e08a44'), stripe: hex('#d8783a'), white: tone('#fff2db', '#f0d8b8'), inner: tone('#ffc6a4'), nose: hex('#c0603a'), cheek: hex('#ff9a9a'), extra: tone('#6cc46a', '#4ea250'), mouth: 'smile' },
 }
 
+/** The second look, chosen when it grows up. */
+const ALT: Record<Species, Partial<Look>> = {
+  cat: { coat: tone('#b4b8c8', '#969ab0'), stripe: hex('#6e7288'), extra: tone('#6e7288') },
+  dog: { coat: tone('#a8744a', '#8c5c38'), white: tone('#a8744a', '#8c5c38'), stripe: hex('#8c5c38'), inner: tone('#5a3420', '#44261a') },
+  critter: { coat: tone('#86b8f2', '#5f9adc'), stripe: hex('#4a7ac0'), white: tone('#eaf4ff', '#cfe0f5'), inner: tone('#c8e0ff'), cheek: hex('#ffa8c0') },
+}
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const rounded = (cx: number, cy: number, rx: number, ry: number): Shape => ({
   cx, cy, rx, ry,
@@ -92,8 +104,14 @@ const art = new Raster(Math.ceil(320 / PX), Math.ceil(200 / PX))
 
 /** Where the head is on the stage, for the hand, hearts and the like. */
 export function headAt(p: Pose, floor: number) {
+  if (p.kind === 'robot') {   // the chibi robot in robot.ts has its own proportions, in stage pixels
+    const k = (1 - p.squash * 0.35) * p.grow
+    const y = floor - p.lift - lerp(64, 38, p.lie) * k
+    return { x: p.x, y, top: y - 29.5 * k }
+  }
   const ky = 1 - p.squash * 0.35
   const hy = lerp(22, 13, p.lie) + p.paws * (1 - p.lie)
+  const U = PX * BASE * p.grow
   const y = floor - p.lift - hy * ky * U
   return { x: p.x + Math.round(p.look) * U, y, top: y - 13 * U * ky }
 }
@@ -103,12 +121,16 @@ type At = (x: number, y: number) => [number, number]
 /** Draws the pet onto the stage layer `r`, feet at (pose.x, floor - lift). */
 export function drawPet(r: Raster, kind: PetKind, p: Pose, floor: number, t = 0) {
   if (kind === 'robot') {   // the robot keeps its smooth chibi look, with a darker line all around
-    drawChibi(r, kind, p, floor, t)
+    const head = drawChibi(r, kind, p, floor, t)
     r.outline(-0.75)
+    const kx = (1 + p.squash * 0.25) * p.grow, ky = (1 - p.squash * 0.35) * p.grow
+    const eye = (side: number): [number, number] => [head.headX + side * (12 + p.look * 4) * kx, head.headY - 2 * ky]
+    drawWear(r, p.wear, { hat: [head.topX, head.topY + 6], eyeL: eye(-1), eyeR: eye(1), neck: [head.headX, head.headY + 28 * ky] }, 2)
     return
   }
+  S = BASE * p.grow
   art.clear()
-  const L = LOOKS[kind]
+  const L: Look = p.alt ? { ...LOOKS[kind], ...ALT[kind] } : LOOKS[kind]
   const ky = 1 - p.squash * 0.35, kx = 1 + p.squash * 0.2
   const bob = p.step === null ? 0 : Math.abs(Math.sin(p.step))
   // Art coordinates: feet centre, y up.
@@ -151,6 +173,9 @@ export function drawPet(r: Raster, kind: PetKind, p: Pose, floor: number, t = 0)
   const fx = hx + look
   if (kind !== 'dog') E(fx, hy - 4, 6.5, 4, L.white, { clip: true, noLine: true, flat: true })   // muzzle
   face(L, at, fx, hy, p, kind === 'dog' ? DOT_EYES : EYES)
+
+  const [hatX, hatY] = at(hx, hy + 9.2), [elx, ely] = at(fx - 4.5, hy + 1), [erx] = at(fx + 4.5, hy + 1), [nx, ny] = at(hx, hy - 9)
+  drawWear(art, p.wear, { hat: [hatX, hatY], eyeL: [elx, ely], eyeR: [erx, ely], neck: [nx, ny] }, 1)
 
   // Enlarge onto the stage.
   for (let y = 0; y < art.h; y++) for (let x = 0; x < art.w; x++) {

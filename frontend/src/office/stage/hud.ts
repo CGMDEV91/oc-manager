@@ -9,7 +9,9 @@ import { STAGE_H, STAGE_W } from './scene'
 export type Hud = {
   name: string; status: string
   mood: number; energy: number; fullness: number
-  treats: number; bond: number
+  treats: number; stars: number; bond: number
+  /** A text window over the middle of the screen (the album): a title and lines. */
+  panel?: { title: string; lines: string[] }
   /** The bottom line: a hint, a game message, a reason or an error. */
   line: string
   /** Shows the line as an error. */
@@ -25,7 +27,8 @@ const ICONS = {
   energy: { rows: ['...kkk', '..kyyk', '.kyyk.', 'kyyyyk', '.kkyk.', '..kyk.', '..kk..'], c: { k: INK, y: hex('#ffc43d') } },
   fullness: { rows: ['..kkk..', '.kgggk.', 'kgggggk', 'kwwwwwk', '.kwwwk.', '..kkk..'], c: { k: INK, g: hex('#5fbf6a'), w: hex('#f5f0e6') } },
   treat: { rows: ['.kkkk.', 'kcdcck', 'kcccdk', 'kdccck', '.kkkk.'], c: { k: INK, c: hex('#e9b46c'), d: hex('#6a3a1a') } },
-  bond: { rows: ['.k.k.', 'kpkpk', 'kpppk', '.kpk.', '..k..'], c: { k: INK, p: GOLD } },
+  bond: { rows: ['.k.k.', 'kpkpk', 'kpppk', '.kpk.', '..k..'], c: { k: INK, p: hex('#ff9ac0') } },
+  star: { rows: ['..k..', '.kyk.', 'kyyyk', '.kyk.', 'kyyyk', 'ky.yk'], c: { k: INK, y: GOLD } },
 } as const
 
 /** A solid strip with a light line on its inner edge, like a game's status bar. */
@@ -62,21 +65,29 @@ export function drawHud(r: Raster, h: Hud) {
   const name = h.name.toUpperCase().slice(0, 14)
   text(r, name, 4, 3, WHITE)
   text(r, h.status.toUpperCase(), 4 + width(name) + 6, 3, GOLD)
-  const treats = String(h.treats), bond = `${h.bond}D`
-  let x = STAGE_W - 4 - width(bond)
-  text(r, bond, x, 3, WHITE)
-  x -= 8
-  r.grid(ICONS.bond.rows, ICONS.bond.c, x, 4)
-  x -= 6 + width(treats)
-  text(r, treats, x, 3, WHITE)
-  x -= 9
-  r.grid(ICONS.treat.rows, ICONS.treat.c, x, 4)
+  let x = STAGE_W - 4
+  for (const [icon, value] of [['bond', `${h.bond}D`], ['star', String(h.stars)], ['treat', String(h.treats)]] as const) {
+    x -= width(value)
+    text(r, value, x, 3, WHITE)
+    x -= 8
+    r.grid(ICONS[icon].rows, ICONS[icon].c, x, 4)
+    x -= 6
+  }
   const bars: [keyof typeof ICONS, number, string][] = [['mood', h.mood, '#ff6f9c'], ['energy', h.energy, '#ffc43d'], ['fullness', h.fullness, '#5fbf6a']]
   bars.forEach(([icon, value, colour], i) => {
     const bx = 4 + i * 106
     r.grid(ICONS[icon].rows, ICONS[icon].c, bx, 13)
     bar(r, bx + 10, 14, 90, value, colour)
   })
+  if (h.panel) {   // the album
+    const lines = h.panel.lines.flatMap((l) => wrap(l.toUpperCase(), 44)).slice(0, 11)
+    const top = 30, height = 14 + lines.length * 9 + 4
+    r.fillRect(14, top, STAGE_W - 28, height, DARK)
+    r.fillRect(14, top, STAGE_W - 28, 1, hex('#4a3f78')); r.fillRect(14, top + height - 1, STAGE_W - 28, 1, hex('#4a3f78'))
+    r.fillRect(14, top, 1, height, hex('#4a3f78')); r.fillRect(STAGE_W - 15, top, 1, height, hex('#4a3f78'))
+    text(r, h.panel.title.toUpperCase(), 20, top + 4, GOLD)
+    lines.forEach((l, i) => text(r, l, 20, top + 15 + i * 9, i % 2 ? SOFT : WHITE))
+  }
   // Bottom: the line of text, up to two rows.
   const lines = wrap(h.line.toUpperCase(), 52).slice(0, 2)
   if (!lines.length) return

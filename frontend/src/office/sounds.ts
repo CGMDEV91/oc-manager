@@ -49,6 +49,27 @@ export function play(cue: Cue, volume: number) {
   }
 }
 
+/** Little sounds for the pet care window, with the same synthesizer and the same setting. */
+export type PetCue = 'pet' | 'treat' | 'win' | 'step' | 'bad' | 'cheer' | 'grow'
+const PET_NOTES: Record<PetCue, [number, number][]> = {
+  pet: [[880, 0], [1175, 0.07]], treat: [[523, 0], [784, 0.09], [1047, 0.18]], win: [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.3]],
+  step: [[988, 0]], bad: [[311, 0], [233, 0.12]], cheer: [[784, 0], [988, 0.08], [1175, 0.16]], grow: [[392, 0], [523, 0.12], [659, 0.24], [784, 0.36], [1047, 0.5]],
+}
+export function playPet(cue: PetCue, volume: number) {
+  if (!audio || audio.state !== 'running' || volume <= 0) return
+  for (const [frequency, at] of PET_NOTES[cue]) {
+    const start = audio.currentTime + at
+    const tone = audio.createOscillator(), gain = audio.createGain()
+    tone.type = 'square'
+    tone.frequency.value = frequency
+    gain.gain.setValueAtTime(volume * 0.1, start)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12)
+    tone.connect(gain).connect(audio.destination)
+    tone.start(start)
+    tone.stop(start + 0.13)
+  }
+}
+
 /** Decides what is worth a sound: a new request for the user, or the end of a turn of a main session
  *  (subagents finish all the time and the main one goes on). */
 export function createNotifier(cue: (c: Cue) => void, now: () => number = Date.now) {

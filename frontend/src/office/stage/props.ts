@@ -19,14 +19,27 @@ export type Prop =
   | { k: 'marker'; x: number; y: number }
   | { k: 'text'; x: number; y: number; text: string; align?: 'left' | 'centre' | 'right' }
   | { k: 'rumble'; x: number; y: number }
+  | { k: 'blanket'; x: number; drop?: number }
+  | { k: 'note'; x: number; y: number }
+  | { k: 'cup'; x: number; y: number }
+  | { k: 'foam'; x: number; y: number; r: number }
+  | { k: 'disc'; x: number; y: number; spin: number }
+  | { k: 'duck'; x: number; y: number }
+  | { k: 'pad'; x: number; y: number; hue: number; lit: boolean; sel?: boolean }
+  | { k: 'trail'; pts: [number, number][] }
+  | { k: 'toy'; id: string; x: number }
+  | { k: 'present'; x: number; y: number; open: number }
 
 /** Props drawn behind the pet; the rest go in front. */
-export const BEHIND = new Set<Prop['k']>(['cushion', 'marker'])
+export const BEHIND = new Set<Prop['k']>(['cushion', 'marker', 'toy', 'present'])
 
 const INK = hex('#2a1626'), WHITE = hex('#ffffff')
 const GLOVE = { ...ramp('#ffffff', '#3e2418'), lo: hex('#d6d8e8') }
 const COOKIE = ramp('#e9b46c', '#6a3a1a'), RED = ramp('#ef5a5f', '#6a1a26')
 const CARD = ramp('#d8a468', '#5a3818'), TAPE = ramp('#f2d9a8', '#8a6a3a'), CUSHION = ramp('#9a7ae0', '#3a2a6a')
+const BLANKET = ramp('#6aa8f0', '#2a4a8a'), PRESENT = ramp('#ff7fb0', '#6a1a3a'), FOAM = ramp('#f4fbff', '#5a8ab8'), DUCK = ramp('#ffe04a', '#8a5a10')
+const PAD_HUES = [ramp('#ff7a8a', '#7a1a2a'), ramp('#6ab0ff', '#1a3a7a'), ramp('#7ad88a', '#1a5a2a'), ramp('#ffd85a', '#7a5a10')]
+const NOTE = ['..kk..', '..kkk.', '..k.kk', '..k...', '.kk...', 'kkk...', '.k....']
 const BUBBLE_EDGE = hex('#5fb8f0'), BUBBLE_IN = hex('#d2f2ff')
 const PINK = hex('#ff5c8a'), DEEP = hex('#9a1a4a'), GOLD = hex('#ffd23f'), DROP = ramp('#8fd8ff', '#2a6a9a')
 
@@ -89,6 +102,13 @@ function pointerHand(r: Raster, x: number, y: number, tilt: number, down: boolea
     const c = glove.data[(down ? glove.h - 1 - yy : yy) * glove.w + xx]
     if (c) r.fillRect(ox + xx * 2, oy + yy * 2, 2, 2, c)
   }
+}
+
+function drawDuck(r: Raster, x: number, y: number, k: number) {
+  r.shape(ellipse(x, y - 5 * k, 9 * k, 6 * k), DUCK)
+  r.shape(ellipse(x + 5 * k, y - 13 * k, 5.5 * k, 5 * k), DUCK)
+  r.shape(rect(x + 9 * k, y - 13 * k, 5 * k, 3 * k), ramp('#ff9a3a', '#7a3a10'), { flat: true })
+  r.set(Math.round(x + 6 * k), Math.round(y - 15 * k), INK)
 }
 
 export function drawProp(r: Raster, p: Prop) {
@@ -170,6 +190,70 @@ export function drawProp(r: Raster, p: Prop) {
     case 'marker': {
       for (let i = -6; i <= 6; i++) if (checker(i, 0)) { r.set(p.x + i, p.y, GOLD); r.set(p.x + i, p.y + 1, GOLD) }
       r.grid(ARROW, { k: INK, y: GOLD }, p.x - 5, p.y - 16)
+      return
+    }
+    case 'blanket': {
+      const x = Math.round(p.x + 8), y = Math.round(FLOOR - 9 - (p.drop ?? 0))
+      const e = ellipse(x, y, 46, 12)
+      r.shape(e, BLANKET)
+      for (let yy = e.box.y0; yy <= e.box.y1; yy++) for (let xx = e.box.x0; xx <= e.box.x1; xx++) {
+        if (e.inside(xx, yy) && (xx - x + 400) % 16 < 5 && yy > y - 7) r.set(xx, yy, hex('#9ccaff'))
+        else if (e.inside(xx, yy) && !e.inside(xx, yy - 2) && checker(xx, yy)) r.set(xx, yy, hex('#c8e2ff'))   // the folded top edge
+      }
+      return
+    }
+    case 'note': return r.grid(NOTE, { k: hex('#7a3ac0') }, Math.round(p.x) - 3, Math.round(p.y) - 7)
+    case 'cup': {
+      const x = Math.round(p.x), y = Math.round(p.y)
+      r.shape(rect(x - 8, y - 10, 16, 12), ramp('#fff4e2', '#6a4a3a'), { flat: true })
+      r.fillRect(x - 7, y - 9, 14, 3, hex('#ffffff'))
+      r.shape(ellipse(x + 10, y - 4, 3.5, 4), ramp('#fff4e2', '#6a4a3a'), { noLine: false, flat: true })
+      for (const [dx, dy] of [[-3, -16], [0, -20], [3, -15]]) { r.set(x + dx, y + dy, hex('#ffffff')); r.set(x + dx, y + dy + 1, hex('#ffffff')) }
+      return
+    }
+    case 'foam': {
+      r.shape(ellipse(p.x, p.y, p.r, p.r * 0.85), FOAM, { shadow: 0.2 })
+      r.set(Math.round(p.x - p.r * 0.4), Math.round(p.y - p.r * 0.4), WHITE); r.set(Math.round(p.x - p.r * 0.4) + 1, Math.round(p.y - p.r * 0.4), WHITE)
+      r.set(Math.round(p.x + p.r * 0.4), Math.round(p.y + p.r * 0.35), hex('#ffc6e4'))
+      return
+    }
+    case 'disc': {
+      const squash = 2 + Math.abs(Math.sin(p.spin)) * 3
+      r.shape(ellipse(p.x, p.y, 10, squash), ramp('#ff9a3a', '#7a3a10'))
+      r.shape(ellipse(p.x, p.y, 5, squash * 0.5), ramp('#ffd23f', '#7a3a10'), { flat: true, noLine: true })
+      return
+    }
+    case 'duck': return drawDuck(r, p.x, p.y, 1)
+    case 'pad': {
+      const hue = PAD_HUES[p.hue % PAD_HUES.length], x = Math.round(p.x), y = Math.round(p.y)
+      if (p.lit) for (let i = 0; i < 12; i++) r.blend(x + Math.round(Math.cos(i / 12 * 6.28) * 28), y + Math.round(Math.sin(i / 12 * 6.28) * 18), WHITE, 0.6)
+      r.shape(ellipse(x, y + 6, 17, 11), p.lit ? { ...hue, base: hue.hi, hi: WHITE } : hue)
+      for (const dx of [-11, -4, 4, 11]) r.shape(ellipse(x + dx, y - 9 + Math.abs(dx) / 3, 4.5, 4.5), p.lit ? { ...hue, base: hue.hi, hi: WHITE } : hue)
+      if (p.sel) r.grid(ARROW, { k: INK, y: GOLD }, x - 5, y - 32)
+      return
+    }
+    case 'trail': {
+      for (let i = 1; i < p.pts.length; i++) r.line(p.pts[i - 1][0], p.pts[i - 1][1], p.pts[i][0], p.pts[i][1], WHITE)
+      for (let i = 0; i < p.pts.length; i += 3) r.fillRect(p.pts[i][0] - 1, p.pts[i][1] - 1, 3, 3, GOLD)
+      return
+    }
+    case 'toy': {
+      const x = Math.round(p.x)
+      if (p.id === 'toy_duck') return drawDuck(r, x, FLOOR - 4, 0.8)
+      r.shape(ellipse(x, FLOOR - 7, 8, 7), ramp('#c89060', '#5a3a20'))   // plush: a little bear
+      r.shape(ellipse(x, FLOOR - 17, 7, 6), ramp('#c89060', '#5a3a20'))
+      for (const side of [-1, 1]) r.shape(ellipse(x + side * 6, FLOOR - 22, 2.5, 2.5), ramp('#c89060', '#5a3a20'))
+      r.set(x - 3, FLOOR - 18, INK); r.set(x + 3, FLOOR - 18, INK); r.fillRect(x - 1, FLOOR - 15, 2, 2, INK)
+      return
+    }
+    case 'present': {
+      const x = Math.round(p.x), y = Math.round(p.y), lid = Math.round(p.open * 12)
+      r.shape(rect(x - 11, y - 14, 22, 15), PRESENT)
+      r.fillRect(x - 1, y - 14, 3, 15, GOLD)
+      r.shape(rect(x - 13, y - 21 - lid, 26, 7), PRESENT)
+      r.fillRect(x - 1, y - 21 - lid, 3, 7, GOLD)
+      r.shape(ellipse(x - 4, y - 24 - lid, 3.5, 2.5), ramp('#ffd23f', '#7a5a10'), { flat: true })
+      r.shape(ellipse(x + 4, y - 24 - lid, 3.5, 2.5), ramp('#ffd23f', '#7a5a10'), { flat: true })
       return
     }
     case 'text': {

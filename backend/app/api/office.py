@@ -253,8 +253,10 @@ def reset_progress(db: Session = Depends(get_db)):
 class PetAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["pet", "treat", "play", "rest", "wake"]
-    game: Literal["fetch", "hide", "bubbles"] | None = None   # which minigame a finished play round was
+    action: Literal["pet", "treat", "play", "rest", "wake", "tuck", "milk", "trick", "buy", "wear", "outing", "grow"]
+    game: Literal["fetch", "hide", "bubbles", "disc", "catch", "memory", "brush"] | None = None   # which minigame a finished play round was
+    score: Annotated[int, Field(ge=0, le=100)] | None = None   # how well it went: stars and best scores
+    option: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,20}$")] | None = None   # the food, trick, item or look
 
 
 @router.get("/pet")
@@ -268,7 +270,8 @@ def pet_action(body: PetAction, db: Session = Depends(get_db)):
     now = time.time()
     row = db.get(AppSetting, PET_KEY)
     try:
-        state, animation = pet_care.act(row.value if row else None, body.action, now, body.game if body.action == "play" else None)
+        state, animation = pet_care.act(row.value if row else None, body.action, now, body.game if body.action == "play" else None,
+                                        body.score if body.action == "play" else None, body.option)
     except pet_care.NotNow as reason:
         raise HTTPException(409, str(reason)) from None
     if row is None:
@@ -278,18 +281,25 @@ def pet_action(body: PetAction, db: Session = Depends(get_db)):
         row.value = state
     # Care achievements: counts only.
     facts = [("pet_bond", None, state["bond"])]
+    last = state.get("last", {})
     if animation == "treat":
         facts.append(("pet_treats", None, 1))
     if animation in ("play", "play_tired", "exhausted"):
         facts.append(("pet_plays", None, 1))
         facts.append(("pet_game_kinds", None, len(state.get("games", []))))
+        if last.get("high"):
+            facts.append(("pet_highs", None, 1))
+    if body.action == "tuck":
+        facts.append(("pet_tucks", None, 1))
+    facts += [("pet_tricks", None, len(state.get("tricks", []))), ("pet_owned", None, len(state.get("owned", []))),
+              ("pet_places", None, len(state.get("places", []))), ("pet_grown", None, len(state.get("looks", {})))]
     progress = db.get(AppSetting, PROGRESS_KEY)
     if progress is None:
         progress = AppSetting(key=PROGRESS_KEY, value=None)
         db.add(progress)
     progress.value = office_progress.apply(progress.value, facts, utcnow())
     db.flush()
-    return {"state": pet_care.public(state, now), "animation": animation}
+    return {"state": pet_care.public(state, now), "animation": animation, "result": last}
 
 
 @router.get("/agents")

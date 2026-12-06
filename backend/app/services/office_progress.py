@@ -30,11 +30,17 @@ ACHIEVEMENTS = [
     ("cast", "Full cast", "5 different agents finish a turn", "agents", "total", 5),
     ("first_treat", "Treat time", "Give your pet a treat", "pet_treats", "total", 1),
     ("playmate", "Playmate", "Play with your pet 10 times in one day (UTC)", "pet_plays", "day", 10),
-    ("game_night", "Game night", "Play all three games with your pet", "pet_game_kinds", "total", 3),
+    ("game_night", "Game night", "Play three different games with your pet", "pet_game_kinds", "total", 3),
+    ("sweet_dreams", "Sweet dreams", "Tuck your pet in 10 times", "pet_tucks", "total", 10),
+    ("trick_master", "Trick master", "Teach your pet 5 tricks", "pet_tricks", "total", 5),
+    ("fashionista", "Fashionista", "Collect 5 accessories", "pet_owned", "total", 5),
+    ("explorer", "Explorer", "Take your pet to every place", "pet_places", "total", 3),
+    ("high_score", "High score", "Beat your best disc score 3 times", "pet_highs", "total", 3),
+    ("grown_up", "Grown up", "Watch your pet grow up twice", "pet_grown", "total", 2),
     ("caring_week", "Caring week", "Look after your pet on 7 days", "pet_bond", "total", 7),
     ("best_friends", "Best friends", "Look after your pet on 30 days", "pet_bond", "total", 30),
 ]
-MAX_COUNTERS = ("peak", "pet_bond", "pet_game_kinds")   # the highest value is kept, not a sum
+MAX_COUNTERS = ("peak", "pet_bond", "pet_game_kinds", "pet_tricks", "pet_owned", "pet_places", "pet_grown")   # the highest value is kept, not a sum
 
 
 def _fresh(now: datetime) -> dict:

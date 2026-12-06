@@ -421,3 +421,17 @@ is uppercase only.
 - Consequences: no new dependency and no image files. About 3 ms per frame. Games work with the keyboard (arrows and
   Enter) and with reduced motion (faster moves, no tweening of the shuffle).
 
+## ADR-037: Improvement phases for the pet (feel alive, care, games, collecting, growing)
+
+- Context: `docs/pet-improvement-plan.md`, from what Nintendogs, Tamagotchi, cozy games and coding pets do well.
+- Decision: touch spots (head, cheek, body), eyes that follow the glove and idle life by time of day; reactions to
+  finished turns and recovered errors (a hop or a dance, a lullaby when asleep); chiptune sounds that follow the Office
+  sound setting; tuck in, warm milk and a planned nap; a choice of three foods with a favourite; tricks by drawing
+  gestures (`gesture.ts`, pure and tested, two new a day); four more games (disc, catch, memory paws, brush) whose
+  score is sent with `play` and capped per game on the server; stars (1 to 3 per finished game, never from tokens)
+  buy cosmetics in a shop (`ITEMS`, only looks); a walk every 30 minutes to a park, beach or rooftop that may find a
+  present; growing up after 7 and 30 bond days with one of two looks; an album with a photo (PNG saved by the
+  browser) and new achievements. The server keeps small counters only, with a fake clock in the tests. The practice
+  pet mirrors the rules but ages fast and has no waiting time.
+- Consequences: no new dependency and no image files. Nothing is lost while the user is away and nothing is sent about
+  prompts or code. Everything works with the keyboard and with reduced motion.
