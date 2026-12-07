@@ -560,6 +560,10 @@ Configuration variables are in [`.env.example`](.env.example). More: [OpenCode s
 
 </details>
 
+## License
+
+[MIT](LICENSE)
+
 ---
 
 <div align="center">
