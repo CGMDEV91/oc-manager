@@ -14,12 +14,15 @@ const NOTES: Record<Cue, [number, number][]> = {
   done: [[523, 0], [659, 0.12], [784, 0.24]],
 }
 
+/** Off until chosen; Demo always starts from it. */
+export const DEFAULT_SOUND: SoundPrefs = { on: false, volume: 0.5 }
+
 export function loadSound(): SoundPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '')
     return { on: p.on === true, volume: Math.min(1, Math.max(0, Number(p.volume) || 0)) }
   } catch {
-    return { on: false, volume: 0.5 }
+    return { ...DEFAULT_SOUND }
   }
 }
 export function saveSound(p: SoundPrefs) {

@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.4.3 - Demo is a clean sandbox
+
+- Office Demo now always starts from the default office: default room, pet, looks, view and sound, whatever you chose in Live. What you try there is never saved, never reaches Live, and is gone when you go back to Live, leave the page or reload.
+- Fixed: pressing Demo could leave the office black, and Live could come back changing room.
+
 ## 0.4.2 - Short Claude commands and a steady office
 
 - The Claude Code page now copies a short command, `oc-manager claude --model <id>`, the same in Command Prompt, PowerShell, Linux and WSL. On Windows it starts the Windows Claude Code. `--dir <folder>` chooses where it starts.

@@ -12,7 +12,7 @@ import { PetCare } from '../office/PetCare'
 import { practicePet, resetPracticePet } from '../office/petDemo'
 import { careOf, loadPet, petAction, type Care, type PetState } from '../office/petCare'
 import { PetPicker } from '../office/PetPicker'
-import { loadView, saveView, type View } from '../office/view'
+import { DEFAULT_VIEW, loadView, saveView, type View } from '../office/view'
 import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
 import WeekCard from '../office/WeekCard'
@@ -27,7 +27,7 @@ import { DEFAULT_PREFS, loadAgents, loadPrefs, savePrefs, type Prefs } from '../
 import { sceneById, SCENES } from '../office/scenes'
 import { fitScale, maxScale } from '../office/size'
 import SoundControl from '../office/SoundControl'
-import { createNotifier, loadSound, play, saveSound, unlockAudio, type SoundPrefs } from '../office/sounds'
+import { createNotifier, DEFAULT_SOUND, loadSound, play, saveSound, unlockAudio, type SoundPrefs } from '../office/sounds'
 import { connectOffice, type StreamStatus } from '../office/stream'
 import { DETAIL, SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '../office/types'
 
@@ -90,7 +90,8 @@ export default function Office() {
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
   const [view, setView] = useState(loadView)
-  // Demo is for trying things: what is changed there is never saved, and Live gets its own choices back.
+  // Demo is for trying things: it starts from the factory choices, nothing changed there is saved, and Live gets its own
+  // choices back. Leaving the page or reloading also ends Demo, so it never remembers anything.
   const demoing = useRef(false)
   const changeView = (next: View) => { setView(next); if (!demoing.current) saveView(next) }
   const [timeZone, setTimeZone] = useState<string | null>(null)
@@ -109,7 +110,7 @@ export default function Office() {
   const demoLoad = useCallback((provider: string, model: string) => demo.current!.model(provider, model), [])
   const models = useModels(sessions, mode === 'demo' ? demoLoad : loadModel)
   const latest = useRef(prefs)
-  /** The choices saved on the server: Demo starts from them and gives them back when you return to Live. */
+  /** The choices saved on the server: what Live shows again when you come back from Demo. */
   const livePrefs = useRef<Prefs>(DEFAULT_PREFS)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const progress = useProgress()
@@ -126,6 +127,8 @@ export default function Office() {
   }, [mode, feels])
   // Demo never keeps anything: a fresh practice pet each time Demo is chosen, and none left after the page.
   useEffect(() => { resetPracticePet(); return resetPracticePet }, [mode])
+  /** Which mode the current engine belongs to: the Live one is kept, and must never get a Demo room. */
+  const engineMode = useRef<'live' | 'demo' | null>(null)
   useEffect(() => {
     // The room pet follows the care window: the real pet in Live, the practice pet in Demo.
     const read = () => (mode === 'demo' ? Promise.resolve(practicePet().state()) : loadPet()).then(feels, () => undefined)
@@ -166,12 +169,12 @@ export default function Office() {
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    loadPrefs().then((p) => { latest.current = p; livePrefs.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
+    loadPrefs().then((p) => { livePrefs.current = p; if (demoing.current) return; latest.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
   }, [])
   useEffect(() => {
     const e = engine.current
     // Before the prefs load, `room` is the default one: switching to it would send everyone out and back in.
-    if (!e || !loaded) return
+    if (!e || !loaded || engineMode.current !== mode) return
     e.looks = prefs.looks
     e.showPet = prefs.pet
     e.petKind = prefs.petKind
@@ -185,15 +188,30 @@ export default function Office() {
     saving.current = undefined
     savePrefs(latest.current).catch(() => undefined)
   }
-  useEffect(() => {
-    demoing.current = mode === 'demo'
-    if (mode === 'demo') { flush(); return }
-    // Back to Live: the saved choices, view and sounds, whatever was tried in Demo.
-    latest.current = livePrefs.current
-    setPrefs(livePrefs.current)
-    setView(loadView())
-    setSound(loadSound())
-  }, [mode])   // eslint-disable-line react-hooks/exhaustive-deps
+  /** Demo starts from the factory choices, with nothing of Live; Live comes back with its saved choices. Done before the
+   *  render that builds the Demo engine, so it is made with the default room from the start. */
+  const switchMode = (next: 'live' | 'demo') => {
+    if (next === mode) return
+    demoing.current = next === 'demo'
+    adopted.current = ''
+    setPicking(false)
+    setCaring(false)
+    if (next === 'demo') {
+      flush()
+      latest.current = DEFAULT_PREFS
+      setPrefs(DEFAULT_PREFS)
+      setView({ ...DEFAULT_VIEW })
+      setSound({ ...DEFAULT_SOUND })
+      setRandom(false)
+      setDebug(false)
+    } else {
+      latest.current = livePrefs.current
+      setPrefs(livePrefs.current)
+      setView(loadView())
+      setSound(loadSound())
+    }
+    setMode(next)
+  }
 
   /** Applies at once and saves a moment later, so clicking through colours sends one request. In Demo it is not saved. */
   const change = (next: Prefs) => {
@@ -220,6 +238,7 @@ export default function Office() {
     const e = kept ?? new OfficeEngine(furnished.current, { reducedMotion: !!mq?.matches, looks: latest.current.looks })
     if (mode === 'live') keptLive = e
     engine.current = e
+    engineMode.current = mode
     e.pet.care = care.current
     setSessions(new Map())
     setSelected(null)
@@ -300,10 +319,10 @@ export default function Office() {
       subtitle="Your OpenCode agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
       <div className="office-source">
         <div className="seg" role="group" aria-label="Where the activity comes from">
-          <button type="button" className={mode === 'live' ? 'seg-on' : ''} aria-pressed={mode === 'live'} title="Real activity from OpenCode" onClick={() => setMode('live')}>Live</button>
-          <button type="button" className={mode === 'demo' ? 'seg-on' : ''} aria-pressed={mode === 'demo'} title="Simulated agents, to try every behaviour" onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
+          <button type="button" className={mode === 'live' ? 'seg-on' : ''} aria-pressed={mode === 'live'} title="Real activity from OpenCode" onClick={() => switchMode('live')}>Live</button>
+          <button type="button" className={mode === 'demo' ? 'seg-on' : ''} aria-pressed={mode === 'demo'} title="Simulated agents, to try every behaviour" onClick={() => switchMode('demo')}>Demo</button>
         </div>
-        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet. Try anything: nothing you change here is saved, and Live keeps its own pet, room and looks.'}</span>
+        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet, from the default office each time. Try anything: nothing you change here is saved or reaches Live, and it is all gone when you leave Demo.'}</span>
         {mode === 'live' && <span role="status" className="chip text-xs">{STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}</span>}
       </div>
       {mode === 'demo' && <details className="card office-demo">

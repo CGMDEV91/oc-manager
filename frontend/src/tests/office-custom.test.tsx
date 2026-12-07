@@ -6,7 +6,7 @@ import { hexToHsv, hsvToHex } from '../office/ColourPicker'
 import { Grid } from '../office/grid'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
-import Office, { forgetLiveOffice } from '../pages/Office'
+import Office, { forgetLiveOffice, liveOffice } from '../pages/Office'
 
 afterEach(() => { cleanup(); forgetLiveOffice(); vi.unstubAllGlobals() })
 
@@ -173,5 +173,38 @@ describe('office colour picker', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     expect((screen.getByRole('checkbox', { name: 'Calm mode' }) as HTMLInputElement).checked).toBe(false)
     expect(writes).toHaveLength(0)
+  })
+
+  it('Demo starts from the factory office every time, and Live and Demo never see each other', async () => {
+    const saved = { scene: 'night', looks: {}, pet: true, petKind: 'cat', petName: 'Michi' }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.endsWith('/prefs') ? saved : url.endsWith('/agents') ? { agents: ['build'] } : { sessions: [] }))))
+    HTMLCanvasElement.prototype.getContext = () => null
+    localStorage.setItem('ocm-office-view', JSON.stringify({ time: 'now', words: true, calm: true }))
+    const scene = () => screen.getByRole('combobox', { name: 'Scene' }).textContent
+    const calm = () => (screen.getByRole('checkbox', { name: 'Calm mode' }) as HTMLInputElement).checked
+    render(<Office />)
+    await waitFor(() => expect(scene()).toContain('Night shift'))
+    const live = liveOffice() as any
+    // Live's room and view do not follow into Demo.
+    fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
+    expect(scene()).not.toContain('Night shift')
+    expect(scene()).toContain('Office')
+    expect(calm()).toBe(false)
+    // What is tried in Demo stays there, and the kept Live office never gets a Demo room.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Scene' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Rooftop garden' }))
+    expect(live.scene.id).toBe('night')
+    expect(live.pendingScene).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }))
+    await waitFor(() => expect(scene()).toContain('Night shift'))
+    expect(calm()).toBe(true)
+    expect(liveOffice()).toBe(live)
+    expect(live.pendingScene).toBeNull()
+    // Back in Demo: the factory office again, nothing remembered from the last visit.
+    fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
+    expect(scene()).toContain('Office')
+    expect(scene()).not.toContain('Rooftop')
+    localStorage.removeItem('ocm-office-view')
   })
 })
