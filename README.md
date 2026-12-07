@@ -440,6 +440,14 @@ The installer also offers to add `!.ai` to a `.ignore` file in that folder, so g
 
 ## 🧯 Troubleshooting
 
+**Start here:**
+
+| Command | What it tells you |
+|---|---|
+| `oc-manager describe` | Whether it runs, the state of each container and any missing requirement |
+| `oc-manager logs` | The server log (`Ctrl+C` to leave) |
+| `oc-manager check` | Requirements and the OpenCode installs found, changing nothing |
+
 <details>
 <summary><b>Common problems and fixes</b></summary>
 
@@ -455,7 +463,32 @@ The installer also offers to add `!.ai` to a `.ignore` file in that folder, so g
 | Forgot the dashboard password | `oc-manager password` |
 | A long chat fails although quota is left | That's the model's **context size**: start a new session or compact it. |
 | Windows OpenCode can't reach the server in WSL | WSL and the containers must be running: `oc-manager status`. |
+
+</details>
+
+<details>
+<summary><b>Updates and changes that don't show up</b></summary>
+
+| Symptom | Fix |
+|---|---|
+| `oc-manager update` says `Already up to date`, but you expected a change | There is nothing newer to apply. The app is rebuilt only when the code changes: in a git clone, when the **commit** changes. |
+| You edited the code and `oc-manager start` doesn't apply it | Uncommitted edits are not detected in a git clone. Commit them, then `oc-manager start`. |
+| Did it really update? | An applied update prints `Updating OC Manager <old> -> <new>`. Without that line nothing was rebuilt. |
+| `git pull failed` | Nothing was changed. Run `git status`: usually you have local changes or commits. Set them aside or sort them out, then run `oc-manager update` again. |
+| The update could not be built or started | Read the error above the message, check Docker, and run `oc-manager start` again. Your data is untouched. |
+| Updated, but the dashboard looks the same | Reload the page without cache (`Ctrl+F5`). |
 | Something went wrong after an update | Your database copy is in `backups/before-update-<date>/`. `oc-manager logs` shows the server log. |
+
+</details>
+
+<details>
+<summary><b>Store, bundles and the Office</b></summary>
+
+| Symptom | Fix |
+|---|---|
+| An agent, skill or MCP server you installed or removed hasn't changed in OpenCode | Quit and reopen OpenCode (or start Claude Code again with `oc-manager claude`). |
+| Bundles can only be global | No projects folder is set up: run `oc-manager setup` and choose the folder that holds your projects. |
+| The Office shows no activity | `oc-manager office status`. If it is off, `oc-manager office on`, then restart OpenCode. |
 
 </details>
 
