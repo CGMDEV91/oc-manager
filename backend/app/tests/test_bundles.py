@@ -182,3 +182,53 @@ def test_backup_keeps_bundles(app_client):
     assert counts["bundles"] == 1 and counts["bundle_projects"] == 1
     restored = app_client.get("/api/bundles", headers=ADMIN).json()["bundles"][0]
     assert restored["name"] == "Shop team" and restored["projects"][0]["path"] == "shop" and len(restored["agents"]) == 1
+
+
+def _listed(c):
+    rows = c.get("/api/store/installed", headers=ADMIN).json()["installed"]
+    return {r["key"]: (r["listed"], r["enabled"]) for r in rows}
+
+
+def _loaded(kind):
+    with session_scope() as s:
+        return [r.key for r in library.installed(s, kind, "opencode")]
+
+
+def test_uninstalling_a_bundle_unloads_what_it_holds(app_client, settings):
+    ids = _items()
+    with session_scope() as s:
+        for r in s.query(StoreInstall):
+            r.general = True   # installed on their own before going into the bundle
+    b = _create(app_client, ids, scope="global", targets=("opencode",))
+    assert _loaded("agent") == ["reviewer"]   # creating a bundle changes nothing
+
+    app_client.post(f"/api/bundles/{b['id']}/install", headers=ADMIN)
+    assert _loaded("agent") == ["reviewer"] and _listed(app_client)["reviewer"] == (True, True)
+
+    app_client.post(f"/api/bundles/{b['id']}/uninstall", headers=ADMIN)
+    assert _loaded("agent") == [] and _loaded("skill") == []
+    assert _listed(app_client)["reviewer"] == (False, True)
+    assert "agent" not in json.loads(settings.opencode_config_path.read_text())
+    assert not (settings.opencode_config_path.parent / "opencode-skills" / "notes").exists()
+
+
+def test_installing_enables_again_and_the_card_follows_the_list(app_client):
+    ids = _items()
+    b = _create(app_client, ids, scope="global", targets=("opencode",))
+    app_client.post(f"/api/bundles/{b['id']}/install", headers=ADMIN)
+    app_client.patch(f"/api/store/installed/{ids[0]}", json={"enabled": False}, headers=ADMIN)
+    card = app_client.get("/api/bundles", headers=ADMIN).json()["bundles"][0]
+    assert card["agents"][0]["enabled"] is False
+    app_client.post(f"/api/bundles/{b['id']}/uninstall", headers=ADMIN)
+    app_client.post(f"/api/bundles/{b['id']}/install", headers=ADMIN)
+    assert _loaded("agent") == ["reviewer"]
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_items_leaving_a_bundle_keep_whether_they_were_loaded(app_client, installed):
+    ids = _items()
+    b = _create(app_client, ids, scope="global", targets=("opencode",))
+    if installed:
+        app_client.post(f"/api/bundles/{b['id']}/install", headers=ADMIN)
+    app_client.delete(f"/api/bundles/{b['id']}", headers=ADMIN)
+    assert _listed(app_client) == {"reviewer": (True, installed), "notes": (True, installed)}

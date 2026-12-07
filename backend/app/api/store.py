@@ -110,10 +110,13 @@ async def preview(body: Review, request: Request, db: Session = Depends(get_db),
 
 def _installed(db: Session) -> list[dict]:
     member: dict[int, list[str]] = {}
+    active: set[int] = set()   # held by an installed bundle
     for b in db.scalars(select(Bundle).order_by(Bundle.name)):
         for i in b.items:
             member.setdefault(i, []).append(b.name)
-    return [{"id": i.id, "general": i.general, "bundles": member.get(i.id, []), "kind": i.kind, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
+        if b.installed:
+            active.update(b.items)
+    return [{"id": i.id, "general": i.general, "listed": i.general or i.id in active, "bundles": member.get(i.id, []), "kind": i.kind, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
              "enabled": i.enabled, "risk": i.risk, "runs": i.spec.get("type", ""), "installed_at": as_utc(i.installed_at),
              "values": i.spec.get("values", {}),
              "variables": mcp_store.variables(i.key, i.spec) if i.kind == "mcp" else []}
@@ -274,6 +277,8 @@ async def library_install(body: Add, request: Request, db: Session = Depends(get
         db.flush()
         if row.id not in bundle.items:
             bundle.items = [*bundle.items, row.id]
+        if bundle.installed:
+            row.general = False
     log(logger, logging.INFO, "library_installed", kind=body.kind, name=body.id, version=e["version"], risk=risk)
     return _applied(db, settings)
 

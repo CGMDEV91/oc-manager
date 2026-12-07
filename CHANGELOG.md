@@ -2,6 +2,12 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.3.1 - Bundles install and uninstall
+
+- Uninstalling a bundle now really unloads its agents and skills, including the ones you had installed before adding them to it. Installing loads and lists them again.
+- Bundle cards mark the items you disabled with "(off)". The "Only through bundles" and "Also load it everywhere" buttons are gone.
+- Restart OpenCode after installing or uninstalling.
+
 ## 0.3.0 - Own bundles
 
 - Own bundles in Installed: group agents and skills, install them for every project or only for the projects you choose (type the path or browse). Cards show each name, "View details" lists everything.

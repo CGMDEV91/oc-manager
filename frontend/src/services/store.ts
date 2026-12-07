@@ -42,7 +42,7 @@ export type Installed = {
   id: number; kind: Kind; name: string; key: string; title: string; version: string; targets: Target[]; enabled: boolean; risk: Risk
   runs: 'local' | 'remote' | ''; installed_at: string; variables: Variable[]; values: Values
   /** Loaded on its own (as before bundles), and the own bundles it is in. */
-  general?: boolean; bundles?: string[]
+  general?: boolean; listed?: boolean; bundles?: string[]
 }
 export type InstalledList = { installed: Installed[]; sync_error: string | null }
 

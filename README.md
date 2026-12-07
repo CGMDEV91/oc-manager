@@ -218,7 +218,9 @@ Group the agents and skills you use together into a **bundle**, in **Installed â
 - Before a project is added you see the files that will be written: `.opencode/agents/` and `.opencode/skills/` for OpenCode, `.claude/agents/` and `.claude/skills/` for Claude Code.
 - Only OC Manager's own files are written or deleted. A file that is already there is left alone (shown as a conflict), and one you edited by hand is never overwritten.
 - Git ignores them through `.git/info/exclude` of that repository; `.gitignore` is not touched.
-- **Uninstall** takes the files out of every project and keeps the bundle; **Delete** removes the bundle too. Its agents and skills stay installed unless you choose to remove the ones used only there.
+- **Install** loads everything the bundle holds and lists it under Installed. **Uninstall** unloads it (also from every project) and keeps the bundle, unless another installed bundle holds the same item.
+- Disabling or removing an agent or skill in the list below shows in the bundle's card.
+- **Delete** removes the bundle too. Its agents and skills are kept unless you choose to remove the ones used only there.
 - From the **Store**, choose **Into: Bundle** to install an agent or skill straight into a bundle.
 
 </details>

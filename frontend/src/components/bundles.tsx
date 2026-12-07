@@ -66,8 +66,8 @@ function BundleCard({ bundle, busy, onInstall, onEdit, onDelete, onDetails }: {
       </div>
       <p className="muted text-xs">{appNames(bundle.targets)}</p>
       <div className="bundle-cols">
-        <ChipList label="Agents" names={bundle.agents.map((a) => a.key)} />
-        <ChipList label="Skills" names={bundle.skills.map((s) => s.key)} />
+        <ChipList label="Agents" names={bundle.agents.map((a) => (a.enabled ? a.key : `${a.key} (off)`))} />
+        <ChipList label="Skills" names={bundle.skills.map((s) => (s.enabled ? s.key : `${s.key} (off)`))} />
       </div>
       <div className="flex flex-wrap gap-2">
         <button className={`btn btn-sm ${bundle.installed ? '' : 'btn-primary'}`} disabled={busy} onClick={onInstall}>
@@ -260,7 +260,7 @@ export function OwnBundles({ installed, onChanged }: { installed: Installed[]; o
     try { take(await fn()) } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const remove = (b: Bundle) => {
-    if (!confirm(`Delete the bundle ${b.name}? Its files are taken out of every project. Its agents and skills stay installed.`)) return
+    if (!confirm(`Delete the bundle ${b.name}? Its files are taken out of every project. Its agents and skills are kept: the ones not loaded now stay disabled.`)) return
     const only = [...b.agents, ...b.skills].filter((i) => !i.general).length
     void act(() => deleteBundle(b.id, only > 0 && confirm(`Also remove the ${only} agents and skills that are only used through bundles and in no other bundle?`)))
   }

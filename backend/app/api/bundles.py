@@ -85,6 +85,20 @@ def _applied(db: Session, settings: Settings) -> dict:
     return {**_listing(db, settings), "sync_error": result.error or result.extra_error}
 
 
+def _take(rows: list[StoreInstall]) -> None:
+    """Installing a bundle installs what it holds: from then on the bundle decides whether it is loaded."""
+    for r in rows:
+        r.general, r.enabled = False, True
+
+
+def _release(db: Session, b: Bundle, rows: list[StoreInstall]) -> None:
+    """Items leaving a bundle that no other bundle holds go back to the general list, loaded only if they were."""
+    others = {i for o in db.scalars(select(Bundle).where(Bundle.id != b.id)) for i in o.items}
+    for r in rows:
+        if not r.general and r.id not in others:
+            r.general, r.enabled = True, r.enabled and b.installed
+
+
 @router.get("")
 def listing(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
     return {**_listing(db, settings), "sync_error": None}
@@ -106,19 +120,30 @@ def edit(bundle_id: int, body: BundleIn, db: Session = Depends(get_db), settings
     if db.scalar(select(Bundle).where(Bundle.name == body.name, Bundle.id != b.id)):
         raise HTTPException(409, "There is already a bundle with that name.")
     b.name, b.description, b.scope, b.targets = body.name, body.description, body.scope, sorted(set(body.targets))
-    b.items = _items(db, body.items)
+    before, items = project_files.rows_of(db, b), _items(db, body.items)
+    added = set(items) - set(b.items)
+    _release(db, b, [r for r in before if r.id not in items])
+    b.items = items
+    if b.installed:
+        _take([r for r in project_files.rows_of(db, b) if r.id in added])
     return _applied(db, settings)
 
 
 @router.post("/{bundle_id}/install")
 def install(bundle_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    _bundle(db, bundle_id).installed = True
+    b = _bundle(db, bundle_id)
+    b.installed = True
+    _take(project_files.rows_of(db, b))
     return _applied(db, settings)
 
 
 @router.post("/{bundle_id}/uninstall")
 def uninstall(bundle_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    _bundle(db, bundle_id).installed = False
+    """Nothing it holds stays loaded, unless another installed bundle holds it too."""
+    b = _bundle(db, bundle_id)
+    b.installed = False
+    for r in project_files.rows_of(db, b):
+        r.general = False
     return _applied(db, settings)
 
 
@@ -137,6 +162,8 @@ def delete(bundle_id: int, remove_items: bool = False, db: Session = Depends(get
         for r in project_files.rows_of(db, b):
             if not r.general and r.id not in others:
                 db.delete(r)
+    else:
+        _release(db, b, project_files.rows_of(db, b))
     db.delete(b)
     return _applied(db, settings)
 

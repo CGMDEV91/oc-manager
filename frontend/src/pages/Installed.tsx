@@ -34,7 +34,7 @@ export default function InstalledPage() {
       await recheck()
     } catch (e) { setFailed((e as Error).message) }
   }
-  const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled' | 'general'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
+  const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
   const remove = (i: Installed) => { if (confirm(`Remove ${i.title}?`)) void run(() => api(`/store/installed/${i.id}`, 'DELETE')) }
 
   return (
@@ -44,7 +44,8 @@ export default function InstalledPage() {
       {data?.installed.length === 0 && <Card><Empty icon="download">Nothing installed yet. <a className="underline" href="#store">Open the Store</a>.</Empty></Card>}
       {data && <OwnBundles installed={data.installed} onChanged={() => { setChanged(true); void reload() }} />}
       {KINDS.map((k) => {
-        const rows = data?.installed.filter((i) => i.kind === k.value) ?? []
+        // What only belongs to bundles that are not installed is shown in their cards, not here.
+        const rows = data?.installed.filter((i) => i.kind === k.value && i.listed !== false) ?? []
         return !rows.length ? null : (
           <Card key={k.value}>
             <h2 className="card-title">{k.label}</h2>
@@ -58,15 +59,10 @@ export default function InstalledPage() {
                 <RiskTag risk={i.risk} />
                 {!i.enabled && <Tag>Disabled</Tag>}
                 {!!i.bundles?.length && <Tag>In {i.bundles.join(', ')}</Tag>}
-                {i.general === false && <Tag>Only through bundles</Tag>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {i.general === false ? (
-                  <button className="btn btn-sm" title="Load it in every project too, like the items outside bundles" onClick={() => void patch(i, { general: true })}>Also load it everywhere</button>
-                ) : <span className="flex flex-wrap items-center gap-3">
-                  <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />
-                  {!!i.bundles?.length && i.kind !== 'mcp' && <button className="btn btn-sm" title="Keep it only in its bundles" onClick={() => void patch(i, { general: false })}>Only through bundles</button>}
-                </span>}
+                {i.general === false ? <span className="muted text-xs">Installed by its bundle, which chooses the apps.</span>
+                  : <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />}
                 <span className="flex flex-wrap gap-2">
                   <button className={`btn btn-sm ${newer?.[i.id] ? 'btn-primary' : ''}`} onClick={() => edit(i)}>
                     <Icon name={newer?.[i.id] ? 'refresh' : 'edit'} size={14} />{newer?.[i.id] ? `Review update ${newer[i.id]}` : 'Edit'}
