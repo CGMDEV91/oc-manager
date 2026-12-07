@@ -25,6 +25,7 @@ import { modelKey, useModels } from '../office/useModels'
 import LookEditor from '../office/LookEditor'
 import { DEFAULT_PREFS, loadAgents, loadPrefs, savePrefs, type Prefs } from '../office/prefs'
 import { sceneById, SCENES } from '../office/scenes'
+import { fitScale, maxScale } from '../office/size'
 import SoundControl from '../office/SoundControl'
 import { createNotifier, loadSound, play, saveSound, unlockAudio, type SoundPrefs } from '../office/sounds'
 import { connectOffice, type StreamStatus } from '../office/stream'
@@ -32,27 +33,19 @@ import { DETAIL, SCREEN_H, SCREEN_W, type EventType, type OfficeEvent } from '..
 
 const reducedQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null)
 
-/** Large enough to read on any screen; beyond this the room only gets blurry-big. */
-const MAX_SCALE = 4
-
 /** Nearest-neighbour only when every canvas pixel covers a whole number of screen pixels. */
 const sharp = (scale: number) => Number.isInteger((scale * (window.devicePixelRatio || 1)) / DETAIL)
 
-/** Screen pixels per room pixel that fit the box: a whole number on big screens, so every pixel is the same size; on a
- *  phone, where a whole number would leave wide black bars, the room fills the width (or the height) instead. */
-function useScale(box: React.RefObject<HTMLDivElement | null>) {
+/** Screen pixels per room pixel for the box around the canvas. */
+function useScale(box: React.RefObject<HTMLDivElement | null>, cap: number) {
   const [scale, setScale] = useState(2)
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => {
-      const width = el.clientWidth / SCREEN_W, height = (window.innerHeight * 0.68) / SCREEN_H
-      const whole = Math.min(Math.floor(width), Math.floor(height), MAX_SCALE)
-      setScale(whole >= 2 ? whole : Math.max(0.5, Math.min(width, height, 2)))
-    })
+    const ro = new ResizeObserver(() => setScale(fitScale(el.clientWidth, window.innerHeight, cap)))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [box])
+  }, [box, cap])
   return scale
 }
 
@@ -85,7 +78,8 @@ export default function Office() {
   const box = useRef<HTMLDivElement>(null)
   const engine = useRef<OfficeEngine | null>(null)
   const demo = useRef<Demo | null>(null)
-  const scale = useScale(box)
+  const [cap] = useState(maxScale)
+  const scale = useScale(box, cap)
   const [target, setTarget] = useState<string>(DEMO_SESSIONS[0].id)
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
@@ -358,7 +352,7 @@ export default function Office() {
             </> : <button type="button" className="btn btn-sm btn-primary" disabled={!loaded} onClick={() => setPicking(true)}>🐾 Add a pet</button>}
           </div>
         </div>
-        <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * MAX_SCALE }}>
+        <div ref={box} className="mx-auto flex w-full justify-center overflow-hidden rounded-xl" style={{ background: '#0b0814', maxWidth: SCREEN_W * cap }}>
           <canvas ref={canvas} role="img" aria-label="Pixel office with one character per OpenCode session"
             width={SCREEN_W * DETAIL} height={SCREEN_H * DETAIL} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.

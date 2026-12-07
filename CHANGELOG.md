@@ -2,6 +2,10 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.3.2 - Smaller office on desktop
+
+- On desktop the office is at most as wide as the pet's care window. Phones and tablets use the whole width.
+
 ## 0.3.1 - Bundles install and uninstall
 
 - Uninstalling a bundle now really unloads its agents and skills, including the ones you had installed before adding them to it. Installing loads and lists them again.
