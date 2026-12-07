@@ -344,6 +344,7 @@ A plain `claude` keeps working as before: only that process gets the settings.
 - **Ask another model from your subscription:** `node scripts/oc-manager.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
 - **Other providers (experimental):** on the **Claude Code** page, **Enable** a Gemini, OpenRouter or OpenAI model. Requests are translated, so tools may work worse; thinking and web search aren't available, and Codex models aren't supported.
 - Sessions started with `oc-manager claude` show up in the Office. The Usage page can split usage by app.
+- **Your own Claude Code (Pro/Max subscription)** can show up in the Office too, from the desktop app and the terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove`, `status`). It adds a hooks-only plugin to `~/.claude/skills/oc-manager-office`, changes none of your settings and writes no token. When a turn ends it sends the token counts of the session (numbers only, never your messages), shown on the Usage page under **Your Claude subscription**.
 - Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `OCM_CLAUDE_BIN`.
 
 </details>
@@ -398,6 +399,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows.
 | `oc-manager password [user]` | Set or reset the dashboard password (`admin` by default) |
 | `oc-manager office [status\|on\|off\|demo]` | The Office and its OpenCode plugin |
 | `oc-manager claude` | Claude Code with your Claude accounts |
+| `oc-manager claude office [install\|remove\|status]` | Your own Claude Code (subscription) in the Office and Usage |
 | `oc-manager logs` | Follow the server log (`Ctrl+C` to leave) |
 | `oc-manager backup` | Encrypted backup into `backups/` |
 | `oc-manager restore <file> [--replace]` | Restore a backup |

@@ -2,10 +2,13 @@
 // Claude Code runs it once per event, in the background, with the event as JSON on stdin.
 //
 // Privacy: everything outgoing is built field by field. Only states, ids, agent/tool/skill/model names and an error
-// code are read: never prompts, titles, arguments, output, paths, messages or keys.
+// code are read: never prompts, titles, arguments, output, paths, messages or keys. With `--official` (the plugin for
+// the user's own Claude Code, see claude-office-plugin.mjs) it also sums the token counts of the session's transcript
+// when a turn ends: of each line only the message id, the model and the `usage` numbers are kept, nothing else.
 // Safety: it prints nothing and always exits 0, so it can never block or change what Claude Code does.
 import { randomBytes } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -22,8 +25,12 @@ const ERRORS = { rate_limit: 429, authentication_failed: 401, billing_error: 402
 const named = (v, re) => (typeof v === 'string' && re.test(v) ? v : undefined)
 const agentName = (v) => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32) || undefined : undefined)
 
-/** The Office events for one hook input. `env` only matters for the model chosen by `oc-manager claude`. */
-export function eventsFor(input, env = {}) {
+/** The provider name of the user's own Claude Code on their subscription (its tokens are counted in Usage). */
+export const SUBSCRIPTION = 'claude-subscription'
+
+/** The Office events for one hook input. `env` only matters for the model chosen by `oc-manager claude`. `official`
+ *  is for the user's own Claude Code: { provider, usage(path) -> Map(model -> tokens) } for the turns that end. */
+export function eventsFor(input, env = {}, official = null) {
   const main = named(input?.session_id, ID)
   if (!main) return []
   const sub = named(input.agent_id, ID)
@@ -32,7 +39,12 @@ export function eventsFor(input, env = {}) {
   const ev = (type, extra = {}) => ({ ...base, type, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) })
   const model = () => {
     const id = named(input.model, MODEL) ?? named(env.ANTHROPIC_MODEL, MODEL)
-    return id ? [ev('usage', { provider: 'fam-claude', model: id })] : []
+    return id ? [ev('usage', { provider: official?.provider ?? 'fam-claude', model: id })] : []
+  }
+  // The tokens of the whole session so far, per model: the server keeps what is new since the last time.
+  const spent = (file, subagent = false) => {
+    if (!official?.usage || typeof file !== 'string') return []
+    return [...official.usage(file, subagent)].map(([m, tokens]) => ev('usage', { provider: official.provider, model: m, tokens }))
   }
   const tool = input.tool_name
   const known = Object.hasOwn(TOOLS, tool) ? TOOLS[tool] : named(tool, NAME)
@@ -56,9 +68,9 @@ export function eventsFor(input, env = {}) {
     case 'SubagentStart':
       return sub ? [ev('session.start'), ev('busy')] : []
     case 'SubagentStop':
-      return sub ? [ev('idle'), ev('session.end')] : []
+      return sub ? [...spent(input.agent_transcript_path, true), ev('idle'), ev('session.end')] : []
     case 'Stop':
-      return [ev('idle')]
+      return [...spent(input.transcript_path), ev('idle')]
     case 'StopFailure':
       return [ev('error', { code: ERRORS[input.error] ?? 'ERR' })]
     case 'SessionEnd':
@@ -74,13 +86,74 @@ export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'P
 /** OCM_X, or FAM_X as it was called before 0.4.0 (launchers saved by an older version still set those). */
 export const envOf = (env, name) => env[`OCM_${name}`] ?? env[`FAM_${name}`]
 
-export async function report(input, env = process.env) {
-  const token = envOf(env, 'API_TOKEN'), office = envOf(env, 'OFFICE_URL')
+/** Token counts of a transcript (JSON lines), per model. A message is written several times while it streams: the
+ *  last copy of each id counts. Only lines with usage numbers are parsed; their text is never kept. */
+export function usageOf(text, { subagent = false } = {}) {
+  const byId = new Map()
+  for (const line of text.split('\n')) {
+    if (!line.includes('"usage"') || !line.includes('"assistant"')) continue
+    let entry
+    try { entry = JSON.parse(line) } catch { continue }
+    // A subagent's messages may also be in the main transcript: they count for the subagent, from its own file.
+    if (!subagent && entry?.isSidechain === true) continue
+    const m = entry?.message
+    const model = named(m?.model, MODEL), u = m?.usage
+    if (!model || model === '<synthetic>' || typeof m.id !== 'string' || !u || typeof u !== 'object') continue
+    byId.set(m.id, { model, u })
+  }
+  const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0)
+  const out = new Map()
+  for (const { model, u } of byId.values()) {
+    const t = out.get(model) ?? { input: 0, output: 0, reasoning: 0, cached: 0 }
+    t.input += n(u.input_tokens) + n(u.cache_creation_input_tokens)
+    t.output += n(u.output_tokens)
+    t.cached += n(u.cache_read_input_tokens)
+    out.set(model, t)
+  }
+  return out
+}
+
+/** A transcript path as this side sees it: C:\\... from WSL, /home/... from Windows (through \\wsl.localhost). */
+export function localPath(file, platform = process.platform, distro = '') {
+  if (platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(file)) return file.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/mnt/${d.toLowerCase()}/`).replaceAll('\\', '/')
+  if (platform === 'win32' && file.startsWith('/') && distro) return `\\\\wsl.localhost\\${distro}${file.replaceAll('/', '\\')}`
+  return file
+}
+
+const MAX_TRANSCRIPT = 256 * 1024 * 1024
+function readUsage(file, distro, subagent) {
+  try {
+    const local = localPath(file, process.platform, distro)
+    if (path.basename(local).slice(-6) !== '.jsonl' || statSync(local).size > MAX_TRANSCRIPT) return new Map()
+    return usageOf(readFileSync(local, 'utf8'), { subagent })
+  } catch { return new Map() }
+}
+
+/** The settings of the user's own Claude Code, from this app's .env. None when `oc-manager claude` started the session:
+ *  its own hook reports it (and its tokens go through the proxy, which counts them already). */
+export function officialSettings(env, envText) {
+  if (envOf(env, 'OFFICE_URL')) return null
+  const file = Object.fromEntries(envText.split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+  const token = envOf(file, 'API_TOKEN')
+  if (!token) return null
+  // A Claude Code pointed at another endpoint or an API key is not the subscription: shown, but its tokens not counted.
+  // The desktop app sets the official endpoint itself.
+  let official = !env.ANTHROPIC_BASE_URL
+  try { official ||= /(^|\.)anthropic\.com$/.test(new URL(env.ANTHROPIC_BASE_URL).hostname) } catch { /* not a URL */ }
+  const subscription = official && !env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN
+  return { token, office: `http://127.0.0.1:${envOf(file, 'PORT') || '8787'}/office/events`, off: envOf(file, 'OFFICE'),
+    provider: subscription ? SUBSCRIPTION : 'claude-api', counts: subscription }
+}
+
+export async function report(input, env = process.env, official = null) {
+  const token = official?.token ?? envOf(env, 'API_TOKEN'), office = official?.office ?? envOf(env, 'OFFICE_URL')
+  if ((official?.off || '').toLowerCase() === 'off') return
   if ((envOf(env, 'OFFICE') || '').toLowerCase() === 'off' || !office || !token) return
   const url = new URL(office)
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return  // the token only goes to this computer
   const now = Date.now()
-  const events = eventsFor(input, env).map((e, seq) => ({ seq, ts: now, ...e }))
+  const events = eventsFor(input, env, official && { provider: official.provider, usage: official.counts ? official.usage : null }).map((e, seq) => ({ seq, ts: now, ...e }))
   if (!events.length) return
   // Each run is its own source, so no counter has to be kept between runs.
   await fetch(url, {
@@ -93,7 +166,15 @@ export async function report(input, env = process.env) {
 async function main() {
   const chunks = []
   for await (const chunk of process.stdin) chunks.push(chunk)
-  await report(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+  const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  const args = process.argv.slice(2)
+  if (!args.includes('--official')) return report(input)
+  const distro = args.includes('--distro') ? args[args.indexOf('--distro') + 1] ?? '' : ''
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  let text = ''
+  try { text = readFileSync(path.join(root, '.env'), 'utf8') } catch { return }
+  const official = officialSettings(process.env, text)
+  if (official) await report(input, process.env, { ...official, usage: (f, subagent) => readUsage(f, distro, subagent) })
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

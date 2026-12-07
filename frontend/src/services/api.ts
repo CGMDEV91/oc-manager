@@ -84,9 +84,12 @@ export type StatRow = {
   day: string; account_id: number; alias_id: string; model: string; requests: number; input_tokens: number
   output_tokens: number; errors: number; rejected_locally: number; estimated: number; client?: string
 }
+/** Tokens of the user's own Claude Code on their subscription (Office plugin), by local day and model. */
+export type SubscriptionRow = { day: string; model: string; turns: number; input_tokens: number; output_tokens: number; cached_tokens: number }
 export type Stats = {
   timezone: string; days: string[]; rows: StatRow[]; errors_by_class: Record<string, number>
   limit_history: { ts: string; account_id: number; alias_id: string; model: string; error_class: string }[]
+  subscription?: SubscriptionRow[]
 }
 export type Totals = { requests: number; input_tokens: number; output_tokens: number; errors: number }
 export type Period = 'quota_day' | '7d' | '30d' | 'all'

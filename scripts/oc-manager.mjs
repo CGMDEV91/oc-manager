@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
+import { officePlugin } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
@@ -202,6 +203,21 @@ function refreshWindowsCommand() {
   if (ours && text !== wanted) fs.writeFileSync(file, wanted)
 }
 
+/** The Office plugin for the user's own Claude Code (official app and CLI, both sides): install, remove or status. */
+function claudeOffice(action = 'status') {
+  if (!['install', 'remove', 'status'].includes(action)) { fail('Use: oc-manager claude office install|remove|status'); return 2 }
+  if (action === 'install') {
+    console.log(dim('  Adds a small plugin (hooks only) to ~/.claude/skills/oc-manager-office of each Claude Code here. Your settings are not'))
+    console.log(dim('  changed and no token is written: the hook reads it from this app. It reports what each session does, and the'))
+    console.log(dim('  token counts of your subscription when a turn ends (numbers only, never your messages).'))
+  }
+  const results = officePlugin(action, { host: HOST, root: ROOT, version: currentVersion(ROOT) })
+  const words = { written: 'installed', same: 'installed (already up to date)', ours: 'installed', absent: 'not installed' }
+  for (const [where, r] of results) console.log(`  ${where.padEnd(10)} ${words[r] ?? r}`)
+  if (action === 'install' && results.some(([, r]) => r === 'written')) console.log(dim('\n  Start a new Claude Code session (or run /reload-plugins) to see it in the Office.'))
+  return 0
+}
+
 /** A desktop shortcut on Windows that runs `oc-manager claude --model <id>` in the folder the user picks. */
 async function shortcut(own) {
   if (HOST === 'linux') { fail('Desktop shortcuts are for Windows. On Linux run: oc-manager claude --model <id>'); return 2 }
@@ -234,6 +250,7 @@ async function shortcut(own) {
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
   if (rest[0] === 'delegate') return delegate(rest[1])
+  if (rest[0] === 'office') return claudeOffice(rest[1])
   rememberApp()
   if (rest[0] === 'desktop') {
     console.log(`\n${bold('Claude desktop app')} (its models then go through this manager)\n`)
@@ -342,6 +359,7 @@ const COMMANDS = {
     } else if (up()) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
     afterStart(renamed)
     refreshWindowsCommand()
+    officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -393,7 +411,7 @@ const COMMANDS = {
     ok(`${r.models.length} model(s) written as ${r.format}${r.extra_path ? ' (+ Windows copy)' : ''}. Restart OpenCode to see them.`)
     return r.extra_error ? 1 : 0
   }],
-  claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | desktop', () => (rest[0] !== 'delegate' && needsSetup() ? 1 : claude())],
+  claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | office install|remove|status | desktop', () => (!['delegate', 'office'].includes(rest[0]) && needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { localPath, officialSettings, SUBSCRIPTION, usageOf, eventsFor } from './claude-hook.mjs'
+import { hookCommand, installPlugin, pluginFiles, pluginState, PLUGIN, removePlugin } from './claude-office-plugin.mjs'
+
+const line = (o) => JSON.stringify(o)
+const msg = (id, model, usage, extra = {}) => line({ type: 'assistant', ...extra, message: { id, model, role: 'assistant', content: [{ type: 'text', text: 'SECRET' }], usage } })
+
+test('tokens of a transcript: last copy of each message, per model, sidechains apart', () => {
+  const text = [
+    line({ type: 'user', message: { role: 'user', content: 'SECRET "usage" "assistant"' } }),
+    msg('m1', 'claude-opus-5-5', { input_tokens: 1, output_tokens: 1 }),
+    msg('m1', 'claude-opus-5-5', { input_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 7 }),
+    msg('m2', 'claude-sonnet-5-5', { input_tokens: 3, output_tokens: 2 }),
+    msg('m3', '<synthetic>', { input_tokens: 99, output_tokens: 99 }),
+    msg('m4', 'claude-haiku-5-5', { input_tokens: 50, output_tokens: 50 }, { isSidechain: true }),
+    'not json "usage" "assistant"',
+  ].join('\n')
+  assert.deepEqual([...usageOf(text)], [
+    ['claude-opus-5-5', { input: 15, output: 7, reasoning: 0, cached: 100 }],
+    ['claude-sonnet-5-5', { input: 3, output: 2, reasoning: 0, cached: 0 }],
+  ])
+  assert.deepEqual(usageOf(text, { subagent: true }).get('claude-haiku-5-5'), { input: 50, output: 50, reasoning: 0, cached: 0 })
+})
+
+test('the turn end of the own Claude Code carries its tokens, nothing else of the transcript', () => {
+  const official = { provider: SUBSCRIPTION, usage: () => new Map([['claude-opus-5-5', { input: 1, output: 2, reasoning: 0, cached: 3 }]]) }
+  const events = eventsFor({ session_id: 'abc', hook_event_name: 'Stop', transcript_path: '/x.jsonl', last_assistant_message: 'SECRET' }, {}, official)
+  assert.deepEqual(events, [
+    { session: 'abc', agent: 'claude', type: 'usage', provider: SUBSCRIPTION, model: 'claude-opus-5-5', tokens: { input: 1, output: 2, reasoning: 0, cached: 3 } },
+    { session: 'abc', agent: 'claude', type: 'idle' },
+  ])
+  assert.ok(!JSON.stringify(events).includes('SECRET'))
+  assert.equal(eventsFor({ session_id: 'abc', hook_event_name: 'SessionStart', model: 'claude-opus-5-5' }, {}, official)[1].provider, SUBSCRIPTION)
+})
+
+test('settings come from the app .env; a session started by oc-manager claude is left to its own hook', () => {
+  const text = '# c\nOCM_API_TOKEN=ocm-x\nOCM_PORT=9000\n'
+  assert.deepEqual(officialSettings({}, text), { token: 'ocm-x', office: 'http://127.0.0.1:9000/office/events', off: undefined, provider: SUBSCRIPTION, counts: true })
+  assert.equal(officialSettings({ OCM_OFFICE_URL: 'http://127.0.0.1:8787/office/events' }, text), null)
+  assert.equal(officialSettings({}, 'FAM_API_TOKEN=old\n').token, 'old')
+  assert.equal(officialSettings({}, 'OCM_PORT=1\n'), null)
+  assert.equal(officialSettings({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }, text).counts, true)   // the desktop app
+  assert.equal(officialSettings({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com.evil.test' }, text).counts, false)
+  assert.equal(officialSettings({ ANTHROPIC_API_KEY: 'k' }, text).counts, false)
+  const api = officialSettings({ ANTHROPIC_BASE_URL: 'https://elsewhere' }, text)
+  assert.equal(api.counts, false)
+  assert.equal(api.provider, 'claude-api')
+})
+
+test('transcript paths of the other side', () => {
+  assert.equal(localPath('C:\\Users\\a\\.claude\\p\\s.jsonl', 'linux'), '/mnt/c/Users/a/.claude/p/s.jsonl')
+  assert.equal(localPath('/home/a/.claude/s.jsonl', 'win32', 'Ubuntu'), '\\\\wsl.localhost\\Ubuntu\\home\\a\\.claude\\s.jsonl')
+  assert.equal(localPath('/home/a/s.jsonl', 'linux'), '/home/a/s.jsonl')
+})
+
+test('hook commands for each side', () => {
+  assert.deepEqual(hookCommand({ app: 'wsl', target: 'wsl', node: '/usr/bin/node', script: '/srv/app/scripts/claude-hook.mjs' }),
+    { command: '"/usr/bin/node" "/srv/app/scripts/claude-hook.mjs" --official' })
+  assert.deepEqual(hookCommand({ app: 'wsl', target: 'windows', node: '/usr/bin/node', script: '/srv/app/scripts/claude-hook.mjs', distro: 'Ubuntu-24.04' }),
+    { command: `wsl.exe -d "Ubuntu-24.04" -- bash -c "exec '/usr/bin/node' '/srv/app/scripts/claude-hook.mjs' --official"`, shell: 'powershell' })
+  assert.equal(hookCommand({ app: 'wsl', target: 'windows', node: '/usr/bin/node', script: "/srv/it's/x.mjs", distro: 'Ubuntu' }), null)
+  assert.deepEqual(hookCommand({ app: 'windows', target: 'wsl', node: 'C:\\nodejs\\node.exe', script: 'C:\\app\\scripts\\claude-hook.mjs', distro: 'Ubuntu' }),
+    { command: '"/mnt/c/nodejs/node.exe" "C:/app/scripts/claude-hook.mjs" --official --distro "Ubuntu"' })
+})
+
+test('install writes only its own folder, refreshes, and removes only what it wrote', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocm-claude-'))
+  const claude = path.join(home, '.claude')
+  const files = pluginFiles({ command: 'node hook.mjs --official' }, '1.0.0')
+  assert.equal(installPlugin(claude, files), 'no Claude Code here')
+  fs.mkdirSync(path.join(claude, 'skills', 'mine'), { recursive: true })
+  fs.writeFileSync(path.join(claude, 'settings.json'), '{"keep":true}')
+  assert.equal(installPlugin(claude, files), 'written')
+  assert.equal(installPlugin(claude, files), 'same')
+  assert.equal(pluginState(claude), 'ours')
+  const hooks = JSON.parse(fs.readFileSync(path.join(claude, 'skills', PLUGIN, 'hooks', 'hooks.json'), 'utf8')).hooks
+  assert.equal(hooks.Stop[0].hooks[0].async, true)
+  assert.ok(!fs.readFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8').includes('ocm-'))
+  assert.equal(removePlugin(claude), true)
+  assert.equal(pluginState(claude), 'absent')
+  assert.ok(fs.existsSync(path.join(claude, 'skills', 'mine')))
+  assert.equal(fs.readFileSync(path.join(claude, 'settings.json'), 'utf8'), '{"keep":true}')
+  // A folder with that name that is not ours is never touched.
+  fs.mkdirSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin'), { recursive: true })
+  fs.writeFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), '{"name":"oc-manager-office"}')
+  assert.equal(pluginState(claude), 'other')
+  assert.match(installPlugin(claude, files), /not ours/)
+  assert.equal(removePlugin(claude), false)
+  fs.rmSync(home, { recursive: true, force: true })
+})

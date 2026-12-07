@@ -12,6 +12,40 @@ import type { Account, Live, LiveAccount, Notice, Period, Stats } from '../servi
 const PERIODS: [Period, string][] = [['quota_day', 'Quota day'], ['7d', '7 days'], ['30d', '30 days'], ['all', 'All time']]
 const HISTORY_DAYS: Record<Period, number> = { quota_day: 7, '7d': 7, '30d': 30, all: 90 }
 const periodLabel = (p: Period) => PERIODS.find(([k]) => k === p)![1].toLowerCase()
+/** Days of the subscription history shown for each period (it is kept by calendar day). */
+const SUBSCRIPTION_DAYS: Record<Period, number> = { quota_day: 1, '7d': 7, '30d': 30, all: 90 }
+
+/** Your own Claude Code on its subscription: it does not go through this app, the Office plugin reports its tokens. */
+export function SubscriptionCard({ stats, period }: { stats: Stats | null; period: Period }) {
+  const days = new Set((stats?.days ?? []).slice(-SUBSCRIPTION_DAYS[period]))
+  const rows = (stats?.subscription ?? []).filter((r) => days.has(r.day))
+  if (!stats?.subscription?.length) return null
+  const byModel = new Map<string, { turns: number; input: number; output: number; cached: number }>()
+  for (const r of rows) {
+    const m = byModel.get(r.model) ?? { turns: 0, input: 0, output: 0, cached: 0 }
+    m.turns += r.turns; m.input += r.input_tokens; m.output += r.output_tokens; m.cached += r.cached_tokens
+    byModel.set(r.model, m)
+  }
+  const label = period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period)
+  return (
+    <Card title="Your Claude subscription" subtitle={`Claude Code with your own plan (app and terminal), ${label}. Not part of the totals above.`}>
+      {byModel.size === 0 ? <Empty icon="models">No turns in this period.</Empty> : (
+        <table className="tbl">
+          <thead><tr><th>Model</th><th className="text-right">Turns</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Read from cache</th></tr></thead>
+          <tbody>{[...byModel].map(([model, m]) => (
+            <tr key={model}>
+              <td className="mono whitespace-nowrap">{model}</td>
+              <td className="num text-right">{fmtNum(m.turns)}</td>
+              <td className="num text-right">{fmtNum(m.input)}</td>
+              <td className="num text-right">{fmtNum(m.output)}</td>
+              <td className="num text-right">{fmtNum(m.cached)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </Card>
+  )
+}
 
 function useHash() {
   const [hash, setHash] = useState(location.hash)
@@ -126,6 +160,7 @@ function Overview({ live, stats, period, app }: { live: Live; stats: Stats | nul
       <Card title="By app" subtitle={`Who spent the tokens, ${label}`} help={HELP.byApp}>
         <AppTable item={live} period={period} app={app} />
       </Card>
+      {app !== 'opencode' && <SubscriptionCard stats={stats} period={period} />}
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="eyebrow">Accounts</h2>

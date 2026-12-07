@@ -10,9 +10,10 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { claudeHomes, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
-import { writeState } from './version.mjs'
+import { currentVersion, writeState } from './version.mjs'
 import { nativeWindowsCommand, wslWindowsCommand } from './windows-command.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -199,6 +200,7 @@ async function uninstall(win, unix) {
   step('What will be removed')
   console.log('  - The containers and images of the app')
   console.log('  - The variables OCM_API_TOKEN and OPENCODE_CONFIG, and the oc-manager command')
+  console.log('  - The Office plugin of your Claude Code, if you connected it')
   configDirs.forEach((d) => console.log(`  - The generated OpenCode config in ${d}`))
   console.log(dim('  Your opencode.json is not touched.'))
 
@@ -226,6 +228,7 @@ async function uninstall(win, unix) {
   }
   if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
   removeCommand(win, unix), ok('oc-manager command removed')
+  if (officePlugin('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Office plugin removed from Claude Code')
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
     // The Office plugin: only the files the app wrote.
@@ -417,6 +420,26 @@ async function main() {
     const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) && LEGACY_VARS.every((v) => setWindowsVar(v, '')) : setUnixVars(vars)
     if (!set) { results.push([t.label, red('could not set the variables')]); continue }
     results.push([t.label, verify(t, vars)])
+  }
+
+  // The user's own Claude Code (official app and CLI, on their subscription): only with their yes.
+  const claudeHere = claudeHomes(HOST).filter((h) => fs.existsSync(h.dir))
+  if (claudeHere.length) {
+    step('Your own Claude Code')
+    const installed = claudeHere.some((h) => pluginState(h.dir) === 'ours')
+    let action = installed ? 'refresh' : null
+    if (!installed) {
+      console.log(`  Found in ${claudeHere.map((h) => h.label).join(' and ')} (desktop app and terminal).`)
+      console.log(dim('  OC Manager can show its sessions in the Office and count the tokens of your subscription in Usage.'))
+      console.log(dim('  It adds a hooks-only plugin in ~/.claude/skills/oc-manager-office; your settings are not changed and no token'))
+      console.log(dim('  is written. Only numbers are sent, never your messages. Undo with: oc-manager claude office remove'))
+      if (await confirm('Connect your Claude Code to the Office and Usage?')) action = 'install'
+    }
+    if (action) {
+      for (const [where, r] of officePlugin(action, { host: HOST, root: ROOT, version: currentVersion(ROOT) }))
+        ['written', 'same'].includes(r) ? ok(`${where}: connected`) : warn(`${where}: ${r}`)
+      results.push(['Claude Code', green('connected to the Office') + dim(' (new sessions)')])
+    } else results.push(['Claude Code', dim('not connected (oc-manager claude office install)')])
   }
 
   step('Summary')

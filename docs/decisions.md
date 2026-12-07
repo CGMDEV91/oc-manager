@@ -494,3 +494,25 @@ is uppercase only.
   old cookie and CSRF and client headers are accepted, `oc-manager claude env` prints `FAMENV|` lines for launchers
   saved before, and sync removes the files it wrote in `plugins/fam-office`.
 - Consequences: no new dependency. A browser session survives; preferences move once from `fam-*` to `ocm-*` keys.
+
+## ADR-042: The user's own Claude Code in the Office, and its subscription tokens
+
+- Decision: with the user's yes (installer question, or `oc-manager claude office install`), a hooks-only plugin goes
+  to `<home>/.claude/skills/oc-manager-office` of each side that has Claude Code (WSL/Linux and Windows). Claude Code
+  loads it by itself as `oc-manager-office@skills-dir`, in the terminal and in the desktop app. It is the only write to
+  `~/.claude`, an exception to hard rule 5 accepted by the user; nothing else there is read or changed, and removing it
+  deletes only the two files the app wrote (a folder with that name not written by the app is never touched).
+- No secret in it: the hook (`scripts/claude-hook.mjs --official`) reads the token and port from this app's `.env`.
+  A session started by `oc-manager claude` (it has `OCM_OFFICE_URL`) is left to its own hook, so nothing counts twice.
+  Claude Code on Windows with the app in WSL runs the hook through `wsl.exe` (PowerShell); in WSL with the app on
+  Windows, through Windows node, reading transcripts via `\\wsl.localhost`.
+- Tokens: when a turn ends (Stop, SubagentStop) the hook sums the transcript's `usage` numbers per model, keeping only
+  message id, model and numbers; sidechain messages count for the subagent, from its own file. It sends the session's
+  totals as `usage` events with provider `claude-subscription`; the server stores only what is new per session and model
+  (`subscription_usage`, migration 0012), so repeated reports never add up twice. Usage shows it apart from the proxy
+  totals. A Claude Code pointed at an endpoint outside anthropic.com, or using an API key, is shown in the Office but
+  its tokens are not counted (the desktop app sets ANTHROPIC_BASE_URL to the official endpoint itself).
+  Office rewards still never come from tokens.
+- `oc-manager start` rewrites the plugin when it is installed and its command changed (node moved, app moved).
+- Consequences: no new dependency. Reading the transcript widens what the hook reads (ADR-028), not what it sends.
+

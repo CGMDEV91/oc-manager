@@ -12,7 +12,7 @@ export function wslWindowsCommand({ distro, root, node }) {
     '@echo off',
     `${SIGNATURE}: oc-manager runs in WSL; "oc-manager claude" starts Claude Code here, through the app.`,
     'if /i not "%~1"=="claude" goto cli',
-    'for %%S in (models desktop delegate env shortcut help) do if /i "%~2"=="%%S" goto cli',
+    'for %%S in (models desktop delegate office env shortcut help) do if /i "%~2"=="%%S" goto cli',
     'setlocal',
     'set "OCM_PASS="',
     'set "OCM_DIR="',

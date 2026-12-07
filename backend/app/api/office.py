@@ -19,7 +19,7 @@ from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
 from app.security.auth import require_admin, require_proxy_token, session_token
-from app.services import office_progress, pet_care, quota_manager
+from app.services import office_progress, pet_care, quota_manager, subscription_usage
 from app.services.sections import of_alias
 from app.utils import as_utc, utcnow
 
@@ -135,7 +135,9 @@ async def ingest(request: Request, db: Session = Depends(get_db)):
     if batch is None:
         return invalid("Invalid event batch")
     hub = request.app.state.office
-    accepted = hub.ingest(batch.src, [{**e.model_dump(), "client": batch.client} for e in batch.events])
+    events = [{**e.model_dump(), "client": batch.client} for e in batch.events]
+    accepted = hub.ingest(batch.src, events)
+    subscription_usage.record(db, events)
     if facts := hub.take_facts():
         row = db.get(AppSetting, PROGRESS_KEY)
         if row is None:

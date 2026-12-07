@@ -2,6 +2,12 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.5.0 - Your own Claude Code in the Office
+
+- Your own Claude Code, on your Pro or Max plan, can now show up in the Office: desktop app and terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove` and `status` too).
+- When a turn ends it reports the session's tokens. The Usage page shows them in **Your Claude subscription**, by model, apart from the traffic of this app. Only numbers are sent, never your messages.
+- It is a small hooks-only plugin in `~/.claude/skills/oc-manager-office`. None of your settings change and no token is written there. Start a new Claude Code session to see it.
+
 ## 0.4.3 - Demo is a clean sandbox
 
 - Office Demo now always starts from the default office: default room, pet, looks, view and sound, whatever you chose in Live. What you try there is never saved, never reaches Live, and is gone when you go back to Live, leave the page or reload.
