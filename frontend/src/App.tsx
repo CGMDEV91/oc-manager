@@ -66,10 +66,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
       <div className="flex shrink-0 items-center gap-3 px-1.5 pb-4 pt-1">
         <Logo />
         {!collapsed && (
-          <div className="leading-tight">
-            <div className="text-[14px] font-semibold">OC Manager</div>
-            <div className="muted text-[11px]">accounts and agents for OpenCode</div>
-          </div>
+          <div className="text-[14px] font-semibold leading-tight">OpenCode Manager</div>
         )}
       </div>
       {/* Only the menu scrolls on short screens; the padding keeps room for the active marker. */}
