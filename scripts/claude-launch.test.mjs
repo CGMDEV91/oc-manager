@@ -8,8 +8,9 @@ const ONE = [alias('opus-a', 'claude-opus-x'), alias('sonnet-a', 'claude-sonnet-
   alias('flash', 'gemini-flash', 3, { section: 'Free Accounts' })]
 
 test('our options are separated from the ones for Claude Code', () => {
-  assert.deepEqual(parseArgs(['--account', 'Work', '-p', 'hi', '--model=opus-a']), { account: 'Work', model: 'opus-a', rest: ['-p', 'hi'] })
-  assert.deepEqual(parseArgs(['--', '--model', 'x']), { account: null, model: null, rest: ['--model', 'x'] })
+  assert.deepEqual(parseArgs(['--account', 'Work', '-p', 'hi', '--model=opus-a']), { account: 'Work', model: 'opus-a', dir: null, rest: ['-p', 'hi'] })
+  assert.deepEqual(parseArgs(['--', '--model', 'x']), { account: null, model: null, dir: null, rest: ['--model', 'x'] })
+  assert.equal(parseArgs(['--dir', '/a b', '--model', 'm']).dir, '/a b')
 })
 
 test('one account: Sonnet by default and each family on its own model', () => {

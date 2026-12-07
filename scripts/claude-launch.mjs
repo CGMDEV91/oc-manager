@@ -6,12 +6,12 @@ export const CLIENT_HEADER = 'X-OCM-Client: claude-code'
 const SECTION = 'Claude'
 const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable']
 
-/** Splits our own options (--account, --model) from the ones for Claude Code. After `--` everything is Claude's. */
+/** Splits our own options (--account, --model, --dir) from the ones for Claude Code. After `--` everything is Claude's. */
 export function parseArgs(args) {
-  const own = { account: null, model: null, rest: [] }
+  const own = { account: null, model: null, dir: null, rest: [] }
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') { own.rest.push(...args.slice(i + 1)); break }
-    const m = /^--(account|model)(?:=(.*))?$/.exec(args[i])
+    const m = /^--(account|model|dir)(?:=(.*))?$/.exec(args[i])
     if (m) own[m[1]] = m[2] ?? args[++i] ?? ''
     else own.rest.push(args[i])
   }

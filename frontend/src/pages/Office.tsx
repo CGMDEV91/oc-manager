@@ -71,6 +71,12 @@ const FALLBACK_AGENTS = ['build', 'plan', 'general', 'explore', 'review']
 const AGENTS_REFRESH_MS = 10_000
 
 const NOTHING: never[] = []
+/** The Live office outlives the page: going to another page of the dashboard and back must find every agent where it was
+ *  (at its desk, on the sofa...), not walking in by the door again. Demo always starts afresh. */
+let keptLive: OfficeEngine | null = null
+/** For tests: the kept Live office, and a way to start the next visit afresh. */
+export const liveOffice = () => keptLive
+export const forgetLiveOffice = () => { keptLive = null }
 const STATUS: Record<StreamStatus, string> = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }
 
 export default function Office() {
@@ -164,13 +170,14 @@ export default function Office() {
   }, [])
   useEffect(() => {
     const e = engine.current
-    if (!e) return
+    // Before the prefs load, `room` is the default one: switching to it would send everyone out and back in.
+    if (!e || !loaded) return
     e.looks = prefs.looks
     e.showPet = prefs.pet
     e.petKind = prefs.petKind
     e.petName = prefs.petName
     e.setScene(furnished.current)
-  }, [prefs, progress.real, generation, mode])
+  }, [prefs, progress.real, generation, mode, loaded])
 
   const flush = () => {
     if (saving.current === undefined) return
@@ -209,7 +216,9 @@ export default function Office() {
 
   useEffect(() => {
     const mq = reducedQuery()
-    const e = new OfficeEngine(furnished.current, { reducedMotion: !!mq?.matches, looks: latest.current.looks })
+    const kept = mode === 'live' ? keptLive : null
+    const e = kept ?? new OfficeEngine(furnished.current, { reducedMotion: !!mq?.matches, looks: latest.current.looks })
+    if (mode === 'live') keptLive = e
     engine.current = e
     e.pet.care = care.current
     setSessions(new Map())
@@ -217,7 +226,7 @@ export default function Office() {
     const notifier = createNotifier((cue) => { if (hearing.current.on) play(cue, hearing.current.volume) })
     const d = mode === 'demo' ? new Demo((ev) => { notifier.event(ev); e.apply(ev); setSessions((old) => applyInfo(old, ev)); if (ev.type === 'idle') practicePet().work() }) : null
     demo.current = d
-    if (canvas.current) e.attach(canvas.current)
+    if (canvas.current) e.attach(canvas.current, { wipe: !kept })
     d?.start()
     const ids = new Set<string>()
     const disconnect = mode === 'live' ? connectOffice({

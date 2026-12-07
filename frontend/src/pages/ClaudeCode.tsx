@@ -4,15 +4,9 @@ import { Icon } from '../components/icons'
 import { ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
-import { save, shellCommand, shellLauncher, windowsCommand, windowsShortcut, type AppInfo } from '../services/launchers'
+import { claudeCommand, save, shellLauncher, shortcutCommand, type AppInfo } from '../services/launchers'
 
 const APP = 'node scripts/oc-manager.mjs claude'
-
-function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
-  const [state, setState] = useState<string | null>(null)
-  const copy = () => navigator.clipboard.writeText(text).then(() => setState('Copied'), () => setState('The browser did not allow copying'))
-  return <button type="button" className={`btn self-start ${primary ? 'btn-primary' : ''}`} onClick={() => void copy()}>{state === 'Copied' && <Icon name="check" size={14} />}{state ?? label}</button>
-}
 
 /** A command inside a sentence: shown apart, with a button that copies only the command. */
 function Command({ text }: { text: string }) {
@@ -70,9 +64,9 @@ function Install({ kind, app, model }: { kind: Launcher; app: AppInfo; model: Al
   )
   if (kind === 'linux') return (
     <>
-      <p>Claude Code must be installed there. Copy the command and run it in a terminal: Claude Code starts with <b>{model.display_name}</b>.</p>
+      <p>Claude Code must be installed there. Run this in a terminal: Claude Code starts with <b>{model.display_name}</b>.</p>
       {where('/home/you/my-project')}
-      <CopyButton key={`sh-${model.alias_id}-${folder}`} primary label="Copy command" text={shellCommand(app, model.alias_id, folder)} />
+      <Command text={claudeCommand(model.alias_id, folder)} />
       <p>Or download a script, put it in your project folder and run <Command text={`bash claude-${model.alias_id}.sh`} /></p>
       <button type="button" className="btn self-start" onClick={() => save(`claude-${model.alias_id}.sh`, shellLauncher(app, model.alias_id))}><Icon name="download" size={14} />Download script</button>
     </>
@@ -83,16 +77,16 @@ function Install({ kind, app, model }: { kind: Launcher; app: AppInfo; model: Al
   if (!app.distro) return <p>This option needs the app to run in WSL.</p>
   if (kind === 'terminal') return (
     <>
-      <p>Copy the command, paste it into <b>PowerShell</b> or <b>Command Prompt</b> and press <b>Enter</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
+      <p>Run this in <b>Command Prompt</b> or <b>PowerShell</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
       {where('C:\\Users\\you\\my-project')}
-      <CopyButton key={`ps-${model.alias_id}-${folder}`} primary label="Copy command" text={windowsCommand(app, model.alias_id, folder)} />
-      <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running.</p>
+      <Command text={claudeCommand(model.alias_id, folder, true)} />
+      <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running. No <code>oc-manager</code> command? Run <code>oc-manager setup</code> in WSL once.</p>
     </>
   )
   return (
     <>
-      <p>Press the button, open <b>PowerShell</b> or <b>Command Prompt</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>
-      <CopyButton key={model.alias_id} primary label="Copy command" text={windowsShortcut(app, model.alias_id, model.display_name)} />
+      <p>Run this in any terminal (Windows or WSL) and choose your project folder when it asks.</p>
+      <Command text={shortcutCommand(model.alias_id)} />
       <p>Then double click the new <b>Claude</b> icon on your desktop. This app must be running.</p>
       <p className="modal-hint">To go back to your subscription, close that window and open Claude as always. A shortcut made before the last update does not show in the Office: create it again.</p>
     </>

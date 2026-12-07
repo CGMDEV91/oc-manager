@@ -2,6 +2,12 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.4.2 - Short Claude commands and a steady office
+
+- The Claude Code page now copies a short command, `oc-manager claude --model <id>`, the same in Command Prompt, PowerShell, Linux and WSL. On Windows it starts the Windows Claude Code. `--dir <folder>` chooses where it starts.
+- Desktop shortcuts: `oc-manager claude shortcut --model <id>` asks for the folder and creates it. The Windows `oc-manager` command is updated by `oc-manager start`; shortcuts made before keep working.
+- Office: going to another page of the dashboard and back no longer makes the agents walk in by the door again. They are where you left them.
+
 ## 0.4.1 - Claude commands work in any Windows terminal
 
 - The Windows command and desktop shortcut on the Claude Code page are now one line that runs in PowerShell, Command Prompt or Windows Terminal. Before, pasting them into Command Prompt failed line by line.

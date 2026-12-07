@@ -337,9 +337,10 @@ A plain `claude` keeps working as before: only that process gets the settings.
 <details>
 <summary><b>Options, desktop app and other providers</b></summary>
 
-- Several Claude accounts? Choose one: `oc-manager claude --account "Work"`. `--model <ID>` picks another model; other options go to Claude Code (`oc-manager claude -p "hello"`).
+- Several Claude accounts? Choose one: `oc-manager claude --account "Work"`. `--model <ID>` picks another model, `--dir <folder>` where it starts; other options go to Claude Code (`oc-manager claude -p "hello"`).
+- **On Windows** the same command works in Command Prompt and PowerShell and starts the Windows Claude Code, also when the app runs in WSL.
 - **Desktop app:** `oc-manager claude desktop` prints what to type in its third-party inference form.
-- **Shortcuts:** the **Claude Code** page gives a command that puts a shortcut on the Windows desktop, and a launcher for Linux/WSL. Neither holds a key.
+- **Shortcuts:** `oc-manager claude shortcut --model <ID>` asks for a project folder and puts a Claude shortcut on the Windows desktop. The **Claude Code** page shows each command ready to copy. None holds a key.
 - **Ask another model from your subscription:** `node scripts/oc-manager.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
 - **Other providers (experimental):** on the **Claude Code** page, **Enable** a Gemini, OpenRouter or OpenAI model. Requests are translated, so tools may work worse; thinking and web search aren't available, and Codex models aren't supported.
 - Sessions started with `oc-manager claude` show up in the Office. The Usage page can split usage by app.

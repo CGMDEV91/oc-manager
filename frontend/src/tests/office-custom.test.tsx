@@ -6,9 +6,9 @@ import { hexToHsv, hsvToHex } from '../office/ColourPicker'
 import { Grid } from '../office/grid'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
-import Office from '../pages/Office'
+import Office, { forgetLiveOffice } from '../pages/Office'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); forgetLiveOffice(); vi.unstubAllGlobals() })
 
 describe('office scenes', () => {
   it.each(SCENES.map((s) => [s.id, s] as const))('%s: complete, and every point can be reached from the door', (_, scene) => {

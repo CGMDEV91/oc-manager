@@ -6,9 +6,9 @@ import { energyOf, UNKNOWN } from '../office/energy'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
 import { applyInfo, fromSnapshot, stateOf, type Window } from '../office/info'
-import Office from '../pages/Office'
+import Office, { forgetLiveOffice } from '../pages/Office'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); forgetLiveOffice(); vi.unstubAllGlobals() })
 
 const tokens = { input: 1, output: 2, reasoning: 0, cached: 0 }
 

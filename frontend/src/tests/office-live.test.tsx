@@ -6,7 +6,7 @@ import officeScene from '../office/scenes/office.json'
 import { BACKOFF_MS, connectOffice } from '../office/stream'
 import type { Scene } from '../office/types'
 import { World } from '../office/world'
-import Office from '../pages/Office'
+import Office, { forgetLiveOffice, liveOffice } from '../pages/Office'
 
 class FakeSource {
   static all: FakeSource[] = []
@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{"sessions":[]}')))  // also answers the preferences request
   HTMLCanvasElement.prototype.getContext = () => null
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { cleanup(); forgetLiveOffice(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const handlers = () => ({ snapshot: vi.fn(), event: vi.fn(), status: vi.fn() })
 
@@ -107,5 +107,22 @@ describe('office live stream', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
     expect(last().closed).toBe(true)
     expect(screen.getByText('Test activity')).toBeTruthy()
+  })
+})
+
+describe('going to another page and back', () => {
+  it('finds the same office: agents stay where they were and nobody walks in again', async () => {
+    const session = { session: 'a', agent: 'build', ts: 1, busy: true, tool: 'edit' }
+    const first = render(<Office />)
+    await act(async () => { last().open(); last().send('snapshot', { sessions: [session] }) })
+    const office = liveOffice()!
+    const agent = office.world.chars.get('a')!
+    agent.pos = { x: 3, y: 4 }   // wherever it had got to, at its desk for example
+    first.unmount()
+    render(<Office />)
+    await act(async () => { last().open(); last().send('snapshot', { sessions: [session] }) })
+    expect(liveOffice()).toBe(office)
+    expect(office.world.chars.get('a')).toBe(agent)
+    expect(agent.pos).toEqual({ x: 3, y: 4 })
   })
 })

@@ -78,13 +78,14 @@ export class OfficeEngine {
     return new World(scene, { seed: seed ?? Date.now(), reducedMotion: this.reduced, narrate: (t) => this.say(t) })
   }
 
-  attach(canvas: HTMLCanvasElement) {
+  /** Draws into this canvas. `wipe: false` when the same office comes back into view: no curtain, it just carries on. */
+  attach(canvas: HTMLCanvasElement, { wipe = true } = {}) {
     canvas.width = SCREEN_W * DETAIL
     canvas.height = SCREEN_H * DETAIL
     this.ctx = canvas.getContext('2d')
     this.paintRoom()
     document.addEventListener('visibilitychange', this.onVisibility)
-    this.wipe = { from: this.reduced ? 0 : 1, to: 0, start: performance.now() }
+    if (wipe) this.wipe = { from: this.reduced ? 0 : 1, to: 0, start: performance.now() }
     if (!document.hidden) this.resume()
   }
 

@@ -10,6 +10,7 @@ import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSetting
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
+import { SIGNATURE, windowsArgs, wslWindowsCommand } from './windows-command.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOST = process.platform === 'win32' ? 'windows' : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
@@ -179,6 +180,57 @@ function delegate(action) {
   return 0
 }
 
+/** PowerShell on the Windows side (from Windows or WSL). Values travel in environment variables, never in the script. */
+function powershell(script, vars = {}) {
+  const childEnv = { ...process.env, ...vars }
+  if (HOST === 'wsl') childEnv.WSLENV = [process.env.WSLENV, ...Object.keys(vars).map((k) => `${k}/w`)].filter(Boolean).join(':')
+  const r = spawnSync(HOST === 'wsl' ? 'powershell.exe' : 'powershell', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { env: childEnv, encoding: 'utf8', cwd: HOST === 'wsl' ? '/mnt/c' : undefined, timeout: 10 * 60_000 })
+  return { ok: r.status === 0, out: `${r.stdout || ''}`.replace(/\r|\0/g, '').trim().split('\n').pop() }
+}
+
+/** The Windows oc-manager.cmd (written by the installer) is a template: rewritten when this version's text differs. */
+function refreshWindowsCommand() {
+  if (HOST !== 'wsl' || !process.env.WSL_DISTRO_NAME) return
+  const home = spawnSync('cmd.exe', ['/d', '/c', 'echo %USERPROFILE%'], { cwd: '/mnt/c', encoding: 'utf8' }).stdout?.trim()
+  const unix = home && spawnSync('wslpath', ['-u', home], { encoding: 'utf8' }).stdout?.trim()
+  const file = unix && path.join(unix, '.local', 'bin', 'oc-manager.cmd')
+  if (!file || !fs.existsSync(file)) return
+  const text = fs.readFileSync(file, 'utf8')
+  const ours = text.includes(SIGNATURE) || /^@echo off\r?\nwsl\.exe -d \S+ --cd "[^"]*" -- "[^"]*" scripts\/oc-manager\.mjs %\*\r?\n?$/.test(text)
+  const wanted = wslWindowsCommand({ distro: process.env.WSL_DISTRO_NAME, root: ROOT, node: process.execPath })
+  if (ours && text !== wanted) fs.writeFileSync(file, wanted)
+}
+
+/** A desktop shortcut on Windows that runs `oc-manager claude --model <id>` in the folder the user picks. */
+async function shortcut(own) {
+  if (HOST === 'linux') { fail('Desktop shortcuts are for Windows. On Linux run: oc-manager claude --model <id>'); return 2 }
+  const model = (await api('GET', '/api/aliases')).find((a) => a.alias_id === own.model)
+  if (!own.model || !model) { fail('Usage: oc-manager claude shortcut --model <id>  (see: oc-manager claude models)'); return 2 }
+  if (model.claude_code !== 'ready') { fail(`'${own.model}' is not enabled for Claude Code. Enable it on the Claude Code page of the dashboard.`); return 2 }
+  refreshWindowsCommand()
+  console.log('Choose the folder where Claude Code will work (the window may open behind this one).')
+  const r = powershell(`
+    Add-Type -AssemblyName System.Windows.Forms
+    $cmd = Join-Path $env:USERPROFILE '.local\bin\oc-manager.cmd'
+    if (-not (Test-Path $cmd)) { 'nocmd'; return }
+    $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+    $pick = New-Object System.Windows.Forms.FolderBrowserDialog
+    $pick.Description = 'Folder where Claude Code will work'
+    if ($pick.ShowDialog($owner) -ne 'OK') { 'cancel'; return }
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) ($env:OCM_TITLE + '.lnk')))
+    $link.TargetPath = $env:ComSpec
+    $link.Arguments = '/c ""' + $cmd + '" claude --model ' + $env:OCM_MODEL + ' || pause"'
+    $link.WorkingDirectory = $pick.SelectedPath
+    $link.Save()
+    'ok|' + $pick.SelectedPath`, { OCM_MODEL: model.alias_id, OCM_TITLE: `Claude ${model.display_name}`.replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) })
+  if (r.out === 'cancel') { console.log('Cancelled. Nothing was created.'); return 1 }
+  if (r.out === 'nocmd') { fail('oc-manager is not installed on Windows. Run: oc-manager setup'); return 1 }
+  if (!r.ok || !r.out.startsWith('ok|')) { fail('Could not create the shortcut.'); return 1 }
+  ok(`'Claude ${model.display_name}' is on your desktop and works in ${r.out.slice(3)}`)
+  return 0
+}
+
 /** Starts Claude Code with one of the dashboard's Claude accounts, only through this process's environment. */
 async function claude() {
   if (rest[0] === 'delegate') return delegate(rest[1])
@@ -193,6 +245,7 @@ async function claude() {
     return 0
   }
   if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('oc-manager start')}`); return 1 }
+  if (rest[0] === 'shortcut') return shortcut(parseArgs(rest.slice(1)))
   if (rest[0] === 'models') {
     const usable = (await api('GET', '/api/aliases')).filter((a) => a.claude_code === 'ready')
     for (const a of usable) console.log(`${a.alias_id}  ${a.display_name}`)
@@ -209,15 +262,17 @@ async function claude() {
       console.log(`OCMENV|${name}|${value}`)
       console.log(`FAMENV|${name.replace(/^OCM_/, 'FAM_')}|${value}`)   // for launchers saved before 0.4.0
     }
+    if (own.rest.length) console.log(`OCMREST|${windowsArgs(own.rest)}`)
     return 0
   }
+  if (own.dir && !fs.statSync(own.dir, { throwIfNoEntry: false })?.isDirectory()) { fail(`Folder not found: ${own.dir}`); return 2 }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OC Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
   const bin = process.env.OCM_CLAUDE_BIN || process.env.FAM_CLAUDE_BIN || 'claude'
   const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.OCM_API_TOKEN, choice })
   const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...storeArgs(), ...own.rest]
   const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...claudeArgs]] : [bin, claudeArgs]
-  const child = spawnSync(cmd, args, { stdio: 'inherit', env: childEnv })
+  const child = spawnSync(cmd, args, { stdio: 'inherit', env: childEnv, cwd: own.dir ?? undefined })
   if (child.error?.code === 'ENOENT') {
     fail("Claude Code was not found. Install it (https://code.claude.com/docs/en/setup) or set OCM_CLAUDE_BIN to its path.")
     return 127
@@ -286,6 +341,7 @@ const COMMANDS = {
       if (await applyUpdate(before)) return 1
     } else if (up()) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
     afterStart(renamed)
+    refreshWindowsCommand()
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -337,7 +393,7 @@ const COMMANDS = {
     ok(`${r.models.length} model(s) written as ${r.format}${r.extra_path ? ' (+ Windows copy)' : ''}. Restart OpenCode to see them.`)
     return r.extra_error ? 1 : 0
   }],
-  claude: ['Claude Code through this app  [--account NAME] [--model ID] | models | delegate install|remove | desktop', () => (rest[0] !== 'delegate' && needsSetup() ? 1 : claude())],
+  claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | desktop', () => (rest[0] !== 'delegate' && needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1

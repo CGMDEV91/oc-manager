@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { writeState } from './version.mjs'
+import { nativeWindowsCommand, wslWindowsCommand } from './windows-command.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENV_FILE = path.join(ROOT, '.env')
@@ -163,12 +164,12 @@ OCM_WRAPPER
     if (r.ok) done.push(unix.label)
   }
   if (win) {
-    const cli = HOST === 'windows'
-      ? `"${process.execPath}" "${path.join(ROOT, 'scripts', 'oc-manager.mjs')}" %*`
-      : `wsl.exe -d ${process.env.WSL_DISTRO_NAME} --cd "${ROOT}" -- "${process.execPath}" scripts/oc-manager.mjs %*`   // repository in WSL
+    const text = HOST === 'windows'
+      ? nativeWindowsCommand({ node: process.execPath, script: path.join(ROOT, 'scripts', 'oc-manager.mjs') })
+      : wslWindowsCommand({ distro: process.env.WSL_DISTRO_NAME, root: ROOT, node: process.execPath })   // repository in WSL
     const dir = HOST === 'windows' ? winBin(win) : wslPath(winBin(win))
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'oc-manager.cmd'), `@echo off\r\n${cli}\r\n`)
+    fs.writeFileSync(path.join(dir, 'oc-manager.cmd'), text)
     const r = powershell(`
       $bin = Join-Path $env:USERPROFILE '.local\\bin'
       $p = [Environment]::GetEnvironmentVariable('Path','User')
