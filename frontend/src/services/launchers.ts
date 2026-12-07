@@ -43,9 +43,23 @@ export function save(name: string, text: string): void {
   URL.revokeObjectURL(a.href)
 }
 
-/** One paste into PowerShell: asks for the project folder and leaves a shortcut on the desktop. A shortcut starts
- *  cmd.exe itself, so it works even where .cmd files are set to open in an editor. */
+/** A PowerShell script as ONE line that works where it is pasted: PowerShell, Command Prompt or Windows Terminal. The
+ *  script travels as UTF-16LE base64, so no quote or line break of it reaches the shell. Command Prompt takes at most
+ *  8191 characters on a line. */
+export function anyWindowsShell(script: string): string {
+  const units = Array.from({ length: script.length }, (_, i) => script.charCodeAt(i))
+  let bytes = ''
+  for (const u of units) bytes += String.fromCharCode(u & 0xff, u >> 8)
+  return `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${btoa(bytes)}`
+}
+
+/** One paste into any Windows terminal: asks for the project folder and leaves a shortcut on the desktop. A shortcut
+ *  starts cmd.exe itself, so it works even where .cmd files are set to open in an editor. */
 export function windowsShortcut(app: AppInfo, model: string, name: string): string {
+  return anyWindowsShell(windowsShortcutScript(app, model, name))
+}
+
+export function windowsShortcutScript(app: AppInfo, model: string, name: string): string {
   const title = `Claude ${name.replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim()}`.slice(0, 80)
   const launcher = windowsLauncher(app, model).split('\r\n').filter((line) => line !== 'cd /d "%~dp0"').join('\n').trimEnd()
   return `& {
@@ -75,9 +89,13 @@ const psLiteral = (v: string) => `'${v.replace(/['\u2018\u2019\u201a\u201b]/g, '
 const shLiteral = (v: string) => `'${v.replaceAll("'", `'\\''`)}'`
 const oneLine = (v: string) => v.replace(/[\r\n]+/g, ' ').trim().replace(/^"(.*)"$/, '$1')
 
-/** One paste into PowerShell that starts Claude Code with the model, here or in `folder`. The variables it sets are
- *  put back when Claude closes, so the same terminal then uses the subscription again. */
+/** One paste into any Windows terminal that starts Claude Code with the model, here or in `folder`. It runs in a
+ *  PowerShell of its own, so the terminal is back on the subscription when Claude closes. */
 export function windowsCommand(app: AppInfo, model: string, folder = ''): string {
+  return anyWindowsShell(windowsCommandScript(app, model, folder))
+}
+
+export function windowsCommandScript(app: AppInfo, model: string, folder = ''): string {
   const where = oneLine(folder)
   return `& {
 ${where ? `Set-Location -LiteralPath ${psLiteral(where)} -ErrorAction Stop\n` : ''}$old = @{}

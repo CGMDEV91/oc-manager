@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.4.1 - Claude commands work in any Windows terminal
+
+- The Windows command and desktop shortcut on the Claude Code page are now one line that runs in PowerShell, Command Prompt or Windows Terminal. Before, pasting them into Command Prompt failed line by line.
+- Copy them again: commands copied before still need PowerShell. Shortcuts you already made keep working.
+
 ## 0.4.0 - New names: OCM instead of FAM
 
 - The app's own names now start with OCM: the `.env` settings (`OCM_MASTER_KEY`, `OCM_API_TOKEN`...), the token variable OpenCode reads, and the containers `ocm-backend` and `ocm-frontend`.

@@ -52,7 +52,7 @@ function Row({ a, onUse }: { a: Alias; onUse: (enabled: boolean) => void }) {
 
 const LAUNCHERS = [
   { value: 'windows', label: 'Desktop shortcut on Windows (recommended)' },
-  { value: 'terminal', label: 'Command for PowerShell on Windows' },
+  { value: 'terminal', label: 'Command for a Windows terminal' },
   { value: 'linux', label: 'Command for a Linux or WSL terminal' },
   { value: 'skill', label: 'Ask another model from your normal Claude' },
 ] as const
@@ -83,7 +83,7 @@ function Install({ kind, app, model }: { kind: Launcher; app: AppInfo; model: Al
   if (!app.distro) return <p>This option needs the app to run in WSL.</p>
   if (kind === 'terminal') return (
     <>
-      <p>Copy the command, paste it into <b>PowerShell</b> and press <b>Enter</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
+      <p>Copy the command, paste it into <b>PowerShell</b> or <b>Command Prompt</b> and press <b>Enter</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
       {where('C:\\Users\\you\\my-project')}
       <CopyButton key={`ps-${model.alias_id}-${folder}`} primary label="Copy command" text={windowsCommand(app, model.alias_id, folder)} />
       <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running.</p>
@@ -91,7 +91,7 @@ function Install({ kind, app, model }: { kind: Launcher; app: AppInfo; model: Al
   )
   return (
     <>
-      <p>Press the button, open <b>PowerShell</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>
+      <p>Press the button, open <b>PowerShell</b> or <b>Command Prompt</b>, paste with <b>Ctrl+V</b> and press <b>Enter</b>. Choose your project folder when it asks.</p>
       <CopyButton key={model.alias_id} primary label="Copy command" text={windowsShortcut(app, model.alias_id, model.display_name)} />
       <p>Then double click the new <b>Claude</b> icon on your desktop. This app must be running.</p>
       <p className="modal-hint">To go back to your subscription, close that window and open Claude as always. A shortcut made before the last update does not show in the Office: create it again.</p>
