@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.logging_setup import log
-from app.services import library, mcp_store, model_registry, sections
+from app.services import library, mcp_store, model_registry, project_files, sections
 
 logger = logging.getLogger("fam.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
@@ -252,6 +252,7 @@ def sync(session: Session, settings: Settings) -> SyncResult:
         library.write_folders(session, path.parent)
         write_config(settings, path, cfg)
         atomic_write_json(path.parent / CLAUDE_MCP_FILE, mcp_store.claude_config(session))
+        project_files.apply_all(session, settings)
         models = sorted(f"{pid}/{m}" for pid, prov in (cfg.get("provider") or cfg.get("providers")).items()
                         for m in prov["models"])
         res = SyncResult(True, str(path), fmt, src, models, cfg.get("enabled_providers"))

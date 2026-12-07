@@ -457,3 +457,19 @@ is uppercase only.
   with pictures of the pet wearing each item.
 - Consequences: no new dependency. The practice pet in Demo mirrors it and learns from the demo's finished turns.
 
+## ADR-040: Own bundles of agents and skills, global or per project
+
+- Decision: agents and skills from the Store can be grouped into bundles (Installed > Own bundles). A global bundle loads
+  like the general items (same generated config and folders). A project bundle writes its files only into the projects
+  chosen for it, inside one projects folder (`FAM_PROJECTS_DIR`, asked by the installer, mounted read-write at
+  `/projects`); the folder browser and typed paths never leave it (no `..`, no absolute paths outside, no symlinks
+  pointing out). Paths follow the official docs (checked 2026-12-06): OpenCode `.opencode/agents/<name>.md` and
+  `.opencode/skills/<name>/`, Claude Code `.claude/agents/<name>.md` and `.claude/skills/<name>/`; OpenCode also reads
+  `.claude/skills`, so a skill for both apps is written once there. Every written file is recorded with its sha256: a
+  file that is already there and was not written here is a conflict and is left alone, a file edited by hand is never
+  overwritten or deleted, and removing a bundle from a project deletes exactly what it wrote. Written paths are listed in
+  a marked block of `.git/info/exclude` (never `.gitignore`). The user sees the files and conflicts before a project is
+  added. MCP servers stay global. Items installed straight into a bundle are not general (`general = false`).
+- Consequences: no new dependency. Bundles are plain tables, so the encrypted backup carries them; files in projects are
+  rebuilt from the database on every sync and start. Without a projects folder, bundles can only be global. Demo in the
+  Office never saves anything (prefs, view, sounds): Live gets its own choices back.

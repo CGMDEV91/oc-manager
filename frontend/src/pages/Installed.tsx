@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
+import { OwnBundles } from '../components/bundles'
 import { InstallEditor } from '../components/installEditor'
 import { LibraryEditor, type LibraryRef } from '../components/libraryEditor'
 import { RiskTag, Tag, TargetBoxes, Variables } from '../components/store'
@@ -33,7 +34,7 @@ export default function InstalledPage() {
       await recheck()
     } catch (e) { setFailed((e as Error).message) }
   }
-  const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
+  const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled' | 'general'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
   const remove = (i: Installed) => { if (confirm(`Remove ${i.title}?`)) void run(() => api(`/store/installed/${i.id}`, 'DELETE')) }
 
   return (
@@ -41,6 +42,7 @@ export default function InstalledPage() {
       <ErrorBox error={error ?? failed} />
       {changed && <p role="status" className="muted text-sm">Saved. Restart OpenCode, or start Claude Code again with oc-manager claude.</p>}
       {data?.installed.length === 0 && <Card><Empty icon="download">Nothing installed yet. <a className="underline" href="#store">Open the Store</a>.</Empty></Card>}
+      {data && <OwnBundles installed={data.installed} onChanged={() => { setChanged(true); void reload() }} />}
       {KINDS.map((k) => {
         const rows = data?.installed.filter((i) => i.kind === k.value) ?? []
         return !rows.length ? null : (
@@ -55,9 +57,16 @@ export default function InstalledPage() {
                 {i.runs && <Tag>{i.runs === 'local' ? 'Local' : 'Remote'}</Tag>}
                 <RiskTag risk={i.risk} />
                 {!i.enabled && <Tag>Disabled</Tag>}
+                {!!i.bundles?.length && <Tag>In {i.bundles.join(', ')}</Tag>}
+                {i.general === false && <Tag>Only through bundles</Tag>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />
+                {i.general === false ? (
+                  <button className="btn btn-sm" title="Load it in every project too, like the items outside bundles" onClick={() => void patch(i, { general: true })}>Also load it everywhere</button>
+                ) : <span className="flex flex-wrap items-center gap-3">
+                  <TargetBoxes name={i.title} value={i.targets} onChange={(targets) => void patch(i, { targets })} />
+                  {!!i.bundles?.length && i.kind !== 'mcp' && <button className="btn btn-sm" title="Keep it only in its bundles" onClick={() => void patch(i, { general: false })}>Only through bundles</button>}
+                </span>}
                 <span className="flex flex-wrap gap-2">
                   <button className={`btn btn-sm ${newer?.[i.id] ? 'btn-primary' : ''}`} onClick={() => edit(i)}>
                     <Icon name={newer?.[i.id] ? 'refresh' : 'edit'} size={14} />{newer?.[i.id] ? `Review update ${newer[i.id]}` : 'Edit'}

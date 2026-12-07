@@ -91,6 +91,7 @@ Press **Enter** to accept the suggested answer in brackets.
 | 4 | **Where to enable the models** | `y` for each OpenCode it found. |
 | 5 | **Server configuration** | Your time zone (the suggestion is usually right). Secrets are generated for you. |
 | 6 | **Folder to authorize** *(optional)* | Your development folder (e.g. `~/devel`) so models can read your repos without asking, or `none`. |
+| 6b | **Projects folder** *(optional)* | The folder that holds your projects (e.g. `~/devel`), so [own bundles](#-own-bundles) can be added to single projects. `none` = bundles are global only. |
 | 7 | **Building and starting** | Wait. The first time takes a few minutes. |
 | 8 | **Dashboard administrator** | A user name (`admin`) and a password. |
 | 9 | **Connecting OpenCode** | `y` to set two environment variables so OpenCode finds the new models. |
@@ -171,7 +172,7 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Models** | What OpenCode sees, grouped by section: enable, disable or delete. |
 | **Usage** | One row per account and per model, with daily charts, limits and history. |
 | **Claude Code** | Use your Claude keys (and, experimentally, other providers) in Claude Code. |
-| **Store** / **Installed** | Agents, skills and MCP servers for OpenCode and Claude Code. |
+| **Store** / **Installed** | Agents, skills and MCP servers for OpenCode and Claude Code, and your [own bundles](#-own-bundles). |
 | **Settings** | OpenCode sync, notifications, how long logs are kept, backups. |
 | **Logs** | **Events** (limits, recoveries, rejected keys…, filter by error / warning / normal) and **Failed requests**. |
 
@@ -203,6 +204,22 @@ Figures are **local estimates** of the traffic that went through this app. Perce
 - **Agents and skills** are read live from Anthropic's repositories and two community collections on GitHub. Read and edit every file before installing. **Copy for a model** lets a model explain or change one; **Import an edited copy** shows the differences first.
 - Only this app's own config files are written. Keys aren't stored: set the environment variables each server names. Local servers need `npx`, `uvx` or Docker.
 - The review reads the published description, not the code. Install what you trust.
+
+</details>
+
+### 📦 Own bundles
+
+Group the agents and skills you use together into a **bundle**, in **Installed → Own bundles**. A bundle is either **global** (every project) or loaded **only in the projects you choose**: type the path or press **Browse**. Each card shows its agents and skills; **View details** lists everything, and **Install**, **Uninstall**, **Edit** and **Delete** manage it. MCP servers are always global.
+
+<details>
+<summary><b>How bundles work in a project</b></summary>
+
+- Projects must be inside the **projects folder** chosen in the installer (`oc-manager setup` changes it). Without one, bundles can only be global.
+- Before a project is added you see the files that will be written: `.opencode/agents/` and `.opencode/skills/` for OpenCode, `.claude/agents/` and `.claude/skills/` for Claude Code.
+- Only OC Manager's own files are written or deleted. A file that is already there is left alone (shown as a conflict), and one you edited by hand is never overwritten.
+- Git ignores them through `.git/info/exclude` of that repository; `.gitignore` is not touched.
+- **Uninstall** takes the files out of every project and keeps the bundle; **Delete** removes the bundle too. Its agents and skills stay installed unless you choose to remove the ones used only there.
+- From the **Store**, choose **Into: Bundle** to install an agent or skill straight into a bundle.
 
 </details>
 

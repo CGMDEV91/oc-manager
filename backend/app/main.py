@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import accounts, auth, health, models, native, notifications, openai_compat, office, stats, store, usage
+from app.api import accounts, auth, bundles, health, models, native, notifications, openai_compat, office, stats, store, usage
 from app.api import settings as settings_api
 from app.config import Settings, get_settings
 from app.database import init_engine, session_scope
@@ -134,7 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, accounts.router, models.router, usage.router, notifications.router,
               settings_api.router, auth.router, stats.router,
-              office.ingest_router, office.router, store.router):
+              office.ingest_router, office.router, store.router, bundles.router):
         app.include_router(r)
     return app
 

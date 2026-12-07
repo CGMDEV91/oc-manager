@@ -12,7 +12,7 @@ from app.api.deps import get_app_settings
 from app.config import Settings
 from app.database import get_db
 from app.logging_setup import log
-from app.models import StoreInstall
+from app.models import Bundle, StoreInstall
 from app.security.auth import require_admin
 from app.services import library, mcp_store, opencode_sync
 from app.services.store_categories import Category
@@ -41,6 +41,7 @@ class Install(Review):
 class Change(BaseModel):
     targets: Targets | None = Field(None, min_length=1)
     enabled: bool | None = None
+    general: bool | None = Field(None, description="also loaded on its own, not only through bundles")
 
 
 def _public(item: dict, installed: str | None) -> dict:
@@ -108,7 +109,11 @@ async def preview(body: Review, request: Request, db: Session = Depends(get_db),
 
 
 def _installed(db: Session) -> list[dict]:
-    return [{"id": i.id, "kind": i.kind, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
+    member: dict[int, list[str]] = {}
+    for b in db.scalars(select(Bundle).order_by(Bundle.name)):
+        for i in b.items:
+            member.setdefault(i, []).append(b.name)
+    return [{"id": i.id, "general": i.general, "bundles": member.get(i.id, []), "kind": i.kind, "name": i.name, "key": i.key, "title": i.title, "version": i.version, "targets": i.targets,
              "enabled": i.enabled, "risk": i.risk, "runs": i.spec.get("type", ""), "installed_at": as_utc(i.installed_at),
              "values": i.spec.get("values", {}),
              "variables": mcp_store.variables(i.key, i.spec) if i.kind == "mcp" else []}
@@ -181,6 +186,7 @@ class Item(BaseModel):
 class Add(Item):
     targets: Targets = Field(min_length=1)
     accept_risk: bool = False
+    bundle_id: int | None = Field(None, description="install it into this bundle only (not loaded on its own)")
 
 
 class Files(BaseModel):
@@ -251,15 +257,23 @@ async def library_install(body: Add, request: Request, db: Session = Depends(get
     if blocked:
         raise HTTPException(422, blocked)
     risk = _checked(body.kind, files, body.targets, body.accept_risk)
+    bundle = db.get(Bundle, body.bundle_id) if body.bundle_id is not None else None
+    if body.bundle_id is not None and bundle is None:
+        raise HTTPException(404, "Bundle not found")
     row = db.scalar(select(StoreInstall).where(StoreInstall.name == body.id, StoreInstall.kind == body.kind))
     if row is None:
         meta = library.frontmatter(library.main_file(body.kind, files).get("content") or "")[0]
         taken = set(db.scalars(select(StoreInstall.key))) | opencode_sync.user_names(settings, body.kind)
-        row = StoreInstall(name=body.id, kind=body.kind, key=library.key_for(str(meta.get("name") or e["name"]), taken))
+        row = StoreInstall(name=body.id, kind=body.kind, key=library.key_for(str(meta.get("name") or e["name"]), taken),
+                           general=bundle is None)
         db.add(row)
     row.title, row.version, row.risk = row.key, e["version"], risk
     row.spec = {"files": library.renamed(body.kind, files, row.key)}
     row.targets, row.enabled = sorted(set(body.targets)), True
+    if bundle is not None:
+        db.flush()
+        if row.id not in bundle.items:
+            bundle.items = [*bundle.items, row.id]
     log(logger, logging.INFO, "library_installed", kind=body.kind, name=body.id, version=e["version"], risk=risk)
     return _applied(db, settings)
 
@@ -304,10 +318,16 @@ def change(install_id: int, body: Change, db: Session = Depends(get_db), setting
         row.targets = sorted(set(body.targets))
     if body.enabled is not None:
         row.enabled = body.enabled
+    if body.general is not None:
+        row.general = body.general
     return _applied(db, settings)
 
 
 @router.delete("/installed/{install_id}")
 def remove(install_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    db.delete(_row(db, install_id))
+    row = _row(db, install_id)
+    for b in db.scalars(select(Bundle)):
+        if row.id in b.items:
+            b.items = [i for i in b.items if i != row.id]
+    db.delete(row)
     return _applied(db, settings)

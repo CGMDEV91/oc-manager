@@ -290,6 +290,7 @@ const COMMANDS = {
     console.log(`  Proxy       http://127.0.0.1:${PORT}/v1`)
     console.log(`  Folder      ${ROOT}`)
     console.log(`  Data        ${path.join(ROOT, 'data')}`)
+    console.log(`  Projects    ${env.FAM_PROJECTS_DIR || 'not set (bundles are global only; oc-manager setup to choose one)'}`)
     console.log(`  OpenCode    ${path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'opencode.json')}`)
     const ps = spawnSync('docker', ['compose', 'ps', '--format', '{{.Service}}: {{.Status}}'], { cwd: ROOT, encoding: 'utf8', env: composeEnv })
     console.log(`\n${bold('Containers')}`)

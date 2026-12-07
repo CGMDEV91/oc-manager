@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api } from '../services/api'
+import { loadBundles, type Bundle } from '../services/bundles'
 import { confirmed, summary, TRUST, type InstalledList, type LibraryPreview, type Review, type Target, type TextFile } from '../services/store'
 import { Section } from './accordion'
 import { CopyForModel, ImportCopy } from './forModel'
 import { Icon } from './icons'
 import { Modal } from './modal'
+import { Select } from './select'
 import { RiskTag, Tag, TargetBoxes } from './store'
 import { ErrorBox } from './ui'
 
@@ -35,7 +37,10 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const [bundles, setBundles] = useState<Bundle[]>([])
+  const [into, setInto] = useState<number | null>(null)   // a bundle, or null = general
   const own = 'installed' in item
+  useEffect(() => { if (!own) loadBundles().then((r) => setBundles(Array.isArray(r?.bundles) ? r.bundles : []), () => setBundles([])) }, [own])
   const ident = own ? String(item.installed) : item.id
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
     try {
       const result = own
         ? await confirmed(`/store/installed/${item.installed}/files`, 'PUT', { edits })
-        : await confirmed('/store/library/install', 'POST', { id: item.id, kind: item.kind, version: data!.version, edits, targets })
+        : await confirmed('/store/library/install', 'POST', { id: item.id, kind: item.kind, version: data!.version, edits, targets, ...(into !== null ? { bundle_id: into } : {}) })
       if (!result) return
       if (result.sync_error) setError(`Saved, but a config file could not be written: ${result.sync_error}`)
       setDone(true)
@@ -65,7 +70,10 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
     <Modal label={`Review ${title}`} title={title} subtitle={own ? 'Installed copy' : item.id} onClose={onClose}
       footer={data && data.installable !== false && (
         <>
-          {!own && <><span className="text-xs font-semibold">Install in</span><TargetBoxes name={title} value={targets} onChange={setTargets} /></>}
+          {!own && into === null && <><span className="text-xs font-semibold">Install in</span><TargetBoxes name={title} value={targets} onChange={setTargets} /></>}
+          {!own && bundles.length > 0 && <><span className="text-xs font-semibold">Into</span><span className="w-56">
+            <Select label="Install into" value={into === null ? '' : String(into)} onChange={(v) => setInto(v ? Number(v) : null)}
+              options={[{ value: '', label: 'General (every project)' }, ...bundles.map((b) => ({ value: String(b.id), label: `Bundle: ${b.name}` }))]} /></span></>}
           <button type="button" className="btn btn-primary ml-auto" disabled={busy || (own && Object.keys(edits).length === 0)} onClick={() => void submit()}>
             <Icon name="download" size={14} />{own ? 'Save changes' : data.installed ? (data.installed === data.version ? 'Save again' : 'Update') : 'Install'}
           </button>

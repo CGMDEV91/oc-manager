@@ -90,7 +90,9 @@ export default function Office() {
   const [random, setRandom] = useState(false)
   const [debug, setDebug] = useState(false)
   const [view, setView] = useState(loadView)
-  const changeView = (next: View) => { setView(next); saveView(next) }
+  // Demo is for trying things: what is changed there is never saved, and Live gets its own choices back.
+  const demoing = useRef(false)
+  const changeView = (next: View) => { setView(next); if (!demoing.current) saveView(next) }
   const [timeZone, setTimeZone] = useState<string | null>(null)
   const [generation, setGeneration] = useState(0)
   const [mode, setMode] = useState<'live' | 'demo'>('live')
@@ -107,6 +109,8 @@ export default function Office() {
   const demoLoad = useCallback((provider: string, model: string) => demo.current!.model(provider, model), [])
   const models = useModels(sessions, mode === 'demo' ? demoLoad : loadModel)
   const latest = useRef(prefs)
+  /** The choices saved on the server: Demo starts from them and gives them back when you return to Live. */
+  const livePrefs = useRef<Prefs>(DEFAULT_PREFS)
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const progress = useProgress()
   const [sound, setSound] = useState<SoundPrefs>(loadSound)
@@ -138,7 +142,7 @@ export default function Office() {
   }, [loaded, prefs.pet, prefs.petKind, petInfo, adopt, mode])
   const hearing = useRef(sound)
   hearing.current = sound
-  const changeSound = (next: SoundPrefs) => { setSound(next); saveSound(next) }
+  const changeSound = (next: SoundPrefs) => { setSound(next); if (!demoing.current) saveSound(next) }
   // Left on from an earlier visit: the browser waits for a first click before it lets the page make noise.
   useEffect(() => {
     if (!sound.on) return
@@ -162,7 +166,7 @@ export default function Office() {
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    loadPrefs().then((p) => { latest.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
+    loadPrefs().then((p) => { latest.current = p; livePrefs.current = p; setPrefs(p) }, () => undefined).finally(() => setLoaded(true))
   }, [])
   useEffect(() => {
     const e = engine.current
@@ -174,10 +178,28 @@ export default function Office() {
     e.setScene(furnished.current)
   }, [prefs, progress.real, generation, mode])
 
-  /** Applies at once and saves a moment later, so clicking through colours sends one request. */
+  const flush = () => {
+    if (saving.current === undefined) return
+    clearTimeout(saving.current)
+    saving.current = undefined
+    savePrefs(latest.current).catch(() => undefined)
+  }
+  useEffect(() => {
+    demoing.current = mode === 'demo'
+    if (mode === 'demo') { flush(); return }
+    // Back to Live: the saved choices, view and sounds, whatever was tried in Demo.
+    latest.current = livePrefs.current
+    setPrefs(livePrefs.current)
+    setView(loadView())
+    setSound(loadSound())
+  }, [mode])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Applies at once and saves a moment later, so clicking through colours sends one request. In Demo it is not saved. */
   const change = (next: Prefs) => {
     latest.current = next
     setPrefs(next)
+    if (demoing.current) return
+    livePrefs.current = next
     clearTimeout(saving.current)
     saving.current = setTimeout(() => {
       saving.current = undefined
@@ -185,11 +207,7 @@ export default function Office() {
     }, 400)
   }
   // Leaving the page must not lose the last change.
-  useEffect(() => () => {
-    if (saving.current === undefined) return
-    clearTimeout(saving.current)
-    savePrefs(latest.current).catch(() => undefined)
-  }, [])
+  useEffect(() => () => flush(), [])   // eslint-disable-line react-hooks/exhaustive-deps
   const seen = (names: (string | undefined)[]) => setActive((old) => {
     const fresh = names.filter((n): n is string => !!n && !old.includes(n))
     return fresh.length ? [...old, ...new Set(fresh)] : old
@@ -282,7 +300,7 @@ export default function Office() {
           <button type="button" className={mode === 'live' ? 'seg-on' : ''} aria-pressed={mode === 'live'} title="Real activity from OpenCode" onClick={() => setMode('live')}>Live</button>
           <button type="button" className={mode === 'demo' ? 'seg-on' : ''} aria-pressed={mode === 'demo'} title="Simulated agents, to try every behaviour" onClick={() => { setRandom(false); setMode('demo') }}>Demo</button>
         </div>
-        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet. Nothing leaves your browser.'}</span>
+        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet. Try anything: nothing you change here is saved, and Live keeps its own pet, room and looks.'}</span>
         {mode === 'live' && <span role="status" className="chip text-xs">{STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}</span>}
       </div>
       {mode === 'demo' && <details className="card office-demo">

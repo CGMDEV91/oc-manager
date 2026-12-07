@@ -20,7 +20,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import StoreInstall
+from app.models import Bundle, StoreInstall
 from app.services import store_categories
 from app.services.mcp_store import StoreError
 
@@ -321,8 +321,13 @@ def opencode_agent(files: list[dict], fmt: str) -> dict | None:
 
 
 def installed(session: Session, kind: str, target: str) -> list[StoreInstall]:
+    """What is loaded everywhere for one app: general items, and the items of installed global bundles."""
+    via = set()
+    for b in session.scalars(select(Bundle).where(Bundle.installed.is_(True), Bundle.scope == "global")):
+        if target in b.targets:
+            via.update(i for i in b.items if isinstance(i, int))
     rows = session.scalars(select(StoreInstall).where(StoreInstall.kind == kind).order_by(StoreInstall.key))
-    return [r for r in rows if r.enabled and target in r.targets]
+    return [r for r in rows if r.enabled and ((r.general and target in r.targets) or r.id in via)]
 
 
 def key_for(name: str, taken: set[str]) -> str:

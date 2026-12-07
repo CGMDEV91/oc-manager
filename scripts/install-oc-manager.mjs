@@ -339,6 +339,14 @@ async function main() {
     if (!/^!\.ai\/?\r?$/m.test(text)) fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}!.ai\n`)
     ok(`${file} includes .ai`)
   }
+  console.log(dim('\n  Own bundles (Installed page) can put agents and skills into chosen projects only. They are written inside'))
+  console.log(dim('  ONE projects folder, which the server then reads and writes (only its own files). Empty or "none" = bundles are global only.'))
+  const lastProjects = readEnv().FAM_PROJECTS_DIR || folder || ''
+  const projectsAnswer = await ask('Projects folder', { def: lastProjects })
+  const projects = projectsAnswer && projectsAnswer !== 'none' ? path.resolve(projectsAnswer.replace(/^~(?=$|\/|\\)/, home)) : ''
+  if (projects && [path.parse(projects).root, home].includes(projects)) { fail('Choose the folder that holds your projects, not the disk root or your home'); return 1 }
+  if (projects) fs.mkdirSync(projects, { recursive: true })
+  values.FAM_PROJECTS_DIR = projects.replace(/\\/g, '/')
   values.FAM_OPENCODE_EXTRA_ALLOWED_DIRS = ''
   if (folder && HOST === 'wsl' && clients.includes(win)) {
     // Windows sees WSL folders in two spellings (CLI: \\wsl.localhost\..., Desktop: C:\wsl.localhost\...).

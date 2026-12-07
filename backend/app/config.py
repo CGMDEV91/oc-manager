@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     opencode_allowed_dirs: str = ""
     opencode_extra_allowed_dirs: str = ""   # same, for the second copy (that side's path syntax)
     opencode_format: Literal["auto", "v1", "v2"] = "auto"
+    # Own bundles (ADR-040): the projects folder as the user sees it (empty = not set up), and where it is mounted here.
+    projects_host_dir: str = ""
+    projects_dir: Path = Path("/projects")
     claude_models: list[str] = Field(default_factory=list)   # non-Claude models the user enabled for Claude Code
     claude_bridge: bool = False   # translate for Claude Code on non-Claude models (ADR-034)
     office_plugin: bool = True               # add the Office tab's plugin to the generated config

@@ -133,7 +133,7 @@ export const HELP = {
       </ul>
     </>
   ),
-  installed: <p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p>,
+  installed: <><p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p><p><b>Own bundles</b> group agents and skills. A global bundle loads in every project; a project bundle writes its files only into the projects you add (inside the projects folder chosen in the installer), after showing them. Files that are not from OC Manager are never overwritten, and git ignores the ones written.</p></>,
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>

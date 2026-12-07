@@ -19,12 +19,16 @@ services:
       # Second OpenCode install (set by the installer through FAM_EXTRA_OUT_DIR).
       FAM_OPENCODE_EXTRA_CONFIG_PATH: "${FAM_EXTRA_OUT_DIR:+/config/extra/opencode.json}"
       FAM_OPENCODE_EXTRA_GLOBAL_CONFIG_DIR: "${FAM_EXTRA_OUT_DIR:+/config/extra-global}"
+      # Own bundles write agents and skills into projects inside this folder (set by the installer, optional).
+      FAM_PROJECTS_HOST_DIR: "${FAM_PROJECTS_DIR:-}"
+      FAM_PROJECTS_DIR: /projects
     volumes:
       - ./data:/data             # SQLite database (persistent)
       - ${FAM_HOST_CONFIG_DIR:-${HOME}/.config}/opencode-accounts-manager:/home/fam/.config/opencode-accounts-manager
       - ${FAM_HOST_CONFIG_DIR:-${HOME}/.config}/opencode:/home/fam/.config/opencode:ro
       - ${FAM_EXTRA_OUT_DIR:-./data/extra-out}:/config/extra
       - ${FAM_EXTRA_GLOBAL_DIR:-./data/extra-global}:/config/extra-global:ro
+      - ${FAM_PROJECTS_DIR:-./data/no-projects}:/projects
     ports: ["127.0.0.1:${FAM_PORT:-8787}:8787"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]

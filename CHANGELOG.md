@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.3.0 - Own bundles
+
+- Own bundles in Installed: group agents and skills, install them for every project or only for the projects you choose (type the path or browse). Cards show each name, "View details" lists everything.
+- Files go only inside the projects folder you choose in the installer (`oc-manager setup`). Nothing that is not from OC Manager is overwritten, and git ignores what is written (`.git/info/exclude`).
+- From the Store, an agent or skill can be installed straight into a bundle.
+- Office: smaller name tags with each agent's level and a progress bar, the pet's level bar inside its button. Demo never saves anything: Live keeps its own room, pet and looks.
+
 ## 0.2.0 - Office pet and easier updates
 
 - Office pet: add a cat, dog, leaf critter or robot to the office. Only the active pet levels up, from your agents' finished work, and every level gives stars.
