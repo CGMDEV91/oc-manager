@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.security import sessions
-from app.security.auth import SESSION_COOKIE, require_csrf_header
+from app.security.auth import LEGACY_SESSION_COOKIE, SESSION_COOKIE, require_csrf_header, session_token
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -29,14 +29,15 @@ def login(creds: Credentials, request: Request, response: Response):
 
 @router.post("/logout", dependencies=[Depends(require_csrf_header)])
 def logout(request: Request, response: Response):
-    sessions.logout(request.cookies.get(SESSION_COOKIE))
+    sessions.logout(session_token(request))
     response.delete_cookie(SESSION_COOKIE, path="/api")
+    response.delete_cookie(LEGACY_SESSION_COOKIE, path="/api")
     return {"ok": True}
 
 
 @router.get("/me")
 def me(request: Request):
-    user = sessions.user_for_token(request.cookies.get(SESSION_COOKIE))
+    user = sessions.user_for_token(session_token(request))
     if user is None:
         raise HTTPException(401, {"message": "Not logged in", "setup_required": not sessions.has_users()})
     return {"username": user}

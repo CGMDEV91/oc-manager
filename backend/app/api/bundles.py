@@ -16,7 +16,7 @@ from app.security.auth import require_admin
 from app.services import library, opencode_sync, project_files
 from app.services.project_files import ProjectError
 
-logger = logging.getLogger("fam.bundles")
+logger = logging.getLogger("ocm.bundles")
 router = APIRouter(prefix="/api/bundles", tags=["bundles"], dependencies=[Depends(require_admin)])
 
 Target = Literal["opencode", "claude-code"]

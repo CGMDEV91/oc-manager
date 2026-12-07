@@ -69,7 +69,7 @@ export async function checks({ ports = [], running = false } = {}) {
   if (!running) {
     for (const port of ports) {
       const free = await portFree(Number(port))
-      add(`Port ${port}`, free ? 'ok' : 'missing', free ? 'free' : 'used by another program', 'Stop that program, or change FAM_PORT / FAM_DASHBOARD_PORT in .env')
+      add(`Port ${port}`, free ? 'ok' : 'missing', free ? 'free' : 'used by another program', 'Stop that program, or change OCM_PORT / OCM_DASHBOARD_PORT in .env')
     }
   }
   return list

@@ -25,7 +25,7 @@ from app.services.limit_messages import limit_message, request_too_big
 from app.services.usage_tracker import UsageRecord, usage_from_openai
 from app.utils import as_utc, utcnow
 
-logger = logging.getLogger("fam.proxy")
+logger = logging.getLogger("ocm.proxy")
 
 
 @dataclass

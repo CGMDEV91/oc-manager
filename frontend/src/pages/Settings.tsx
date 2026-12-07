@@ -61,10 +61,10 @@ export default function Settings() {
     const res = await request('/backup/export', 'POST')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(await res.blob())
-    a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'fam-backup.enc'
+    a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'ocm-backup.enc'
     a.click()
     URL.revokeObjectURL(a.href)
-    return 'Backup downloaded. It can only be read with your FAM_MASTER_KEY: keep that key somewhere safe.'
+    return 'Backup downloaded. It can only be read with your OCM_MASTER_KEY: keep that key somewhere safe.'
   })
 
   return (

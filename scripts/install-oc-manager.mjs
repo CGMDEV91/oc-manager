@@ -11,6 +11,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { writeState } from './version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -18,7 +19,8 @@ const ENV_FILE = path.join(ROOT, '.env')
 const args = new Set(process.argv.slice(2))
 const CHECK = args.has('--check'), UNINSTALL = args.has('--uninstall')
 const HOST = process.platform === 'win32' ? 'windows' : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
-const VARS = ['FAM_API_TOKEN', 'OPENCODE_CONFIG']
+const VARS = ['OCM_API_TOKEN', 'OPENCODE_CONFIG']
+const LEGACY_VARS = ['FAM_API_TOKEN']   // its name before 0.4.0: removed when the installer sets the new one
 const MARK = ['# >>> opencode-accounts-manager >>>', '# <<< opencode-accounts-manager <<<']
 
 // ---------------------------------------------------------------- console
@@ -99,12 +101,13 @@ async function api(method, route, token, body) {
 const serverUp = () => fetch(`http://127.0.0.1:${port()}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
 
 // ---------------------------------------------------------------- .env
+/** The .env settings; names from before 0.4.0 (FAM_*) read as OCM_*. */
 function readEnv() {
   if (!fs.existsSync(ENV_FILE)) return {}
-  return Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
-    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+  return withLegacy(Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])))
 }
-const port = () => readEnv().FAM_PORT || '8787'
+const port = () => readEnv().OCM_PORT || '8787'
 function writeEnv(values) {
   let text = fs.readFileSync(fs.existsSync(ENV_FILE) ? ENV_FILE : path.join(ROOT, '.env.example'), 'utf8')
   for (const [k, v] of Object.entries(values)) {
@@ -117,8 +120,8 @@ const urlSafe = () => randomBytes(32).toString('base64').replace(/\+/g, '-').rep
 
 // ---------------------------------------------------------------- client environment
 function setWindowsVar(name, value) {
-  return powershell(`[Environment]::SetEnvironmentVariable('${name}', $(if ($env:FAM_SET_VALUE) { $env:FAM_SET_VALUE } else { $null }), 'User')`,
-    { FAM_SET_VALUE: value }).ok
+  return powershell(`[Environment]::SetEnvironmentVariable('${name}', $(if ($env:OCM_SET_VALUE) { $env:OCM_SET_VALUE } else { $null }), 'User')`,
+    { OCM_SET_VALUE: value }).ok
 }
 function setUnixVars(values) {
   const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`
@@ -127,7 +130,7 @@ function setUnixVars(values) {
     for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
       [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
       touch "$f"; sed -i '/^${MARK[0]}$/,/^${MARK[1]}$/d' "$f"
-      ${block ? `cat >> "$f" <<'FAM_BLOCK'\n${block}\nFAM_BLOCK` : ':'}
+      ${block ? `cat >> "$f" <<'OCM_BLOCK'\n${block}\nOCM_BLOCK` : ':'}
     done`).ok
 }
 
@@ -147,10 +150,10 @@ function installCommand(win, unix) {
       : `exec ${shq(process.execPath)} ${shq(path.join(ROOT, 'scripts', 'oc-manager.mjs'))} "$@"`
     const r = bash(`
       mkdir -p "$HOME/.local/bin"
-      cat > "$HOME/.local/bin/oc-manager" <<'FAM_WRAPPER'
+      cat > "$HOME/.local/bin/oc-manager" <<'OCM_WRAPPER'
 #!/usr/bin/env bash
 ${target}
-FAM_WRAPPER
+OCM_WRAPPER
       chmod 755 "$HOME/.local/bin/oc-manager"
       for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
         [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
@@ -188,20 +191,20 @@ function removeCommand(win, unix) {
  *  and never deletes the project folder (it may hold the user's own changes): it prints the command instead. */
 async function uninstall(win, unix) {
   const env = readEnv()
-  const configDirs = [path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager'), env.FAM_EXTRA_OUT_DIR]
+  const configDirs = [path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager'), env.OCM_EXTRA_OUT_DIR]
     .filter((d) => d && fs.existsSync(d))
   const data = ['.env', 'data', 'backups', 'accounts.local.json'].map((n) => path.join(ROOT, n)).filter((f) => fs.existsSync(f))
 
   step('What will be removed')
   console.log('  - The containers and images of the app')
-  console.log('  - The variables FAM_API_TOKEN and OPENCODE_CONFIG, and the oc-manager command')
+  console.log('  - The variables OCM_API_TOKEN and OPENCODE_CONFIG, and the oc-manager command')
   configDirs.forEach((d) => console.log(`  - The generated OpenCode config in ${d}`))
   console.log(dim('  Your opencode.json is not touched.'))
 
   step('Your local data')
   if (data.length) {
     data.forEach((f) => console.log(`  ${yellow('!')} ${f}`))
-    console.log(dim('  Accounts, encrypted API keys, usage history, backups and FAM_MASTER_KEY (needed to read them).'))
+    console.log(dim('  Accounts, encrypted API keys, usage history, backups and OCM_MASTER_KEY (needed to read them).'))
   } else ok('No local data in this folder')
   let keep = !data.length || await confirm('Keep these files?', true)
   if (!keep) {
@@ -213,10 +216,11 @@ async function uninstall(win, unix) {
   step('Removing')
   const compose = spawnSync('docker', ['compose', 'down', '--rmi', 'all', '--remove-orphans'], { cwd: ROOT, stdio: 'inherit' })
   if (compose.status !== 0) { fail('Could not remove the containers (is Docker running?). Nothing else was changed.'); return 1 }
+  removeLegacyContainers(ROOT), removeLegacyImages()   // left by an install from before 0.4.0
   ok('Containers and images removed')
   if (win) {
     // Only what points at this app: an OPENCODE_CONFIG of your own stays.
-    if (!win.config || win.config.includes('opencode-accounts-manager')) VARS.forEach((v) => setWindowsVar(v, ''))
+    if (!win.config || win.config.includes('opencode-accounts-manager')) [...VARS, ...LEGACY_VARS].forEach((v) => setWindowsVar(v, ''))
     ok('Windows user variables removed')
   }
   if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
@@ -224,9 +228,10 @@ async function uninstall(win, unix) {
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
     // The Office plugin: only the files the app wrote.
-    const plugin = path.join(dir, 'plugins', 'fam-office')
-    for (const name of ['index.js', 'package.json', 'config.json']) fs.rmSync(path.join(plugin, name), { force: true })
-    for (const empty of [plugin, path.dirname(plugin)]) try { fs.rmdirSync(empty) } catch { /* absent, or has other files */ }
+    for (const plugin of ['ocm-office', 'fam-office'].map((p) => path.join(dir, 'plugins', p))) {   // fam-office: before 0.4.0
+      for (const name of ['index.js', 'package.json', 'config.json']) fs.rmSync(path.join(plugin, name), { force: true })
+      for (const empty of [plugin, path.dirname(plugin)]) try { fs.rmdirSync(empty) } catch { /* absent, or has other files */ }
+    }
     try { fs.rmdirSync(dir) } catch { warn(`${dir} has other files: left in place`) }
   }
   if (configDirs.length) ok('Generated OpenCode config removed')
@@ -261,7 +266,7 @@ async function main() {
   const up = await serverUp()
   if (!UNINSTALL) {
     step('Checking requirements')
-    const found = await checks({ ports: [port(), readEnv().FAM_DASHBOARD_PORT || '8788'], running: up })
+    const found = await checks({ ports: [port(), readEnv().OCM_DASHBOARD_PORT || '8788'], running: up })
     printChecks(found)
     const ready = printFixes(found)
     if (!ready && !CHECK) {
@@ -287,7 +292,7 @@ async function main() {
 
   // Checked before installing anything, so the command never points at a second, conflicting copy.
   let env = readEnv()
-  if (up && (!env.FAM_API_TOKEN || (await api('GET', '/v1/models', env.FAM_API_TOKEN)).status !== 200)) {
+  if (up && (!env.OCM_API_TOKEN || (await api('GET', '/v1/models', env.OCM_API_TOKEN)).status !== 200)) {
     fail(`Port ${port()} belongs to a server installed from another folder (maybe on the other side, Windows/WSL).`)
     console.log('    Run the installer from that folder: it configures both sides.')
     return 1
@@ -305,33 +310,36 @@ async function main() {
   for (const t of targets.filter(hasOpenCode)) if (await confirm(`Enable in ${t.label}?`)) clients.push(t)
   if (!clients.length) warn('No OpenCode selected: only the server will be set up')
 
+  // Before reading the secrets: an install from before 0.4.0 has them as FAM_* and must keep them.
+  if (migrateBeforeStart({ root: ROOT, host: HOST, ok, warn, title: step }).changed) env = readEnv()
+
   step('Server configuration')
-  if (!env.FAM_MASTER_KEY) {
-    writeEnv({ FAM_MASTER_KEY: urlSafe(), FAM_API_TOKEN: `fam-${urlSafe().replace(/=/g, '')}`, FAM_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
+  if (!env.OCM_MASTER_KEY) {
+    writeEnv({ OCM_MASTER_KEY: urlSafe(), OCM_API_TOKEN: `ocm-${urlSafe().replace(/=/g, '')}`, OCM_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
     ok('.env created with new secrets')
-    warn('Keep a copy of FAM_MASTER_KEY: without it, stored keys and backups cannot be read')
-    writeEnv({ FAM_TIMEZONE: await ask('Time zone', { def: Intl.DateTimeFormat().resolvedOptions().timeZone }) })
+    warn('Keep a copy of OCM_MASTER_KEY: without it, stored keys and backups cannot be read')
+    writeEnv({ OCM_TIMEZONE: await ask('Time zone', { def: Intl.DateTimeFormat().resolvedOptions().timeZone }) })
   } else ok('.env found: secrets kept')
 
   const home = os.homedir()
   const configDir = path.join(home, '.config')
   const majors = new Set(clients.filter((c) => c.version).map((c) => (parseInt(c.version, 10) >= 2 ? 'v2' : 'v1')))
   if (majors.size > 1) warn('OpenCode 1.x and 2.x found: generating the 1.x format (change it in dashboard Settings)')
-  const values = { FAM_OPENCODE_FORMAT: majors.size === 1 ? [...majors][0] : 'v1', FAM_HOST_CONFIG_DIR: configDir.replace(/\\/g, '/'), FAM_EXTRA_OUT_DIR: '', FAM_EXTRA_GLOBAL_DIR: '' }
+  const values = { OCM_OPENCODE_FORMAT: majors.size === 1 ? [...majors][0] : 'v1', OCM_HOST_CONFIG_DIR: configDir.replace(/\\/g, '/'), OCM_EXTRA_OUT_DIR: '', OCM_EXTRA_GLOBAL_DIR: '' }
   // Server in WSL + OpenCode on Windows: write a native Windows copy of the config too.
   if (HOST === 'wsl' && clients.includes(win)) {
-    values.FAM_EXTRA_OUT_DIR = `${wslPath(win.home)}/.config/opencode-accounts-manager`
-    values.FAM_EXTRA_GLOBAL_DIR = `${wslPath(win.home)}/.config/opencode`
+    values.OCM_EXTRA_OUT_DIR = `${wslPath(win.home)}/.config/opencode-accounts-manager`
+    values.OCM_EXTRA_GLOBAL_DIR = `${wslPath(win.home)}/.config/opencode`
   }
 
   console.log(dim('\n  Inside the open project OpenCode already reads files. For folders it considers external (e.g. WSL paths in'))
   console.log(dim('  Windows Desktop) you can pre-authorize ONE development folder: every model can then read and edit it without'))
   console.log(dim('  asking, and free tiers may send that content to the provider. Empty or "none" = keep asking.'))
-  const previous = readEnv().FAM_OPENCODE_ALLOWED_DIRS || ''
+  const previous = readEnv().OCM_OPENCODE_ALLOWED_DIRS || ''
   const answer = await ask('Folder to authorize', { def: previous })
   const folder = answer && answer !== 'none' ? path.resolve(answer.replace(/^~(?=$|\/|\\)/, home)) : ''
   if (folder && [path.parse(folder).root, home].includes(folder)) { fail('Choose a project folder, not the disk root or your home'); return 1 }
-  values.FAM_OPENCODE_ALLOWED_DIRS = folder
+  values.OCM_OPENCODE_ALLOWED_DIRS = folder
   // Search tools skip git-excluded folders; a parent .ignore re-includes .ai for every repo below, without touching git.
   if (folder && await confirm(`Let searches see git-excluded .ai folders under ${folder}?`)) {
     const file = path.join(folder, '.ignore')
@@ -341,27 +349,31 @@ async function main() {
   }
   console.log(dim('\n  Own bundles (Installed page) can put agents and skills into chosen projects only. They are written inside'))
   console.log(dim('  ONE projects folder, which the server then reads and writes (only its own files). Empty or "none" = bundles are global only.'))
-  const lastProjects = readEnv().FAM_PROJECTS_DIR || folder || ''
+  const lastProjects = readEnv().OCM_PROJECTS_DIR || folder || ''
   const projectsAnswer = await ask('Projects folder', { def: lastProjects })
   const projects = projectsAnswer && projectsAnswer !== 'none' ? path.resolve(projectsAnswer.replace(/^~(?=$|\/|\\)/, home)) : ''
   if (projects && [path.parse(projects).root, home].includes(projects)) { fail('Choose the folder that holds your projects, not the disk root or your home'); return 1 }
   if (projects) fs.mkdirSync(projects, { recursive: true })
-  values.FAM_PROJECTS_DIR = projects.replace(/\\/g, '/')
-  values.FAM_OPENCODE_EXTRA_ALLOWED_DIRS = ''
+  values.OCM_PROJECTS_DIR = projects.replace(/\\/g, '/')
+  values.OCM_OPENCODE_EXTRA_ALLOWED_DIRS = ''
   if (folder && HOST === 'wsl' && clients.includes(win)) {
     // Windows sees WSL folders in two spellings (CLI: \\wsl.localhost\..., Desktop: C:\wsl.localhost\...).
     const unc = run('wslpath', ['-w', folder]).out
-    values.FAM_OPENCODE_EXTRA_ALLOWED_DIRS = unc.startsWith('\\\\') ? `${unc};C:${unc.slice(1)}` : unc
+    values.OCM_OPENCODE_EXTRA_ALLOWED_DIRS = unc.startsWith('\\\\') ? `${unc};C:${unc.slice(1)}` : unc
   }
-  if (process.getuid) Object.assign(values, { FAM_UID: process.getuid(), FAM_GID: process.getgid() })
+  if (process.getuid) Object.assign(values, { OCM_UID: process.getuid(), OCM_GID: process.getgid() })
+  if (readEnv().OCM_OPENCODE_TOKEN_ENV) values.OCM_OPENCODE_TOKEN_ENV = 'OCM_API_TOKEN'   // set again below for every OpenCode
   writeEnv(values)
   for (const dir of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(configDir, 'opencode'),
-    path.join(configDir, 'opencode-accounts-manager'), values.FAM_EXTRA_OUT_DIR, values.FAM_EXTRA_GLOBAL_DIR]) if (dir) fs.mkdirSync(dir, { recursive: true })
+    path.join(configDir, 'opencode-accounts-manager'), values.OCM_EXTRA_OUT_DIR, values.OCM_EXTRA_GLOBAL_DIR]) if (dir) fs.mkdirSync(dir, { recursive: true })
 
   step('Building and starting containers (first time takes a few minutes)')
+  const legacy = removeLegacyContainers(ROOT)
+  if (legacy.length) ok(`Old containers removed: ${legacy.join(', ')}`)
   const compose = spawnSync('docker', ['compose', 'up', '-d', '--build', '--wait'], { cwd: ROOT, stdio: 'inherit' })
   if (compose.status !== 0) { fail('docker compose failed (see the output above)'); return 1 }
   ok('Backend and dashboard healthy')
+  removeLegacyImages()
   writeState(ROOT)   // oc-manager start rebuilds only when the code changes after this
   env = readEnv()
 
@@ -374,14 +386,14 @@ async function main() {
     console.log(dim('  You will log in to the dashboard with this user and password.'))
     for (let attempt = 0; attempt < 3; attempt++) {
       const name = await ask('Administrator user name', { def: 'admin' })
-      const set = spawnSync('docker', ['exec', '-it', 'fam-backend', 'python', '-m', 'app.cli', 'set-password', name], { stdio: 'inherit' })
+      const set = spawnSync('docker', ['compose', 'exec', 'backend', 'python', '-m', 'app.cli', 'set-password', name], { cwd: ROOT, stdio: 'inherit' })
       if (set.status === 0) { user = name; break }
       warn('The password was not saved, try again')
     }
     user ? ok(`Administrator '${user}' ready`) : warn('No password set. Run later: oc-manager password')
   } else ok('Dashboard user already configured')
 
-  const admin = env.FAM_ADMIN_TOKEN
+  const admin = env.OCM_ADMIN_TOKEN
   const accounts = (await api('GET', '/api/accounts', admin)).body || []
 
   step('Connecting OpenCode')
@@ -397,17 +409,17 @@ async function main() {
     if (t.config && t.config !== file && !(await confirm(`${t.label} already uses OPENCODE_CONFIG=${t.config}. Replace it?`, false))) {
       results.push([t.label, 'skipped: kept your OPENCODE_CONFIG']); continue
     }
-    console.log(dim(`  This sets FAM_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
+    console.log(dim(`  This sets OCM_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
     console.log(dim('  Your opencode.json is not modified. Undo with oc-manager uninstall.'))
     if (!(await confirm('Continue?'))) { results.push([t.label, 'skipped']); continue }
-    const vars = { FAM_API_TOKEN: env.FAM_API_TOKEN, OPENCODE_CONFIG: file }
-    const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) : setUnixVars(vars)
+    const vars = { OCM_API_TOKEN: env.OCM_API_TOKEN, OPENCODE_CONFIG: file }
+    const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) && LEGACY_VARS.every((v) => setWindowsVar(v, '')) : setUnixVars(vars)
     if (!set) { results.push([t.label, red('could not set the variables')]); continue }
     results.push([t.label, verify(t, vars)])
   }
 
   step('Summary')
-  const url = `http://${env.FAM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.FAM_DASHBOARD_PORT || 8788}`
+  const url = `http://${env.OCM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.OCM_DASHBOARD_PORT || 8788}`
   console.log(`  Dashboard      ${cyan(url)}`)
   console.log(`  Login          ${user ? `user '${user}' and the password you chose` : 'your dashboard user (reset it with: oc-manager password)'}`)
   console.log(`  Proxy          http://127.0.0.1:${port()}/v1`)
@@ -429,7 +441,7 @@ function verify(t, vars) {
   if (!reachable) return red('cannot reach the server (WSL: enable Docker Desktop WSL integration or mirrored networking)')
   if (!t.cli) return yellow('configured (desktop only, check /models in the app)')
   const r = unixSide
-    ? bash(`cd /tmp; OPENCODE_CONFIG='${vars.OPENCODE_CONFIG}' FAM_API_TOKEN='${vars.FAM_API_TOKEN}' timeout 60 '${t.cli}' models </dev/null`)
+    ? bash(`cd /tmp; OPENCODE_CONFIG='${vars.OPENCODE_CONFIG}' OCM_API_TOKEN='${vars.OCM_API_TOKEN}' timeout 60 '${t.cli}' models </dev/null`)
     : powershell('Set-Location $env:TEMP; opencode models', vars)
   const n = r.out.split('\n').filter((l) => /^(free-accounts|fam-claude|fam-openai)\//.test(l)).length
   return n ? green(`ready, ${n} models visible`) + (t.desktop ? dim(' (desktop: check /models in the app)') : '') : green('configured') + dim(', models appear after you add accounts')

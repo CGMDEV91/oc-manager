@@ -17,7 +17,7 @@ from app.security.crypto import CredentialCipher
 from app.services import notification_service, quota_manager, retention
 from app.utils import as_utc, utcnow
 
-logger = logging.getLogger("fam.background")
+logger = logging.getLogger("ocm.background")
 
 
 async def run_recovery_once(settings: Settings, cipher: CredentialCipher, client: httpx.AsyncClient,

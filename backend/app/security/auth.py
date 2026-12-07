@@ -1,4 +1,4 @@
-"""Bearer-token checks. /v1/* uses FAM_API_TOKEN; /api/* uses FAM_ADMIN_TOKEN
+"""Bearer-token checks. /v1/* uses OCM_API_TOKEN; /api/* uses OCM_ADMIN_TOKEN
 (Phase 3 adds a cookie session for the dashboard)."""
 import hmac
 
@@ -25,8 +25,15 @@ def require_proxy_token(request: Request) -> None:
         raise ProxyAuthError()
 
 
-SESSION_COOKIE = "fam_session"
-CSRF_HEADER = "x-fam-csrf"
+SESSION_COOKIE = "ocm_session"
+CSRF_HEADER = "x-ocm-csrf"
+# Names before 0.4.0, still accepted so a session or a tab opened before the update keeps working.
+LEGACY_SESSION_COOKIE = "fam_session"
+LEGACY_CSRF_HEADER = "x-fam-csrf"
+
+
+def session_token(request: Request) -> str | None:
+    return request.cookies.get(SESSION_COOKIE) or request.cookies.get(LEGACY_SESSION_COOKIE)
 
 
 def require_admin(request: Request) -> None:
@@ -37,7 +44,7 @@ def require_admin(request: Request) -> None:
         if hmac.compare_digest(bearer, settings.admin_token.get_secret_value()):
             return
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
-    if sessions.user_for_token(request.cookies.get(SESSION_COOKIE)) is None:
+    if sessions.user_for_token(session_token(request)) is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not logged in")
     require_csrf_header(request)
 
@@ -45,10 +52,11 @@ def require_admin(request: Request) -> None:
 def require_csrf_header(request: Request) -> None:
     # A custom header forces a CORS preflight, which only the dashboard origin passes. SameSite alone
     # is not enough: other apps on other localhost ports count as the same site.
-    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get(CSRF_HEADER) != "1":
+    if request.method not in ("GET", "HEAD", "OPTIONS") and "1" not in (
+            request.headers.get(CSRF_HEADER), request.headers.get(LEGACY_CSRF_HEADER)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing CSRF header")
 
 
 def proxy_auth_response():
-    return openai_error(401, "Invalid local token. Check FAM_API_TOKEN in OpenCode's environment.",
+    return openai_error(401, "Invalid local token. Check OCM_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
                         "authentication_error", "invalid_api_key")

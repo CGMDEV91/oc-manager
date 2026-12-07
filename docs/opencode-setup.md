@@ -26,28 +26,28 @@ python3 scripts/import_accounts.py
 The app writes **its own** file, `~/.config/opencode-accounts-manager/opencode.json`, and never touches your `opencode.json`. OpenCode merges it on top of your global config:
 
 ```bash
-scripts/opencode-fam.sh        # exports FAM_API_TOKEN and OPENCODE_CONFIG, then runs opencode
+scripts/opencode-ocm.sh        # exports OCM_API_TOKEN and OPENCODE_CONFIG, then runs opencode
 ```
 
 Notes (verified on OpenCode 1.19.6, see `research.md` §1):
 
 - **Restart OpenCode after each sync.** OpenCode does not hot-reload this file, and it doesn't call `/v1/models`: the catalog is the `models` map in the config. Reopening `/models` is not enough.
 - `enabled_providers` is **replaced**, not merged. If your global config restricts providers, the generated file includes your list plus `free-accounts`, `fam-claude` and `fam-openai` (the ones that have models). If you change your list, run "Sync now" again (`POST /api/opencode/sync`).
-- Format: V1 (`provider`) for OpenCode 1.x, V2 (`providers`) for 2.x. Detected with `opencode --version`, or forced with `FAM_OPENCODE_FORMAT`. OpenCode 2 also reads the V1 format (checked with 2.4.5), so when the version cannot be detected (for example inside Docker) V1 is a safe choice for both.
+- Format: V1 (`provider`) for OpenCode 1.x, V2 (`providers`) for 2.x. Detected with `opencode --version`, or forced with `OCM_OPENCODE_FORMAT`. OpenCode 2 also reads the V1 format (checked with 2.4.5), so when the version cannot be detected (for example inside Docker) V1 is a safe choice for both.
 - If `opencode run` hangs right after `init`, try `--pure`. In Phase 0 the hang was caused by an external plugin.
 
 ## 4. Limit errors in the TUI
 OpenCode retries 429s by itself. So:
 
 - **Per-minute limit**: the app returns `429` + `retry-after`. OpenCode waits and retries **on the same model**. Meanwhile the proxy answers from its own state, without calling Gemini.
-- **Daily or monthly limit**: the app returns `403` (configurable with `FAM_LIMIT_ERROR_STATUS_LONG`). OpenCode shows the message right away, for example:
+- **Daily or monthly limit**: the app returns `403` (configurable with `OCM_LIMIT_ERROR_STATUS_LONG`). OpenCode shows the message right away, for example:
 
   `Gemini Flash (Personal) has reached its daily limit (RPD). Recovers at 09:00 (Europe/Madrid). Other models in your dashboard still have quota: Gemini Flash (Work) (free-accounts/gemini-flash-work). To keep working, select one with /models. Daily quotas refill every 24 h at 09:00 Europe/Madrid (midnight Pacific time).`
 
   Switching models is up to you: use `/models` and pick the alternative.
 
 ## 5. Quota limits and notifications (management API)
-All calls need `Authorization: Bearer $FAM_ADMIN_TOKEN`. The dashboard offers the same.
+All calls need `Authorization: Bearer $OCM_ADMIN_TOKEN`. The dashboard offers the same.
 
 - Configure a known limit (check the current values at https://aistudio.google.com/rate-limit):
   `PUT /api/accounts/{id}/limits` with `{"model": "gemini-3.5-flash-lite", "dimension": "rpd", "limit": 1000}` (`"limit": null` removes it).

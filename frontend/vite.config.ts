@@ -7,6 +7,6 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 8788,
-    proxy: { '/api': process.env.FAM_BACKEND_URL ?? 'http://127.0.0.1:8787' },
+    proxy: { '/api': process.env.OCM_BACKEND_URL ?? process.env.FAM_BACKEND_URL ?? 'http://127.0.0.1:8787' },
   },
 })

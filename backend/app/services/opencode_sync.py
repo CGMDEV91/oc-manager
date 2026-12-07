@@ -18,12 +18,12 @@ from app.config import Settings
 from app.logging_setup import log
 from app.services import library, mcp_store, model_registry, project_files, sections
 
-logger = logging.getLogger("fam.opencode_sync")
+logger = logging.getLogger("ocm.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
-TOKEN_ENV = "FAM_API_TOKEN"
 CLAUDE_MCP_FILE = "claude-mcp.json"   # passed to Claude Code by `oc-manager claude`
 PLUGIN_SOURCE = Path(__file__).resolve().parent.parent / "opencode_plugin"
-PLUGIN_ENTRY = "./plugins/fam-office"   # relative to the config file that names it, so a copy works anywhere
+PLUGIN_ENTRY = "./plugins/ocm-office"   # relative to the config file that names it, so a copy works anywhere
+LEGACY_PLUGIN = "plugins/fam-office"     # its folder before 0.4.0: removed, only the files the app wrote
 
 
 @dataclass
@@ -133,13 +133,13 @@ def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list
         cfg["permission"] = {"external_directory": {p: "allow" for p in patterns}}
     root = settings.public_base_url.rstrip("/")
     if fmt == "v2":
-        cfg["providers"] = {sec.provider_id: {"name": sec.name, "package": sec.package, "env": [TOKEN_ENV],
+        cfg["providers"] = {sec.provider_id: {"name": sec.name, "package": sec.package, "env": [settings.opencode_token_env],
                                               "settings": {"baseURL": root + sec.path},
                                               "models": {a.alias_id: _v2_model(a) for a in items}}
                             for sec, items in groups.values()}
     else:
         cfg["provider"] = {sec.provider_id: {"npm": sec.npm, "name": sec.name,
-                                             "options": {"baseURL": root + sec.path, "apiKey": "{env:%s}" % TOKEN_ENV},
+                                             "options": {"baseURL": root + sec.path, "apiKey": "{env:%s}" % settings.opencode_token_env},
                                              "models": {a.alias_id: _v1_model(a) for a in items}}
                            for sec, items in groups.values()}
     if mcp:  # installed from the Store; OpenCode merges them with the user's own servers
@@ -212,6 +212,16 @@ def install_plugin(settings: Settings, config_path: Path) -> None:
     _write_if_changed(target / "config.json", json.dumps({"url": url}) + "\n")
 
 
+def remove_legacy_plugin(config_path: Path) -> None:
+    old = config_path.parent / LEGACY_PLUGIN
+    try:
+        for name in ("index.js", "package.json", "config.json"):
+            (old / name).unlink(missing_ok=True)
+        old.rmdir()
+    except OSError:
+        pass   # absent, not a folder, or holds files that are not ours
+
+
 def _write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return
@@ -223,6 +233,7 @@ def _write_if_changed(path: Path, text: str) -> None:
 def write_config(settings: Settings, path: Path, cfg: dict) -> None:
     """The plugin entry is only written when its files are in place: `plugin` for OpenCode 1, `plugins` for 2.
     The same plugin file serves both (ADR-026)."""
+    remove_legacy_plugin(path)
     if settings.office_plugin:
         try:
             install_plugin(settings, path)

@@ -159,7 +159,7 @@ describe('office colour picker', () => {
       return new Response(JSON.stringify(url.endsWith('/prefs') ? saved : url.endsWith('/agents') ? { agents: ['build'] } : { sessions: [] }))
     }))
     HTMLCanvasElement.prototype.getContext = () => null
-    localStorage.removeItem('fam-office-view')
+    localStorage.removeItem('ocm-office-view')
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
@@ -168,7 +168,7 @@ describe('office colour picker', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Calm mode' }))
     await new Promise((r) => setTimeout(r, 700))
     expect(writes).toHaveLength(0)
-    expect(localStorage.getItem('fam-office-view') ?? '').not.toContain('"calm":true')
+    expect(localStorage.getItem('ocm-office-view') ?? '').not.toContain('"calm":true')
     fireEvent.click(screen.getByRole('button', { name: 'Live' }))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     expect((screen.getByRole('checkbox', { name: 'Calm mode' }) as HTMLInputElement).checked).toBe(false)

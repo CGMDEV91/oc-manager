@@ -34,13 +34,13 @@ test('no Claude model, an unknown one or a disabled one is an error', () => {
 })
 
 test('the environment points at the proxy and drops a personal API key', () => {
-  const env = claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'personal', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nx-fam-client: old' },
+  const env = claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'personal', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nx-ocm-client: old' },
     { url: 'http://127.0.0.1:8787/anthropic', token: 'local', choice: choose(ONE) })
   assert.equal(env.ANTHROPIC_API_KEY, undefined)
   assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'local')
   assert.equal(env.ANTHROPIC_MODEL, 'sonnet-a')
   assert.equal(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'haiku-a')
-  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-FAM-Client: claude-code')
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-OCM-Client: claude-code')
   assert.equal(env.PATH, '/bin')
 })
 

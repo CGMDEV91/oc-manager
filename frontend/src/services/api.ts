@@ -1,5 +1,5 @@
 // All requests go to the same origin (/api is proxied to the backend). The session lives in an
-// HttpOnly cookie; the x-fam-csrf header is required for every write.
+// HttpOnly cookie; the x-ocm-csrf header is required for every write.
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) {
@@ -22,7 +22,7 @@ export async function request(path: string, method = 'GET', body?: unknown): Pro
   const res = await fetch(`/api${path}`, {
     method,
     credentials: 'include',
-    headers: { 'x-fam-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-ocm-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (!res.ok) {

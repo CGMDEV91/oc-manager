@@ -56,8 +56,9 @@ const remember = (map, key, value) => {
 
 // Where to report, or nothing when switched off, without a token or for another computer.
 function target(options) {
-  if ((process.env.FAM_OFFICE || '').toLowerCase() === 'off') return null
-  const token = process.env.FAM_API_TOKEN
+  // FAM_* were the names before 0.4.0: an OpenCode started from an older terminal still has them.
+  if ((process.env.OCM_OFFICE ?? process.env.FAM_OFFICE ?? '').toLowerCase() === 'off') return null
+  const token = process.env.OCM_API_TOKEN || process.env.FAM_API_TOKEN
   const url = options?.url ?? JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8')).url
   // The token only ever goes to this computer.
   if (!token || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) return null
@@ -427,4 +428,4 @@ function setup(ctx) {
   }
 }
 
-export default { id: 'fam-office', setup, server }
+export default { id: 'ocm-office', setup, server }

@@ -9,7 +9,7 @@ def test_sync_writes_own_file_v1_with_provider_union(client, settings, two_accou
     assert cfg["enabled_providers"] == ["Example AI - Cloud", "free-accounts"]
     prov = cfg["provider"]["free-accounts"]
     assert prov["npm"] == "@ai-sdk/openai-compatible"
-    assert prov["options"] == {"baseURL": "http://127.0.0.1:8787/v1", "apiKey": "{env:FAM_API_TOKEN}"}
+    assert prov["options"] == {"baseURL": "http://127.0.0.1:8787/v1", "apiKey": "{env:OCM_API_TOKEN}"}
     m = prov["models"]["gemini-flash-personal"]
     assert m["name"] == "Gemini Flash (Personal)" and m["limit"] == {"context": 1048576, "output": 65536}
     assert m["tool_call"] is True
@@ -32,12 +32,12 @@ def test_v2_format(client, settings, two_accounts):
     assert r["format"] == "v2"
     cfg = json.loads(settings.opencode_config_path.read_text())
     p = cfg["providers"]["free-accounts"]
-    assert p["package"] == "@opencode/ai/providers/openai-compatible" and p["env"] == ["FAM_API_TOKEN"]
+    assert p["package"] == "@opencode/ai/providers/openai-compatible" and p["env"] == ["OCM_API_TOKEN"]
     assert p["settings"] == {"baseURL": "http://127.0.0.1:8787/v1"}
     assert p["models"]["gemini-flash-work"]["modelID"] == "gemini-flash-work"
     # OpenCode 2 reads plugins from `plugins`; the same plugin directory serves both lines.
-    assert cfg["plugins"] == ["./plugins/fam-office"] and "plugin" not in cfg
-    assert (settings.opencode_config_path.parent / "plugins" / "fam-office" / "index.js").is_file()
+    assert cfg["plugins"] == ["./plugins/ocm-office"] and "plugin" not in cfg
+    assert (settings.opencode_config_path.parent / "plugins" / "ocm-office" / "index.js").is_file()
 
 
 def test_no_enabled_providers_when_user_has_none(settings):

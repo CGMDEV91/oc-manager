@@ -37,8 +37,9 @@ def main() -> int:
         print(f"Missing {src}. Copy accounts.example.json to accounts.local.json and fill it in.")
         return 1
     env = load_env(ROOT / ".env")
-    base = env.get("FAM_PUBLIC_BASE_URL", "http://127.0.0.1:8787").rstrip("/")
-    headers = {"Authorization": f"Bearer {env['FAM_ADMIN_TOKEN']}", "Content-Type": "application/json"}
+    env = {**{"OCM_" + k[4:]: v for k, v in env.items() if k.startswith("FAM_")}, **env}   # names before 0.4.0
+    base = env.get("OCM_PUBLIC_BASE_URL", "http://127.0.0.1:8787").rstrip("/")
+    headers = {"Authorization": f"Bearer {env['OCM_ADMIN_TOKEN']}", "Content-Type": "application/json"}
 
     def call(method: str, path: str, body: dict | None = None):
         req = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, headers, method=method)
@@ -85,7 +86,7 @@ def main() -> int:
             print(f"  + model '{body['alias']['qualified_id']}' -> \"{body['alias']['display_name']}\"")
 
     _, sync = call("POST", "/api/opencode/sync")
-    path = sync["path"].replace("/home/fam/", "~/")  # the backend runs in Docker as user 'fam'
+    path = sync["path"].replace("/home/ocm/", "~/")  # the backend runs in Docker as user 'ocm'
     print(f"OpenCode config: {path} ({sync['format']}), models: {', '.join(sync['models']) or 'none'}")
     print("Restart OpenCode to see the changes in /models.")
     return 1 if failures else 0

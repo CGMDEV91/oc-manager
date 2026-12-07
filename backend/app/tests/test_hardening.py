@@ -13,7 +13,7 @@ from app.security.rate_limit import LoginLimiter
 from app.services import backup
 from app.tests.conftest import ADMIN, KEY_PERSONAL, MASTER_KEY, PROXY
 
-CSRF = {"x-fam-csrf": "1"}
+CSRF = {"x-ocm-csrf": "1"}
 
 
 def test_validation_errors_do_not_echo_input(client):
@@ -31,7 +31,7 @@ def test_tracebacks_are_redacted():
     buf = io.StringIO()
     handler = logging.StreamHandler(buf)
     handler.setFormatter(JsonFormatter())
-    logger = logging.getLogger("fam.test.exc")
+    logger = logging.getLogger("ocm.test.exc")
     logger.addHandler(handler)
     try:
         try:
@@ -89,5 +89,5 @@ def test_backup_restore_roundtrip(client, two_accounts):
     assert len(client.get("/api/accounts", headers=ADMIN).json()) == 2
     assert len(client.get("/v1/models", headers=PROXY).json()["data"]) == 2
     from cryptography.fernet import Fernet
-    with session_scope() as s, pytest.raises(backup.BackupError, match="FAM_MASTER_KEY"):
+    with session_scope() as s, pytest.raises(backup.BackupError, match="OCM_MASTER_KEY"):
         backup.restore_blob(s, CredentialCipher(Fernet.generate_key().decode()), blob, replace=True)

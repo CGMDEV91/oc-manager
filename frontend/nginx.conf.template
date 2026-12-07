@@ -1,4 +1,4 @@
-# Template: the nginx image fills ${FAM_DASHBOARD_HOST} at start (envsubst only replaces variables that are set).
+# Template: the nginx image fills ${OCM_DASHBOARD_HOST} at start (envsubst only replaces variables that are set).
 server_tokens off;
 
 server {
@@ -8,7 +8,7 @@ server {
 
 server {
     listen 80;
-    server_name 127.0.0.1 localhost ${FAM_DASHBOARD_HOST};
+    server_name 127.0.0.1 localhost ${OCM_DASHBOARD_HOST};
     root /usr/share/nginx/html;
 
     add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
@@ -20,7 +20,7 @@ server {
     location /api/ {
         # Docker DNS, re-resolved so a recreated backend container is picked up.
         resolver 127.0.0.11 valid=10s;
-        set $backend http://fam-backend:8787;
+        set $backend http://ocm-backend:8787;
         proxy_pass $backend;
         proxy_set_header Host $host;
         # The backend sends its own security headers.
@@ -33,7 +33,7 @@ server {
     # Live activity for the Office tab (server-sent events): pass each message on at once.
     location = /api/office/stream {
         resolver 127.0.0.11 valid=10s;
-        set $backend http://fam-backend:8787;
+        set $backend http://ocm-backend:8787;
         proxy_pass $backend;
         proxy_set_header Host $host;
         proxy_http_version 1.1;

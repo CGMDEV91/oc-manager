@@ -149,5 +149,5 @@ export const HELP = {
     </ul>
   ),
   notificationSettings: <p><b>Thresholds</b>: warn when an account reaches these percentages of a known limit. <b>Keep logs</b>: events and failed requests are deleted after 7 days unless you choose 30 days, or clearing them every time the app starts. <b>Notify me about</b>: untick a kind to stop receiving it.</p>,
-  backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>FAM_MASTER_KEY</code> (<code>oc-manager restore &lt;file&gt;</code>).</p>,
+  backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>OCM_MASTER_KEY</code> (<code>oc-manager restore &lt;file&gt;</code>).</p>,
 }

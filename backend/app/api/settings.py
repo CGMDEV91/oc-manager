@@ -101,6 +101,6 @@ def sync(db: Session = Depends(get_db), settings: Settings = Depends(get_app_set
 
 @router.post("/backup/export")
 def export_backup(db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher)):
-    """All data, encrypted as a whole with FAM_MASTER_KEY. Credentials stay individually encrypted inside."""
+    """All data, encrypted as a whole with OCM_MASTER_KEY. Credentials stay individually encrypted inside."""
     return Response(content=backup.export_blob(db, cipher), media_type="application/octet-stream",
-                    headers={"content-disposition": f'attachment; filename="fam-backup-{utcnow():%Y%m%d-%H%M%S}.enc"'})
+                    headers={"content-disposition": f'attachment; filename="ocm-backup-{utcnow():%Y%m%d-%H%M%S}.enc"'})

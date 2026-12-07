@@ -20,7 +20,7 @@ from app.logging_setup import log
 from app.models import Bundle, BundleProject, StoreInstall
 from app.services import library
 
-logger = logging.getLogger("fam.bundles")
+logger = logging.getLogger("ocm.bundles")
 
 EXCLUDE_START, EXCLUDE_END = "# >>> oc-manager bundles (written by OC Manager, do not edit)", "# <<< oc-manager bundles"
 MAX_DIRS = 400

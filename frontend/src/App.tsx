@@ -42,10 +42,10 @@ const pref = {
   set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v) } catch { /* ignore */ } },
 }
 function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => (new URLSearchParams(location.search).get('theme') as Theme) || (pref.get('fam-theme') as Theme) || 'dark')
+  const [theme, setTheme] = useState<Theme>(() => (new URLSearchParams(location.search).get('theme') as Theme) || (pref.get('ocm-theme') as Theme) || 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    pref.set('fam-theme', theme)
+    pref.set('ocm-theme', theme)
   }, [theme])
   return [theme, () => setTheme(theme === 'dark' ? 'light' : 'dark')]
 }
@@ -113,7 +113,7 @@ export default function App() {
   const [setupRequired, setSetupRequired] = useState(false)
   const [page, setPage] = useState<PageKey>(pageFromHash)
   const [theme, toggleTheme] = useTheme()
-  const [collapsed, setCollapsed] = useState(() => pref.get('fam-sidebar') === 'collapsed')
+  const [collapsed, setCollapsed] = useState(() => pref.get('ocm-sidebar') === 'collapsed')
   const [drawer, setDrawer] = useState(false)
 
   const check = useCallback(async () => {
@@ -132,7 +132,7 @@ export default function App() {
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
   }, [check])
-  useEffect(() => { pref.set('fam-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
+  useEffect(() => { pref.set('ocm-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
 
   if (user === undefined) return <><Backdrop /><div className="relative grid min-h-screen place-items-center"><Logo size={44} /></div></>
   if (user === null) return <><Backdrop /><Login setupRequired={setupRequired} onLogin={check} /></>

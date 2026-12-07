@@ -10,7 +10,7 @@ import httpx
 
 from app.logging_setup import log
 
-logger = logging.getLogger("fam.catalog")
+logger = logging.getLogger("ocm.catalog")
 _TTL_S = 24 * 3600
 _CATALOG_PROVIDER = {"gemini": "google", "anthropic": "anthropic", "openai": "openai", "openrouter": "openrouter"}
 _cache: dict = {"at": 0.0, "data": {}}

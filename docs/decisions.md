@@ -473,3 +473,24 @@ is uppercase only.
 - Consequences: no new dependency. Bundles are plain tables, so the encrypted backup carries them; files in projects are
   rebuilt from the database on every sync and start. Without a projects folder, bundles can only be global. Demo in the
   Office never saves anything (prefs, view, sounds): Live gets its own choices back.
+
+## ADR-041: FAM renamed to OCM, migrated on the next start
+
+- Decision: the app's own names use OCM (OC Manager) instead of FAM, the project's first name: `.env` settings, the
+  token variable OpenCode reads, containers and images, the container user, the Office plugin folder, backup files,
+  loggers, the session cookie and the CSRF and client headers, and the dashboard's saved preferences. The values never
+  change. Not renamed: the OpenCode provider ids `fam-claude`, `fam-openai`, `fam-openrouter(-free)` (the user's agents
+  and model choices name them, and their files are never edited), `data/fam.db`, and the `fam-fingerprint:` salt
+  (renaming it would break duplicate-key detection).
+- Migration: `oc-manager start`, `update` and the installer run `scripts/rename-migration.mjs` before the containers
+  start, and it does nothing when already done. It copies `.env` to `backups/env-before-rename-<date>` (0600) and renames
+  its keys in place; a key under both names with different values is left for the user. It adds `OCM_API_TOKEN` next to
+  `FAM_API_TOKEN` in the installer's block of the shell profiles, and sets the Windows user variable only when the old
+  one holds this install's token. When it cannot, `OCM_OPENCODE_TOKEN_ENV=FAM_API_TOKEN` keeps the generated config on
+  the old variable until `oc-manager setup`. Old containers are removed only when their compose working folder is this
+  one; old images once no container uses them. The installer is the moment the old client variable is removed.
+- Compatibility until 1.0: an `oc-manager update` run by the old code builds the new compose file with the old `.env`,
+  so compose, the backend, the plugin, the Claude Code hook and the scripts read `FAM_*` when `OCM_*` is missing. The
+  old cookie and CSRF and client headers are accepted, `oc-manager claude env` prints `FAMENV|` lines for launchers
+  saved before, and sync removes the files it wrote in `plugins/fam-office`.
+- Consequences: no new dependency. A browser session survives; preferences move once from `fam-*` to `ocm-*` keys.

@@ -76,7 +76,7 @@ When it finishes, open **http://oc-manager.localhost:8788**, log in, and go to *
 > **Something missing?** The installer checks first and changes nothing if a requirement is missing. It tells you exactly what to install. Install it, **open a new terminal**, and run the installer again.
 
 > [!CAUTION]
-> The installer creates a `.env` file with **`FAM_MASTER_KEY`**. It decrypts your stored keys and backups. **Save a copy in your password manager.**
+> The installer creates a `.env` file with **`OCM_MASTER_KEY`**. It decrypts your stored keys and backups. **Save a copy in your password manager.**
 
 <details>
 <summary><b>What the installer asks, step by step</b></summary>
@@ -133,11 +133,11 @@ Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** ca
 
 | Where | Change |
 |---|---|
-| Windows | User variables `FAM_API_TOKEN`, `OPENCODE_CONFIG` and `OC_MANAGER_HOME`; `oc-manager.cmd` in `%USERPROFILE%\.local\bin` (added to your `Path`); folder `%USERPROFILE%\.config\opencode-accounts-manager` |
+| Windows | User variables `OCM_API_TOKEN`, `OPENCODE_CONFIG` and `OC_MANAGER_HOME`; `oc-manager.cmd` in `%USERPROFILE%\.local\bin` (added to your `Path`); folder `%USERPROFILE%\.config\opencode-accounts-manager` |
 | WSL / Linux | Marked blocks in `~/.profile`, `~/.bashrc`, `~/.zshrc`; `~/.local/bin/oc-manager`; folder `~/.config/opencode-accounts-manager` |
 | Your `opencode.json` | **Nothing.** |
 
-`OPENCODE_CONFIG` points OpenCode to an extra config file that is **merged on top of** yours. `FAM_API_TOKEN` only works with this local proxy; it is not a provider key.
+`OPENCODE_CONFIG` points OpenCode to an extra config file that is **merged on top of** yours. `OCM_API_TOKEN` only works with this local proxy; it is not a provider key.
 
 </details>
 
@@ -267,7 +267,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Stored for achievements and levels:** daily counts per agent name (tools, skills, subagents, turns, permission requests, recovered 429s). **Reset progress** erases them.
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - A session leaves the office 2 minutes after it was last used.
-- **Switch it off:** `oc-manager office off` (then restart OpenCode) or `FAM_OFFICE=off`. **Check it:** `oc-manager office status`, or `oc-manager office demo`.
+- **Switch it off:** `oc-manager office off` (then restart OpenCode) or `OCM_OFFICE=off`. **Check it:** `oc-manager office status`, or `oc-manager office demo`.
 
 </details>
 
@@ -343,7 +343,7 @@ A plain `claude` keeps working as before: only that process gets the settings.
 - **Ask another model from your subscription:** `node scripts/oc-manager.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
 - **Other providers (experimental):** on the **Claude Code** page, **Enable** a Gemini, OpenRouter or OpenAI model. Requests are translated, so tools may work worse; thinking and web search aren't available, and Codex models aren't supported.
 - Sessions started with `oc-manager claude` show up in the Office. The Usage page can split usage by app.
-- Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `FAM_CLAUDE_BIN`.
+- Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `OCM_CLAUDE_BIN`.
 
 </details>
 
@@ -365,6 +365,9 @@ Applying an update:
 4. **Shows what's new** since your version (from [`CHANGELOG.md`](CHANGELOG.md)).
 
 Then restart OpenCode (and Claude Code) so they load the new model list and plugin. Your accounts, usage and settings are kept.
+
+> [!NOTE]
+> **Updating from 0.3.x or older:** settings were called `FAM_*` and the containers `fam-backend`/`fam-frontend`. The first `oc-manager start` renames them to `OCM_*` and `ocm-*` by itself and says so: same values (your `OCM_MASTER_KEY` is your old `FAM_MASTER_KEY`), a copy of the old `.env` in `backups/env-before-rename-<date>`, `OCM_API_TOKEN` added where OpenCode reads it, old containers and images removed. Then close your terminals and restart OpenCode.
 
 ---
 
@@ -406,10 +409,10 @@ No `oc-manager` on your PATH? From the project folder: `node scripts/oc-manager.
 <details>
 <summary><b>Backups</b></summary>
 
-`oc-manager backup` writes accounts, models, usage, limits and settings (not the dashboard user) to `backups/`, encrypted with your `FAM_MASTER_KEY`. Only the same key can restore it.
+`oc-manager backup` writes accounts, models, usage, limits and settings (not the dashboard user) to `backups/`, encrypted with your `OCM_MASTER_KEY`. Only the same key can restore it.
 
 ```bash
-oc-manager restore "$OC_MANAGER_HOME/backups/fam-backup-20261204-1030.enc"
+oc-manager restore "$OC_MANAGER_HOME/backups/ocm-backup-20261204-1030.enc"
 ```
 
 Restore refuses to overwrite existing data unless you add `--replace`. On a new machine, run `oc-manager password` afterwards.
@@ -421,7 +424,7 @@ Restore refuses to overwrite existing data unless you add `--replace`. On a new 
 ## 🔒 Security and privacy
 
 - 🏠 **Local only:** both ports listen on `127.0.0.1`; unknown `Host` headers are rejected. Don't expose it to a network.
-- 🔐 **Keys encrypted at rest** with `FAM_MASTER_KEY`. Never in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
+- 🔐 **Keys encrypted at rest** with `OCM_MASTER_KEY`. Never in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
 - 🎫 **OpenCode never sees your provider keys:** it gets a local token that only works with this proxy.
 - 🙈 **Prompts are never stored:** only time, model, token counts and errors.
 - 🧾 **Official APIs only.** No subscription logins, scraping or cookies.
@@ -570,11 +573,11 @@ docs/       decisions (ADRs), research, OpenCode setup notes
 Backend tests (in Docker):
 
 ```bash
-docker build --target dev -t fam-backend-dev backend
+docker build --target dev -t ocm-backend-dev backend
 ```
 
 ```bash
-docker run --rm -v "$PWD":/srv -u $(id -u):$(id -g) -e HOME=/tmp -w /srv/backend fam-backend-dev pytest -q -p no:cacheprovider
+docker run --rm -v "$PWD":/srv -u $(id -u):$(id -g) -e HOME=/tmp -w /srv/backend ocm-backend-dev pytest -q -p no:cacheprovider
 ```
 
 Frontend (`npm run dev` proxies `/api` to the backend; stop the `frontend` container first, both use port 8788):

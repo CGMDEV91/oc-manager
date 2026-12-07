@@ -71,9 +71,13 @@ export function eventsFor(input, env = {}) {
 export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure',
   'PermissionRequest', 'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure', 'SessionEnd']
 
+/** OCM_X, or FAM_X as it was called before 0.4.0 (launchers saved by an older version still set those). */
+export const envOf = (env, name) => env[`OCM_${name}`] ?? env[`FAM_${name}`]
+
 export async function report(input, env = process.env) {
-  if ((env.FAM_OFFICE || '').toLowerCase() === 'off' || !env.FAM_OFFICE_URL || !env.FAM_API_TOKEN) return
-  const url = new URL(env.FAM_OFFICE_URL)
+  const token = envOf(env, 'API_TOKEN'), office = envOf(env, 'OFFICE_URL')
+  if ((envOf(env, 'OFFICE') || '').toLowerCase() === 'off' || !office || !token) return
+  const url = new URL(office)
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return  // the token only goes to this computer
   const now = Date.now()
   const events = eventsFor(input, env).map((e, seq) => ({ seq, ts: now, ...e }))
@@ -81,7 +85,7 @@ export async function report(input, env = process.env) {
   // Each run is its own source, so no counter has to be kept between runs.
   await fetch(url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(1000),
-    headers: { authorization: `Bearer ${env.FAM_API_TOKEN}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ v: 1, client: 'claude-code', src: randomBytes(4).toString('hex'), events }),
   }).then((r) => r.arrayBuffer())
 }

@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -19,27 +20,35 @@ const color = (n) => (s) => (tty ? `\x1b[${n}m${s}\x1b[0m` : s)
 const bold = color(1), dim = color(2), red = color(31), green = color(32), yellow = color(33), cyan = color(36)
 const ok = (s) => console.log(`${green('✔')} ${s}`)
 const fail = (s) => console.log(`${red('✘')} ${s}`)
+const warn = (s) => console.log(`${yellow('!')} ${s}`)
 
+/** The .env settings. Names from before 0.4.0 (FAM_*) are read as OCM_* until `start` renames them. */
 function readEnv() {
   const file = path.join(ROOT, '.env')
   if (!fs.existsSync(file)) return {}
-  return Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
-    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+  return withLegacy(Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])))
 }
-const env = readEnv()
-const PORT = env.FAM_PORT || '8787'
-const DASHBOARD = `http://${env.FAM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.FAM_DASHBOARD_PORT || '8788'}`
-const composeEnv = { ...process.env, ...(process.getuid ? { FAM_UID: String(process.getuid()), FAM_GID: String(process.getgid()) } : {}) }
+let env = readEnv()
+const PORT = env.OCM_PORT || '8787'
+const DASHBOARD = `http://${env.OCM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.OCM_DASHBOARD_PORT || '8788'}`
+const composeEnv = { ...process.env, ...(process.getuid ? { OCM_UID: String(process.getuid()), OCM_GID: String(process.getgid()) } : {}) }
 
 /** Runs a command attached to this terminal and returns its exit code. */
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: composeEnv, ...opts }).status ?? 1
 const compose = (...args) => sh('docker', ['compose', ...args])
-const needsSetup = () => { if (env.FAM_MASTER_KEY) return false; fail(`Not installed yet. Run: ${bold('oc-manager setup')}`); return true }
+/** Starts the containers. Ones named the old way (before 0.4.0) are removed first: they hold the same ports. */
+const up = (...args) => {
+  const gone = removeLegacyContainers(ROOT)
+  if (gone.length) ok(`Old containers removed: ${gone.join(', ')} (your data stays in ./data)`)
+  return compose('up', '-d', ...args, '--wait')
+}
+const needsSetup = () => { if (env.OCM_MASTER_KEY) return false; fail(`Not installed yet. Run: ${bold('oc-manager setup')}`); return true }
 
 async function api(method, route, body) {
   const res = await fetch(`http://127.0.0.1:${PORT}${route}`, {
     method, signal: AbortSignal.timeout(30_000),
-    headers: { authorization: `Bearer ${env.FAM_ADMIN_TOKEN}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { authorization: `Bearer ${env.OCM_ADMIN_TOKEN}`, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!res.ok) throw new Error(`${route}: HTTP ${res.status}`)
@@ -54,7 +63,7 @@ function openUrl(url) {
 }
 
 function ensureDirs() {
-  const base = env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config')
+  const base = env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config')
   for (const d of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(base, 'opencode'),
     path.join(base, 'opencode-accounts-manager')]) fs.mkdirSync(d, { recursive: true })
 }
@@ -71,15 +80,15 @@ async function officeSwitch(on) {
 
 async function officeStatus() {
   const settings = await api('GET', '/api/settings')
-  const config = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', settings.opencode_config_filename)
+  const config = path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', settings.opencode_config_filename)
   let listed = false
-  try { listed = ((c) => [...(c.plugin ?? []), ...(c.plugins ?? [])])(JSON.parse(fs.readFileSync(config, 'utf8'))).includes('./plugins/fam-office') } catch { /* no config yet */ }
-  const files = ['index.js', 'package.json', 'config.json'].every((f) => fs.existsSync(path.join(path.dirname(config), 'plugins', 'fam-office', f)))
+  try { listed = ((c) => [...(c.plugin ?? []), ...(c.plugins ?? [])])(JSON.parse(fs.readFileSync(config, 'utf8'))).includes('./plugins/ocm-office') } catch { /* no config yet */ }
+  const files = ['index.js', 'package.json', 'config.json'].every((f) => fs.existsSync(path.join(path.dirname(config), 'plugins', 'ocm-office', f)))
   const { sessions } = await api('GET', '/api/office/state')
   settings.office_plugin ? ok('Plugin switched on') : fail('Plugin switched off (oc-manager office on)')
   listed && files ? ok(`Plugin installed next to ${config}`) : fail('Plugin not in the OpenCode config (oc-manager sync)')
   console.log(dim(`  ${sessions.length} session(s) in the office right now. OpenCode loads the plugin when it starts.`))
-  if (process.env.FAM_OFFICE?.toLowerCase() === 'off') fail('FAM_OFFICE=off is set in this terminal')
+  if ((process.env.OCM_OFFICE ?? process.env.FAM_OFFICE)?.toLowerCase() === 'off') fail('OCM_OFFICE=off is set in this terminal')
   return settings.office_plugin && listed && files ? 0 : 1
 }
 
@@ -90,7 +99,7 @@ async function officeDemo() {
   const send = async (type, session, extra = {}) => {
     const res = await fetch(`http://127.0.0.1:${PORT}/office/events`, {
       method: 'POST', signal: AbortSignal.timeout(5000),
-      headers: { authorization: `Bearer ${env.FAM_API_TOKEN}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${env.OCM_API_TOKEN}`, 'content-type': 'application/json' },
       body: JSON.stringify({ v: 1, src, events: [{ seq: ++seq, ts: Date.now(), type, session, ...extra }] }),
     })
     if (!res.ok) throw new Error(`/office/events: HTTP ${res.status}`)
@@ -122,7 +131,7 @@ async function officeArgs(given, childEnv) {
   const file = path.join(ROOT, 'data', 'claude-settings.json')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, `${JSON.stringify(officeSettings(process.execPath, path.join(ROOT, 'scripts', 'claude-hook.mjs')), null, 2)}\n`)
-  Object.assign(childEnv, { FAM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, FAM_API_TOKEN: env.FAM_API_TOKEN })
+  Object.assign(childEnv, { OCM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, OCM_API_TOKEN: env.OCM_API_TOKEN })
   return ['--settings', file]
 }
 
@@ -137,11 +146,11 @@ async function windowsOfficeEnv() {
   fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`)
   const windows = spawnSync('wslpath', ['-w', file], { encoding: 'utf8' }).stdout?.trim()
   if (!windows) return {}
-  return { FAM_CLAUDE_SETTINGS: windows, FAM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, FAM_API_TOKEN: env.FAM_API_TOKEN }
+  return { OCM_CLAUDE_SETTINGS: windows, OCM_OFFICE_URL: `http://127.0.0.1:${PORT}/office/events`, OCM_API_TOKEN: env.OCM_API_TOKEN }
 }
 
 function storeArgs() {
-  const dir = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
+  const dir = path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
   const file = path.join(dir, 'claude-mcp.json')
   let mcp = []
   try { mcp = mcpArgs(file, fs.readFileSync(file, 'utf8')) } catch { /* nothing installed yet */ }
@@ -150,7 +159,7 @@ function storeArgs() {
 
 /** Where this install lives, for the launchers the dashboard offers. No secrets. */
 function rememberApp() {
-  const dir = path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
+  const dir = path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
   const info = { dir: ROOT, node: process.execPath, distro: process.env.WSL_DISTRO_NAME || '' }
   try { fs.writeFileSync(path.join(dir, 'app.json'), `${JSON.stringify(info)}\n`) } catch { /* the folder appears with the first sync */ }
 }
@@ -179,7 +188,7 @@ async function claude() {
     console.log('  1. Help > Troubleshooting > Enable developer mode')
     console.log('  2. Developer > Configure third-party inference > Gateway')
     console.log(`  3. Gateway base URL   ${cyan(PROXY_FOR_CLAUDE)}`)
-    console.log(`  4. Gateway API key    the value of FAM_API_TOKEN in ${path.join(ROOT, '.env')}`)
+    console.log(`  4. Gateway API key    the value of OCM_API_TOKEN in ${path.join(ROOT, '.env')}`)
     console.log(dim('\n  Add the Claude model IDs shown by the dashboard if the app asks for a model list.\n'))
     return 0
   }
@@ -195,19 +204,22 @@ async function claude() {
   const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
   if (choice.error) { fail(choice.error); return 2 }
   if (forLauncher) {
-    const wanted = { ...claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice }), ...(await windowsOfficeEnv()) }
-    for (const [name, value] of Object.entries(wanted)) console.log(`FAMENV|${name}|${value}`)
+    const wanted = { ...claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.OCM_API_TOKEN, choice }), ...(await windowsOfficeEnv()) }
+    for (const [name, value] of Object.entries(wanted)) {
+      console.log(`OCMENV|${name}|${value}`)
+      console.log(`FAMENV|${name.replace(/^OCM_/, 'FAM_')}|${value}`)   // for launchers saved before 0.4.0
+    }
     return 0
   }
   console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OC Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
-  const bin = process.env.FAM_CLAUDE_BIN || 'claude'
-  const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.FAM_API_TOKEN, choice })
+  const bin = process.env.OCM_CLAUDE_BIN || process.env.FAM_CLAUDE_BIN || 'claude'
+  const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.OCM_API_TOKEN, choice })
   const claudeArgs = [...(await officeArgs(own.rest, childEnv)), ...storeArgs(), ...own.rest]
   const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', bin, ...claudeArgs]] : [bin, claudeArgs]
   const child = spawnSync(cmd, args, { stdio: 'inherit', env: childEnv })
   if (child.error?.code === 'ENOENT') {
-    fail("Claude Code was not found. Install it (https://code.claude.com/docs/en/setup) or set FAM_CLAUDE_BIN to its path.")
+    fail("Claude Code was not found. Install it (https://code.claude.com/docs/en/setup) or set OCM_CLAUDE_BIN to its path.")
     return 127
   }
   return child.status ?? 1
@@ -235,7 +247,7 @@ async function applyUpdate(before) {
     for (const f of ['fam.db', 'fam.db-wal', 'fam.db-shm']) if (fs.existsSync(path.join(ROOT, 'data', f))) fs.copyFileSync(path.join(ROOT, 'data', f), path.join(dir, f))
     ok(`Database copied to ${dir}`)
   }
-  if (compose('up', '-d', '--build', '--wait')) { fail('The update could not be built or started (see above). Your data is untouched; the copy is in backups/.'); return 1 }
+  if (up('--build')) { fail('The update could not be built or started (see above). Your data is untouched; the copy is in backups/.'); return 1 }
   writeState(ROOT)
   ok(`Updated to ${version}. The database was migrated automatically.`)
   const news = whatsNew(ROOT, before?.version)
@@ -247,17 +259,33 @@ async function applyUpdate(before) {
   return 0
 }
 
+/** 0.4.0 rename (see rename-migration.mjs): before the containers start, so they read the new names. */
+function migrateNames() {
+  const r = migrateBeforeStart({ root: ROOT, host: HOST, ok, warn, title: (t) => console.log(`\n${bold(t)}`) })
+  if (r.changed) env = readEnv()
+  return r
+}
+
+/** Once the new containers are healthy: the old images go, and OpenCode has to be restarted to read the new names. */
+function afterStart(renamed) {
+  const images = removeLegacyImages()
+  if (images.length) ok(`Old images removed: ${images.join(', ')}`)
+  if (renamed.changed) console.log(yellow('\n  Close your terminals and restart OpenCode (and Claude Code) so they read the new names.\n'))
+}
+
 const COMMANDS = {
   start: ['Start the proxy and the dashboard (installs it the first time, applies an update), then show a summary', async () => {
-    if (!env.FAM_MASTER_KEY) {   // never installed here: the installer sets it up and starts it
+    if (!env.OCM_MASTER_KEY) {   // never installed here: the installer sets it up and starts it
       console.log(`${bold('OC Manager is not installed yet.')} Starting the installer...\n`)
       return sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])
     }
+    const renamed = migrateNames()
     ensureDirs()
     const before = readState(ROOT)
     if (!before || before.code !== fingerprint(ROOT)) {
       if (await applyUpdate(before)) return 1
-    } else if (compose('up', '-d', '--wait')) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
+    } else if (up()) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
+    afterStart(renamed)
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -285,23 +313,23 @@ const COMMANDS = {
   describe: ['Show URLs, containers and whether every requirement is installed', async () => {
     const up = await serverUp()
     console.log(`\n${bold('OC Manager')}\n`)
-    console.log(`  Status      ${up ? green('● running') : yellow(env.FAM_MASTER_KEY ? '○ stopped (oc-manager start)' : '○ not installed (run the installer)')}`)
+    console.log(`  Status      ${up ? green('● running') : yellow(env.OCM_MASTER_KEY ? '○ stopped (oc-manager start)' : '○ not installed (run the installer)')}`)
     console.log(`  Dashboard   ${cyan(DASHBOARD)}`)
     console.log(`  Proxy       http://127.0.0.1:${PORT}/v1`)
     console.log(`  Folder      ${ROOT}`)
     console.log(`  Data        ${path.join(ROOT, 'data')}`)
-    console.log(`  Projects    ${env.FAM_PROJECTS_DIR || 'not set (bundles are global only; oc-manager setup to choose one)'}`)
-    console.log(`  OpenCode    ${path.join(env.FAM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'opencode.json')}`)
+    console.log(`  Projects    ${env.OCM_PROJECTS_DIR || 'not set (bundles are global only; oc-manager setup to choose one)'}`)
+    console.log(`  OpenCode    ${path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'opencode.json')}`)
     const ps = spawnSync('docker', ['compose', 'ps', '--format', '{{.Service}}: {{.Status}}'], { cwd: ROOT, encoding: 'utf8', env: composeEnv })
     console.log(`\n${bold('Containers')}`)
     console.log(ps.stdout?.trim() ? ps.stdout.trim().split('\n').map((l) => `  ${l}`).join('\n') : dim('  none running'))
     console.log(`\n${bold('Requirements')}`)
-    const found = await checks({ ports: [PORT, env.FAM_DASHBOARD_PORT || '8788'], running: up })
+    const found = await checks({ ports: [PORT, env.OCM_DASHBOARD_PORT || '8788'], running: up })
     printChecks(found)
     return printFixes(found) ? 0 : 1
   }],
   open: ['Open the dashboard in your browser', () => openUrl(DASHBOARD)],
-  password: ['Set or reset the dashboard password  [user]', () => sh('docker', ['exec', '-it', 'fam-backend', 'python', '-m', 'app.cli', 'set-password', rest[0] || 'admin'])],
+  password: ['Set or reset the dashboard password  [user]', () => compose('exec', 'backend', 'python', '-m', 'app.cli', 'set-password', rest[0] || 'admin')],
   sync: ['Rewrite the OpenCode config (then restart OpenCode)', async () => {
     if (needsSetup()) return 1
     const r = await api('POST', '/api/opencode/sync')
@@ -313,8 +341,8 @@ const COMMANDS = {
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1
-    const name = `fam-backup-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.enc`
-    if (sh('docker', ['exec', '-w', '/srv/backend', 'fam-backend', 'python', '-m', 'app.cli', 'backup', `/data/${name}`], { stdio: 'ignore' })) {
+    const name = `ocm-backup-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.enc`
+    if (sh('docker', ['compose', 'exec', '-T', '-w', '/srv/backend', 'backend', 'python', '-m', 'app.cli', 'backup', `/data/${name}`], { stdio: 'ignore' })) {
       fail('Backup failed: is it running? (oc-manager start)'); return 1
     }
     fs.mkdirSync(path.join(ROOT, 'backups'), { recursive: true })
@@ -322,7 +350,7 @@ const COMMANDS = {
     fs.renameSync(path.join(ROOT, 'data', name), target)
     try { fs.chmodSync(target, 0o600) } catch { /* Windows */ }
     ok(`Backup written: ${target}`)
-    console.log(dim('  Only readable with your FAM_MASTER_KEY.'))
+    console.log(dim('  Only readable with your OCM_MASTER_KEY.'))
     return 0
   }],
   restore: ['Restore a backup  <file> [--replace]', () => {
@@ -331,7 +359,7 @@ const COMMANDS = {
     compose('stop', 'backend')
     const code = compose('run', '--rm', '--no-deps', '-v', `${file}:/tmp/backup.enc:ro`, 'backend', 'python', '-m', 'app.cli', 'restore',
       '/tmp/backup.enc', ...rest.slice(1).filter((a) => a === '--replace'))
-    compose('up', '-d', '--wait')
+    up()
     return code
   }],
   office: ['Office tab  status | on | off | demo', async () => {
@@ -343,9 +371,13 @@ const COMMANDS = {
   }],
   update: ['Download the latest version (git pull) and apply it', async () => {
     if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) { fail('git pull failed: see above. Nothing was changed.'); return 1 }
+    const renamed = migrateNames()
     ensureDirs()
-    if (readState(ROOT)?.code === fingerprint(ROOT)) { ok(`Already up to date (version ${currentVersion(ROOT)}).`); return compose('up', '-d', '--wait') }
-    return applyUpdate(readState(ROOT))
+    const code = readState(ROOT)?.code === fingerprint(ROOT)
+      ? (ok(`Already up to date (version ${currentVersion(ROOT)}).`), up())
+      : await applyUpdate(readState(ROOT))
+    if (!code) afterStart(renamed)
+    return code
   }],
   setup: ['Run the installer (first install, reconfigure)', () =>
     sh(process.execPath, [path.join(ROOT, 'scripts', 'install-oc-manager.mjs'), ...rest])],

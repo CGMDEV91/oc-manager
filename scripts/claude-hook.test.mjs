@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import http from 'node:http'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { eventsFor } from './claude-hook.mjs'
+import { envOf, eventsFor } from './claude-hook.mjs'
 
 const SID = '11111111-2222-3333-4444-555555555555'
 const input = (hook_event_name, extra = {}) => ({ session_id: SID, hook_event_name, cwd: '/home/SECRET', transcript_path: '/SECRET', ...extra })
@@ -62,9 +62,9 @@ test('run as a hook: posts to this computer only, prints nothing, always exits 0
     p.on('close', (code) => resolve({ code, out }))
     p.stdin.end(stdin)
   })
-  const env = { FAM_OFFICE_URL: `http://127.0.0.1:${server.address().port}/office/events`, FAM_API_TOKEN: 't' }
-  for (const [e, stdin] of [[env, JSON.stringify(input('Stop'))], [env, 'not json'], [{ ...env, FAM_OFFICE: 'off' }, JSON.stringify(input('Stop'))],
-    [{ ...env, FAM_OFFICE_URL: 'http://example.com/office/events' }, JSON.stringify(input('Stop'))]]) {
+  const env = { OCM_OFFICE_URL: `http://127.0.0.1:${server.address().port}/office/events`, OCM_API_TOKEN: 't' }
+  for (const [e, stdin] of [[env, JSON.stringify(input('Stop'))], [env, 'not json'], [{ ...env, OCM_OFFICE: 'off' }, JSON.stringify(input('Stop'))],
+    [{ ...env, OCM_OFFICE_URL: 'http://example.com/office/events' }, JSON.stringify(input('Stop'))]]) {
     assert.deepEqual(await run(e, stdin), { code: 0, out: '' })
   }
   server.close()
@@ -72,4 +72,10 @@ test('run as a hook: posts to this computer only, prints nothing, always exits 0
   assert.equal(got[0].auth, 'Bearer t')
   assert.equal(got[0].body.client, 'claude-code')
   assert.match(got[0].body.src, /^[0-9a-f]{8}$/)
+})
+
+test('reads the names from before 0.4.0 when the new ones are missing (launchers saved by an older version)', () => {
+  assert.equal(envOf({ FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'old')
+  assert.equal(envOf({ OCM_API_TOKEN: 'new', FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'new')
+  assert.equal(envOf({}, 'OFFICE'), undefined)
 })

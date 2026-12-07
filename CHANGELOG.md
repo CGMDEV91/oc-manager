@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.4.0 - New names: OCM instead of FAM
+
+- The app's own names now start with OCM: the `.env` settings (`OCM_MASTER_KEY`, `OCM_API_TOKEN`...), the token variable OpenCode reads, and the containers `ocm-backend` and `ocm-frontend`.
+- Nothing to do by hand: the first `oc-manager start` after the update renames the settings (same values, so your keys and backups stay readable), keeps a copy of the old `.env` in `backups/`, adds `OCM_API_TOKEN` where OpenCode reads it, and replaces the old containers and images.
+- Close your terminals and restart OpenCode and Claude Code afterwards. Launchers saved before this version keep working.
+- Model groups in OpenCode keep their names (`fam-claude`, `fam-openai`, `fam-openrouter`), so your agents and choices still find them.
+
 ## 0.3.2 - Smaller office on desktop
 
 - On desktop the office is at most as wide as the pet's care window. Phones and tablets use the whole width.

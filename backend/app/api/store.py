@@ -18,7 +18,7 @@ from app.services import library, mcp_store, opencode_sync
 from app.services.store_categories import Category
 from app.utils import as_utc
 
-logger = logging.getLogger("fam.store")
+logger = logging.getLogger("ocm.store")
 router = APIRouter(prefix="/api/store", tags=["store"], dependencies=[Depends(require_admin)])
 
 Targets = list[Literal["opencode", "claude-code"]]

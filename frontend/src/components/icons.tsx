@@ -54,11 +54,11 @@ export function Logo({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
       <defs>
-        <linearGradient id="fam-logo" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="ocm-logo" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--accent)" /><stop offset="1" stopColor="var(--accent-2)" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx="11" fill="url(#fam-logo)" />
+      <rect width="40" height="40" rx="11" fill="url(#ocm-logo)" />
       <path d="M12 26V14l8 6 8-6v12" fill="none" stroke="var(--accent-ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx="20" cy="29" r="2" fill="var(--accent-ink)" />
     </svg>

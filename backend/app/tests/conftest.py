@@ -20,8 +20,8 @@ PRICING = "https://pricing.test/pricing.md.txt"
 KEY_PERSONAL = "AIzaSyFAKEpersonal000000000000000000001"
 KEY_WORK = "AQ.FAKEwork_____0000000000000000000000000002"
 KEY_PAID = "AIzaSyFAKEpaid0000000000000000000000000003"
-API_TOKEN = "fam-test-api-token-123456"
-ADMIN_TOKEN = "fam-test-admin-token-654321"
+API_TOKEN = "ocm-test-api-token-123456"
+ADMIN_TOKEN = "ocm-test-admin-token-654321"
 MASTER_KEY = Fernet.generate_key().decode()
 
 

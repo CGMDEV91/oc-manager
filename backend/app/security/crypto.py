@@ -17,7 +17,7 @@ class CredentialCipher:
             self._fernet = Fernet(master_key.encode())
         except (ValueError, TypeError) as exc:  # pragma: no cover - message only
             raise CryptoError(
-                "FAM_MASTER_KEY must be a Fernet key. Generate one with: "
+                "OCM_MASTER_KEY must be a Fernet key. Generate one with: "
                 "python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
             ) from exc
         self._mac_key = hashlib.sha256(b"fam-fingerprint:" + master_key.encode()).digest()
@@ -30,7 +30,7 @@ class CredentialCipher:
         try:
             secret = self._fernet.decrypt(token.encode()).decode()
         except InvalidToken as exc:
-            raise CryptoError("Cannot decrypt credential: wrong FAM_MASTER_KEY or corrupted data") from exc
+            raise CryptoError("Cannot decrypt credential: wrong OCM_MASTER_KEY or corrupted data") from exc
         register_secret(secret)
         return secret
 

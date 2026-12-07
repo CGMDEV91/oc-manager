@@ -14,8 +14,8 @@ def test_client_is_detected_from_our_header_then_the_user_agent():
     assert clients.detect({"user-agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.23"}) == "opencode"
     assert clients.detect({"user-agent": "opencode/latest/2.4.5/cli"}) == "opencode"
     assert clients.detect({"user-agent": "claude-cli/2.1.335 (external, sdk-cli)"}) == "claude-code"
-    assert clients.detect({"x-fam-client": "claude-code", "user-agent": "node"}) == "claude-code"
-    assert clients.detect({"x-fam-client": "<script>", "user-agent": "curl/8"}) == "other"
+    assert clients.detect({"x-ocm-client": "claude-code", "user-agent": "node"}) == "claude-code"
+    assert clients.detect({"x-ocm-client": "<script>", "user-agent": "curl/8"}) == "other"
     assert clients.detect({}) == "other"
 
 

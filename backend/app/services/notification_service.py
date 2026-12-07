@@ -17,7 +17,7 @@ from app.models import Account, Notification, NotificationKind, Severity
 from app.security.redaction import redact
 from app.services import ui_settings
 
-logger = logging.getLogger("fam.notifications")
+logger = logging.getLogger("ocm.notifications")
 
 
 class Notifier(Protocol):
@@ -25,7 +25,7 @@ class Notifier(Protocol):
 
 
 class WebhookNotifier:
-    """POSTs the notification as JSON. Prepared but disabled unless FAM_WEBHOOK_ENABLED=true."""
+    """POSTs the notification as JSON. Prepared but disabled unless OCM_WEBHOOK_ENABLED=true."""
 
     def __init__(self, url: str, enabled: bool = False, timeout_s: float = 5.0):
         self.url, self.enabled, self.timeout_s = url, enabled and bool(url), timeout_s

@@ -22,7 +22,7 @@ from app.services.passthrough import anthropic_error, to_anthropic
 from app.services.proxy import Proxy, Target
 from app.services.usage_tracker import UsageRecord, usage_from_openai
 
-logger = logging.getLogger("fam.bridge")
+logger = logging.getLogger("ocm.bridge")
 
 PROVIDERS = ("gemini", "openrouter", "openai")
 _STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "tool_use", "content_filter": "refusal"}

@@ -2,7 +2,7 @@
 // a settings file of our own. No file of Claude Code is read or changed, and the token is never written (ADR-027/028).
 import { HOOK_EVENTS } from './claude-hook.mjs'
 
-export const CLIENT_HEADER = 'X-FAM-Client: claude-code'
+export const CLIENT_HEADER = 'X-OCM-Client: claude-code'
 const SECTION = 'Claude'
 const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable']
 
@@ -54,7 +54,7 @@ export function choose(aliases, { account = null, model = null, bridge = false }
 export function claudeEnv(base, { url, token, choice }) {
   const env = { ...base }
   delete env.ANTHROPIC_API_KEY   // a personal key must not travel to the proxy
-  const headers = (base.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((h) => h && !/^x-fam-client:/i.test(h))
+  const headers = (base.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((h) => h && !/^x-(ocm|fam)-client:/i.test(h))
   Object.assign(env, {
     ANTHROPIC_BASE_URL: url,
     ANTHROPIC_AUTH_TOKEN: token,

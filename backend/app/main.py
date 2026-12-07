@@ -32,7 +32,7 @@ from app.services.anthropic_bridge import Bridge
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
 
-logger = logging.getLogger("fam")
+logger = logging.getLogger("ocm")
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -90,7 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                       allow_headers=["content-type", "x-fam-csrf"])
+                       allow_headers=["content-type", "x-ocm-csrf", "x-fam-csrf"])
 
     hosts = [*settings.allowed_hosts, settings.dashboard_host, urlsplit(settings.public_base_url).hostname or "127.0.0.1"]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
@@ -128,7 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(ProxyAuthError)
     async def _proxy_auth(request: Request, __: ProxyAuthError):
         if request.url.path.startswith("/anthropic/"):
-            return anthropic_error(401, "Invalid local token. Check FAM_API_TOKEN in OpenCode's environment.",
+            return anthropic_error(401, "Invalid local token. Check OCM_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
                                    "authentication_error")
         return proxy_auth_response()
 
