@@ -87,6 +87,7 @@ describe('the Usage page: Claude and OpenCode apart', () => {
     const openRow = within(openSide).getAllByText('Router')[0].closest('tr')!
     expect(openRow.textContent).toContain('also Claude Code')
     expect(openRow.textContent).not.toContain('nvidia/nemotron:free')
+    expect(within(openSide).getByText('nvidia/nemotron:free').closest('tr')!.textContent).toContain('also Claude Code')   // By model too
     expect(within(claudeSide).getByText('Team Claude').closest('tr')!.textContent).toContain('also OpenCode')
   })
 

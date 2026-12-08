@@ -119,6 +119,16 @@ type Client = 'opencode' | 'claude-code'
 const OTHER_APP: Record<Client, Client> = { opencode: 'claude-code', 'claude-code': 'opencode' }
 const appLabel = (c: Client) => APPS.find((a) => a.key === c)!.label
 
+/** Marks a row the other app used too: its numbers are in that app's section. Nothing when it did not. */
+function AlsoChip({ app, t }: { app: Client; t: ReturnType<typeof pick> }) {
+  if (t.requests <= 0) return null
+  return (
+    <span className="chip flex-none !inline-flex items-center gap-1.5 !font-medium" title={`${appLabel(app)} also used this: ${fmtNum(t.requests)} requests, ${fmtNum(tokens(t))} tokens. They are in the ${app === 'opencode' ? 'OpenCode' : 'Claude'} section.`}>
+      <span className="inline-block h-2 w-2 flex-none rounded-full" style={{ background: APPS.find((x) => x.key === app)!.color }} />also {appLabel(app)}
+    </span>
+  )
+}
+
 /** One row per account for the period and app chosen: what it spent and on which models. The live state of each
  *  account (quota, status) is on the Overview; the whole story of one is in its detail. An account the other app used
  *  too says so: its numbers are in the other section. */
@@ -136,11 +146,7 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
               <span className="whitespace-nowrap font-semibold">{a.display_name}</span>
               {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
               <Status value={a.enabled ? a.status : 'disabled'} />
-              {also.requests > 0 && (
-                <span className="chip flex-none !inline-flex items-center gap-1.5 !font-medium" title={`${appLabel(other)} also used this account: ${fmtNum(also.requests)} requests, ${fmtNum(tokens(also))} tokens. They are in the ${other === 'opencode' ? 'OpenCode' : 'Claude'} section.`}>
-                  <span className="inline-block h-2 w-2 flex-none rounded-full" style={{ background: APPS.find((x) => x.key === other)!.color }} />also {appLabel(other)}
-                </span>
-              )}
+              <AlsoChip app={other} t={also} />
             </div>
           </td>
           <td>
@@ -174,7 +180,7 @@ function ModelTable({ live, models, period, app }: { live: Live; models: Live['m
         const mt = pick(m, period, app)
         return (
           <tr key={m.model}>
-            <td className="mono whitespace-nowrap">{m.model}</td>
+            <td><div className="flex flex-wrap items-center gap-2"><span className="mono whitespace-nowrap">{m.model}</span><AlsoChip app={OTHER_APP[app]} t={pick(m, period, OTHER_APP[app])} /></div></td>
             <td>{m.accounts.length ? m.accounts.map((id) => <span key={id} className="chip mr-1">{name(id)}</span>) : <span className="muted">none now</span>}</td>
             <td className="num text-right">{fmtNum(mt.requests)}</td>
             <td className="num text-right">{fmtNum(tokens(mt))}</td>
