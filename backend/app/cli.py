@@ -17,12 +17,13 @@ from app.services import backup
 
 def _set_password(username: str) -> int:
     if sys.stdin.isatty():
+        print("No strength rule is forced: protecting your local environment is up to you.")
         password = getpass.getpass("New password: ")
         if password != getpass.getpass("Repeat password: "):
             print("Passwords do not match")
             return 1
     else:
-        password = sys.stdin.readline().rstrip("\n")
+        password = sys.stdin.readline().rstrip("\r\n")
     try:
         sessions.set_password(username, password)
     except ValueError as exc:

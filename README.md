@@ -68,6 +68,8 @@ Windows (PowerShell or cmd):
 .\install-oc-manager.cmd
 ```
 
+It asks for your dashboard **user name** (press Enter to keep `[admin]`) and a **password**, typed twice. No strength rule is forced: protecting your local environment is up to you, so choose a long, unique one, above all if you will use [Remote access](#-remote-access).
+
 **3. Open the dashboard and add your keys**
 
 When it finishes, open **http://oc-manager.localhost:8788**, log in, and go to **Accounts → Add account**. Then **restart OpenCode** and type `/models`.

@@ -2,6 +2,10 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.10.2 - Choose your dashboard user
+
+- The installer asks for the dashboard user name, with `[admin]` shown as the default (press Enter to keep it), then the password twice. It says plainly that no strength rule is forced: protecting your local environment is up to you.
+
 ## 0.10.1 - Sharper cards, clearer limits
 
 - Remote access: the dashboard opens at `/dashboard/` on the website, so its home page stays reachable while you are connected, with **Open my dashboard** and **Disconnect**. On phones, the token and sign-in fields no longer zoom the page.

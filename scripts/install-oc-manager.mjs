@@ -11,6 +11,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
+import { DEFAULT_USER, PASSWORD_NOTICE, passwordProblem, userName } from './dashboard-account.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, writeState } from './version.mjs'
@@ -39,9 +40,10 @@ const banner = (title) => console.log(cyan(`╭${'─'.repeat(title.length + 4)}
 function ask(question, { def = '', secret = false } = {}) {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true })
-    const prompt = `  ${cyan('?')} ${question}${def ? dim(` [${def}]`) : ''}: `
+    const prompt = `  ${cyan('?')} ${question}${def ? ` ${cyan(`[${def}]`)}` : ''}: `
     if (secret) rl._writeToOutput = (s) => { if (s.includes(question)) process.stdout.write(s) }
-    rl.question(prompt, (a) => { rl.close(); if (secret) process.stdout.write('\n'); resolve(a.trim() || def) })
+    // A password is kept exactly as typed.
+    rl.question(prompt, (a) => { rl.close(); if (secret) process.stdout.write('\n'); resolve(secret ? a : a.trim() || def) })
   })
 }
 const confirm = async (q, def = true) => /^y/i.test(await ask(`${q} (y/n)`, { def: def ? 'y' : 'n' }))
@@ -382,20 +384,28 @@ async function main() {
   writeState(ROOT)   // oc-manager start rebuilds only when the code changes after this
   env = readEnv()
 
-  step('Dashboard administrator')
+  step('Dashboard user')
   // Without a user nobody can log in, so on a first install the password is not optional.
   const me = await fetch(`http://127.0.0.1:${port()}/api/auth/me`).then((r) => r.json()).catch(() => null)
   const firstUser = Boolean(me?.detail?.setup_required)
   let user = ''
-  if (firstUser || await confirm('Change the dashboard password?', false)) {
-    console.log(dim('  You will log in to the dashboard with this user and password.'))
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const name = await ask('Administrator user name', { def: 'admin' })
-      const set = spawnSync('docker', ['compose', 'exec', 'backend', 'python', '-m', 'app.cli', 'set-password', name], { cwd: ROOT, stdio: 'inherit' })
-      if (set.status === 0) { user = name; break }
-      warn('The password was not saved, try again')
+  if (firstUser || await confirm('Change the dashboard user or password?', false)) {
+    console.log(dim('  You will log in to the dashboard with this user name and password.'))
+    console.log(dim(`  Press Enter to keep the suggested name [${DEFAULT_USER}], or type your own.`))
+    for (let attempt = 0; attempt < 3 && !user; attempt++) {
+      const name = userName(await ask('Dashboard user name', { def: DEFAULT_USER }))
+      if (!name) { warn('Use only letters, digits and . _ - @ (up to 64 characters)'); continue }
+      for (const line of PASSWORD_NOTICE) console.log(yellow(`  ${line}`))
+      const password = await ask('Password', { secret: true })
+      const problem = passwordProblem(password, await ask('Repeat the password', { secret: true }))
+      if (problem) { warn(`${problem}, try again`); continue }
+      // The password goes through stdin, never on a command line.
+      const set = spawnSync('docker', ['compose', 'exec', '-T', 'backend', 'python', '-m', 'app.cli', 'set-password', name],
+        { cwd: ROOT, input: `${password}\n`, stdio: ['pipe', 'inherit', 'inherit'] })
+      if (set.status === 0) user = name
+      else warn('The password was not saved, try again')
     }
-    user ? ok(`Administrator '${user}' ready`) : warn('No password set. Run later: oc-manager password')
+    user ? ok(`Dashboard user '${user}' ready`) : warn('No password set. Run later: oc-manager password [user]')
   } else ok('Dashboard user already configured')
 
   const admin = env.OCM_ADMIN_TOKEN
