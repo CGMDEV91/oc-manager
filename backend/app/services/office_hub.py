@@ -14,6 +14,7 @@ SESSION_TTL_S = 2 * 60   # unused this long, a session leaves; the plugin pings 
 HOOK_BUSY_TTL_S = 15 * 60   # Claude Code hooks cannot ping: a working or waiting session may be silent this long
 CLAUDE_QUIET_S = 45   # "thinking" means a request to the model; with none for this long, Claude Code was closed (Ctrl+C)
 MAX_SESSIONS = 100
+PROXIED_CLAUDE = "fam-claude"   # provider the hook reports for sessions started by `oc-manager claude`
 BLOCKED_RECHECK_S = 60
 MAX_SOURCES = 200
 RING_SIZE = 500
@@ -189,8 +190,10 @@ class OfficeHub:
         now = self.clock()
         # A Claude Code closed with Ctrl+C never says goodbye: thinking with no request to the model is not thinking.
         quiet = self.claude_requests == 0 and now - self.claude_last > CLAUDE_QUIET_S
-        for state in [s for s in self.sessions.values() if quiet and s.client == "claude-code" and s.busy
-                      and not s.tool and not s.skill and not s.wait and now - s.seen > CLAUDE_QUIET_S]:
+        # Only for sessions whose requests go through this proxy: the user's own Claude Code (subscription) talks to
+        # Anthropic directly, so a long think shows no request here and must not send it away.
+        for state in [s for s in self.sessions.values() if quiet and s.client == "claude-code" and s.provider == PROXIED_CLAUDE
+                      and s.busy and not s.tool and not s.skill and not s.wait and now - s.seen > CLAUDE_QUIET_S]:
             self._end(state.session)
         limit = now - SESSION_TTL_S
         for state in [s for s in self.sessions.values() if s.seen < limit]:

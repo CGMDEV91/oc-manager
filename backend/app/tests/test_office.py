@@ -445,7 +445,8 @@ def test_a_claude_code_closed_while_thinking_leaves_soon():
     """Ctrl+C ends Claude Code without its last hooks; no request to the model means it is not thinking."""
     now = [0.0]
     hub = OfficeHub(clock=lambda: now[0])
-    hub.ingest("a", [{**event(1, session="cc"), "client": "claude-code"}])
+    hub.ingest("a", [{**event(1, "usage", session="cc", provider="fam-claude", model="m"), "client": "claude-code"},
+                     {**event(2, session="cc"), "client": "claude-code"}])
     hub.claude_request(True)
     now[0] = 100
     assert len(hub.snapshot()["sessions"]) == 1   # a slow answer is still on its way
@@ -454,6 +455,17 @@ def test_a_claude_code_closed_while_thinking_leaves_soon():
     assert len(hub.snapshot()["sessions"]) == 1
     now[0] = 150
     assert hub.snapshot()["sessions"] == []
+
+
+def test_the_own_claude_code_keeps_thinking_without_requests_through_the_proxy():
+    """The user's own Claude Code talks to Anthropic directly: a long think must not send it away."""
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest("a", [{**event(1, "usage", session="own", provider="claude-subscription", model="m"), "client": "claude-code"},
+                     {**event(2, session="own"), "client": "claude-code"},
+                     {**event(3, session="old"), "client": "claude-code"}])   # provider unknown (plugin loaded mid-session)
+    now[0] = 600
+    assert len(hub.snapshot()["sessions"]) == 2
 
 
 def test_the_proxy_tells_the_office_when_a_claude_request_ends(client):
