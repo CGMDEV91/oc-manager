@@ -23,7 +23,7 @@ def logged(client):
 def test_login_cookie_flags_and_session(client, logged):
     cookie = logged.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "path=/api" in cookie
-    assert client.get("/api/auth/me").json() == {"username": "admin"}
+    assert client.get("/api/auth/me").json() == {"username": "admin", "remote": False}
     assert client.get("/api/accounts").status_code == 200
     client.post("/api/auth/logout", headers=CSRF)
     assert client.get("/api/accounts").status_code == 401

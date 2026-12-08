@@ -16,6 +16,7 @@ import Store from './pages/Store'
 import Summary from './pages/Summary'
 import Guides from './pages/Guides'
 import Usage from './pages/Usage'
+import { RemoteConnection } from './components/RemoteConnection'
 import { api, ApiError, setUnauthorizedHandler } from './services/api'
 
 const PAGES = {
@@ -63,8 +64,8 @@ export function Backdrop() {
   )
 }
 
-function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate }: {
-  page: PageKey; collapsed: boolean; onToggle: () => void; unread: number; user: string; onLogout: () => void; onNavigate: () => void
+function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate, remote }: {
+  page: PageKey; collapsed: boolean; onToggle: () => void; unread: number; user: string; onLogout: () => void; onNavigate: () => void; remote: boolean
 }) {
   return (
     <aside className={`card flex h-full flex-col rounded-[20px] p-3 transition-[width] duration-300 ${collapsed ? 'w-[72px]' : 'w-[244px]'}`}>
@@ -78,7 +79,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
       <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3">
         {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
         <nav className="flex flex-col gap-1" aria-label="Main">
-          {(Object.keys(PAGES) as PageKey[]).filter((key) => !('hidden' in PAGES[key])).map((key) => (
+          {(Object.keys(PAGES) as PageKey[]).filter((key) => !('hidden' in PAGES[key]) && !(remote && key === 'remote')).map((key) => (
             <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page || (key === 'notifications' && page === 'errors') ? 'page' : undefined}
               className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
               <Icon name={PAGES[key].icon} />
@@ -120,12 +121,17 @@ export default function App() {
   const [theme, toggleTheme] = useTheme()
   const [collapsed, setCollapsed] = useState(() => pref.get('ocm-sidebar') === 'collapsed')
   const [drawer, setDrawer] = useState(false)
+  const [remote, setRemote] = useState(false)   // opened through the website, from outside the computer
 
   const check = useCallback(async () => {
     try {
-      setUser((await api<{ username: string }>('/auth/me')).username)
+      const me = await api<{ username: string; remote?: boolean }>('/auth/me')
+      setRemote(Boolean(me.remote))
+      setUser(me.username)
     } catch (e) {
-      setSetupRequired(Boolean((e as ApiError & { detail?: any }).detail?.setup_required))
+      const detail = (e as ApiError & { detail?: any }).detail
+      setSetupRequired(Boolean(detail?.setup_required))
+      setRemote(Boolean(detail?.remote))
       setUser(null)
     }
   }, [])
@@ -140,21 +146,31 @@ export default function App() {
   useEffect(() => { pref.set('ocm-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
 
   if (user === undefined) return <><Backdrop /><div className="relative grid min-h-screen place-items-center"><Logo size={44} /></div></>
-  if (user === null) return <><Backdrop /><Login setupRequired={setupRequired} onLogin={check} /></>
+  if (user === null) return <><Backdrop />{remote && <RemoteConnection />}<Login setupRequired={setupRequired} remote={remote} onLogin={check} /></>
 
-  const logout = async () => { await api('/auth/logout', 'POST'); setUser(null) }
-  return <Shell {...{ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout }} />
+  const logout = async () => {
+    if (!remote) { await api('/auth/logout', 'POST'); setUser(null); return }
+    // From outside, signing out also leaves the tunnel: back to the website, which says so.
+    await api('/auth/logout', 'POST').catch(() => undefined)
+    location.assign('/__ocm/logout')
+  }
+  return (
+    <>
+      {remote && <RemoteConnection />}
+      <Shell {...{ page: remote && page === 'remote' ? 'summary' : page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout, remote }} />
+    </>
+  )
 }
 
-function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout }: {
+function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer, setDrawer, logout, remote }: {
   page: PageKey; user: string; theme: Theme; toggleTheme: () => void; collapsed: boolean; setCollapsed: (v: boolean) => void
-  drawer: boolean; setDrawer: (v: boolean) => void; logout: () => void
+  drawer: boolean; setDrawer: (v: boolean) => void; logout: () => void; remote: boolean
 }) {
   const unread = useLoad<{ unread: number }>('/notifications/unread-count', 20000).data?.unread ?? 0
   const Current = PAGES[page].component
   const sidebar = (mobile: boolean) => (
     <Sidebar page={page} collapsed={!mobile && collapsed} onToggle={() => setCollapsed(!collapsed)} unread={unread}
-      user={user} onLogout={logout} onNavigate={() => setDrawer(false)} />
+      user={user} onLogout={logout} onNavigate={() => setDrawer(false)} remote={remote} />
   )
   return (
     <>
@@ -176,7 +192,7 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="pill hidden sm:inline-flex"><span className="dot-live" /> Live on 127.0.0.1</span>
+              <span className="pill hidden sm:inline-flex"><span className="dot-live" /> {remote ? 'Remote connection' : 'Live on 127.0.0.1'}</span>
               <a href="#notifications" className="icon-btn relative" aria-label={`Notifications (${unread} unread)`}>
                 <Icon name="bell" size={17} />
                 {unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)]" style={{ background: 'var(--accent)' }} />}

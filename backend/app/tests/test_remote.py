@@ -44,9 +44,9 @@ def test_only_well_formed_requests_are_accepted():
 def test_headers_for_the_dashboard():
     assert p.forwardable([("Connection", "keep-alive, X-Secret"), ("X-Secret", "1"), ("Host", "a"), ("Set-Cookie", "a=1")]) == [("set-cookie", "a=1")]
     out = remote.local_headers([["origin", "https://site.workers.dev"], ["referer", "https://x/"], ["cookie", "a=1"], ["cookie", "b=2"],
-                                ["accept-encoding", "br"], ["x-ocm-csrf", "1"]], "oc-manager.localhost")
+                                ["accept-encoding", "br"], ["x-ocm-csrf", "1"], ["x-ocm-remote", "0"]], "oc-manager.localhost")
     assert out == {"origin": "http://oc-manager.localhost", "cookie": "a=1; b=2", "x-ocm-csrf": "1", "host": "oc-manager.localhost",
-                   "accept-encoding": "identity"}
+                   "accept-encoding": "identity", "x-ocm-remote": "1"}
 
 
 def test_tokens_and_addresses():
@@ -157,6 +157,8 @@ async def test_agent_answers_requests_through_the_relay():
         await ws.send(json.dumps({"t": "req", "id": 5, "enc": "none", "method": "GET", "url": "/ok", "headers": [], "body": False}))
         assert (await answer(ws, 5))[0]["status"] == 201   # the bad one was ignored, the next one answered
 
+        await agent.revoke()
+        assert json.loads(await asyncio.wait_for(ws.recv(), 5)) == {"t": "revoke", "id": 0}
         await agent.apply(False, "", None, None)
         assert agent.status() == {"state": "off", "error": None, "since": None}
 
@@ -227,4 +229,50 @@ def test_secrets_are_stored_encrypted(client, offline):
     with session_scope() as s:
         stored = json.dumps(s.get(AppSetting, "remote").value)
     assert token not in stored and "a-relay-key" not in stored
+    client.put("/api/remote", json={"enabled": False}, headers=ADMIN)
+
+
+# --------------------------------------------------------------------------- browsers connected from outside
+FROM_OUTSIDE = {"x-ocm-remote": "1", "x-ocm-csrf": "1"}
+
+
+def sign_in(client, headers):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "a long test password"}, headers=headers)
+    assert r.status_code == 200
+    return r.headers["set-cookie"].split("ocm_session=")[1].split(";")[0]
+
+
+def test_remote_sessions_are_apart_and_cannot_manage_remote(client, offline):
+    from app.security import sessions
+    sessions.set_password("admin", "a long test password")
+    outside = {**FROM_OUTSIDE, "cookie": f"ocm_session={sign_in(client, FROM_OUTSIDE)}"}
+    local = {"x-ocm-csrf": "1", "cookie": f"ocm_session={sign_in(client, {'x-ocm-csrf': '1'})}"}
+    client.cookies.clear()
+    assert client.get("/api/auth/me", headers=outside).json() == {"username": "admin", "remote": True}
+    assert client.get("/api/auth/me", headers=local).json() == {"username": "admin", "remote": False}
+    assert client.get("/api/auth/me", headers={"x-ocm-remote": "1"}).json()["detail"]["remote"] is True
+    # A session works only the way it was opened.
+    assert client.get("/api/auth/me", headers={"cookie": outside["cookie"]}).status_code == 401
+    assert client.get("/api/auth/me", headers={**FROM_OUTSIDE, "cookie": local["cookie"]}).status_code == 401
+    for method, path in (("GET", "/api/remote"), ("PUT", "/api/remote"), ("GET", "/api/remote/token"), ("POST", "/api/remote/token")):
+        assert client.request(method, path, headers=outside, json={} if method == "PUT" else None).status_code == 403, path
+    assert client.get("/api/remote", headers={**ADMIN, "x-ocm-remote": "1"}).status_code == 403
+    assert client.get("/api/remote", headers=local).status_code == 200
+
+
+@pytest.mark.parametrize("change", ["new token", "turn off", "another website"])
+def test_changing_remote_access_signs_out_the_browsers_outside(client, offline, change):
+    from app.security import sessions
+    sessions.set_password("admin", "a long test password")
+    client.put("/api/remote", json={"enabled": True}, headers=ADMIN)
+    outside = {**FROM_OUTSIDE, "cookie": f"ocm_session={sign_in(client, FROM_OUTSIDE)}"}
+    local = {"cookie": f"ocm_session={sign_in(client, {'x-ocm-csrf': '1'})}"}
+    client.cookies.clear()
+    if change == "new token":
+        client.post("/api/remote/token", headers=ADMIN)
+    else:
+        body = {"enabled": False} if change == "turn off" else {"relay_url": "https://other.workers.dev"}
+        assert client.put("/api/remote", json=body, headers=ADMIN).status_code == 200
+    assert client.get("/api/auth/me", headers=outside).status_code == 401
+    assert client.get("/api/auth/me", headers=local).status_code == 200
     client.put("/api/remote", json={"enabled": False}, headers=ADMIN)

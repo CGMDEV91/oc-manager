@@ -52,12 +52,13 @@ def local_headers(pairs, host: str) -> dict[str, str]:
     """What the dashboard receives: it only answers to its own name, so Host and Origin are its own."""
     out: dict[str, str] = {}
     for name, value in p.forwardable(pairs):
-        if name in ("referer", "accept-encoding"):
+        if name in ("referer", "accept-encoding", "x-ocm-remote"):
             continue
         v = f"http://{host}" if name == "origin" else value
         out[name] = f"{out[name]}{'; ' if name == 'cookie' else ', '}{v}" if name in out else v
     out["host"] = host
     out["accept-encoding"] = "identity"   # bytes pass through as they are
+    out["x-ocm-remote"] = "1"             # the dashboard treats it as remote: no Remote page, sessions of their own
     return out
 
 
@@ -108,8 +109,18 @@ class RemoteAgent:
         self.host = host
         self._transport = transport
         self._task: asyncio.Task | None = None
+        self._ws = None   # the open connection to the website
         self._cfg: tuple[str, str, str | None] | None = None
         self.state, self.error, self.since = "off", None, None
+
+    async def revoke(self) -> None:
+        """Tells the website to forget the browsers connected with the current token. Call before changing it."""
+        ws = self._ws
+        if ws is not None:
+            try:
+                await ws.send(json.dumps({"t": "revoke", "id": 0}))
+            except Exception:
+                pass   # not connected: their dashboard sessions are signed out anyway
 
     def status(self) -> dict:
         return {"state": self.state, "error": self.error, "since": self.since}
@@ -147,6 +158,7 @@ class RemoteAgent:
                 async with connect(agent_url(relay), additional_headers=headers, open_timeout=15, ping_interval=None,
                                    max_size=2 * 1024 * 1024, close_timeout=2) as ws:
                     attempt = 0
+                    self._ws = ws
                     self.state, self.error, self.since = "online", None, datetime.now(timezone.utc).isoformat()
                     log(logger, logging.INFO, "remote_connected", relay=relay)
                     await self._session(ws)
@@ -168,6 +180,8 @@ class RemoteAgent:
                 self.error = f"Cannot reach the website ({type(e).__name__})."
             except Exception as e:  # never let the loop die
                 self.error = f"Unexpected error ({type(e).__name__})."
+            finally:
+                self._ws = None
             self.state, self.since = "connecting", None
             log(logger, logging.WARNING, "remote_disconnected", reason=self.error, retry_s=round(wait))
             attempt += 1

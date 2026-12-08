@@ -336,7 +336,8 @@ Open your dashboard from another computer or your phone, without commands and wi
 How it works: your computer connects out to the website (a Cloudflare Worker) and keeps that connection open. The website passes your browser's requests along it. Only the dashboard goes through; the model proxy that OpenCode and Claude Code use stays on your computer.
 
 - **Two locks:** the token (32 random bytes) and then your dashboard password. Use a strong password.
-- **New token** on the Remote page makes the old one stop working and signs out every browser that used it. **Turn off** closes it at once.
+- **New token**, **Turn off** or another website address sign out every browser connected from outside, which goes back to the website with a notice. Your session on the computer stays.
+- From outside the dashboard has **no Remote page** (the backend refuses it too): remote access is managed only on the computer. Signing out there also closes the website's session.
 - **TLS ends at Cloudflare.** Traffic is encrypted on the way, but Cloudflare passes it along in clear, including your password and what the dashboard shows. If that is not acceptable, leave Remote off.
 - Requests up to 10 MB, 32 at a time. The live Office works; WebSockets are not passed along (the dashboard does not use them).
 

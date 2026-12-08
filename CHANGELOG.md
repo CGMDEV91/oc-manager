@@ -6,6 +6,7 @@
 
 - New **Remote** page: turn on remote access and copy the token. Paste it on the OC Manager website to open your dashboard from any browser or phone. Your dashboard password is still asked. No commands, and no ports opened: this computer connects out to the website.
 - **New token** makes the old one stop working and signs out whoever used it. **Turn off** cuts the connection at once. Only the dashboard is reachable, never the model proxy.
+- From outside there is no Remote page. **New token**, **Turn off** and signing out end the remote session and take the browser back to the website with a notice; if the connection to your computer is lost, the dashboard says so.
 
 ## 0.9.2 - Claude Code through OC Manager, by account and model
 

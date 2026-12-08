@@ -30,6 +30,17 @@ CSRF_HEADER = "x-ocm-csrf"
 # Names before 0.4.0, still accepted so a session or a tab opened before the update keeps working.
 LEGACY_SESSION_COOKIE = "fam_session"
 LEGACY_CSRF_HEADER = "x-fam-csrf"
+# Set by the remote access agent on everything that comes from the website (never taken from the browser).
+REMOTE_HEADER = "x-ocm-remote"
+
+
+def is_remote(request: Request) -> bool:
+    return REMOTE_HEADER in request.headers
+
+
+def require_local(request: Request) -> None:
+    if is_remote(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Remote access can only be managed on the computer itself.")
 
 
 def session_token(request: Request) -> str | None:
@@ -44,7 +55,7 @@ def require_admin(request: Request) -> None:
         if hmac.compare_digest(bearer, settings.admin_token.get_secret_value()):
             return
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
-    if sessions.user_for_token(session_token(request)) is None:
+    if sessions.user_for_token(session_token(request), is_remote(request)) is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not logged in")
     require_csrf_header(request)
 

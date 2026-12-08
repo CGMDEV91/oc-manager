@@ -18,7 +18,7 @@ from app.database import get_db, session_scope
 from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
-from app.security.auth import require_admin, require_proxy_token, session_token
+from app.security.auth import is_remote, require_admin, require_proxy_token, session_token
 from app.services import external_usage, office_progress, pet_care, quota_manager
 from app.services.sections import of_alias
 from app.utils import as_utc, utcnow
@@ -397,7 +397,8 @@ async def state(request: Request):
 async def stream(request: Request):
     cookie = session_token(request)
     # A cookie session can be revoked while the stream is open; the admin token cannot.
-    allowed = (lambda: sessions.user_for_token(cookie) is not None) if cookie else (lambda: True)
+    remote = is_remote(request)
+    allowed = (lambda: sessions.user_for_token(cookie, remote) is not None) if cookie else (lambda: True)
     return StreamingResponse(
         request.app.state.office.stream(request.headers.get("last-event-id"), still_allowed=allowed),
         media_type="text/event-stream", headers={"x-accel-buffering": "no", "cache-control": "no-store"})

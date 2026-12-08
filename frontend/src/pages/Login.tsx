@@ -3,7 +3,7 @@ import { Icon, Logo } from '../components/icons'
 import { ErrorBox, Field } from '../components/ui'
 import { api } from '../services/api'
 
-export default function Login({ setupRequired, onLogin }: { setupRequired: boolean; onLogin: () => void }) {
+export default function Login({ setupRequired, onLogin, remote = false }: { setupRequired: boolean; onLogin: () => void; remote?: boolean }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +45,10 @@ export default function Login({ setupRequired, onLogin }: { setupRequired: boole
           <ErrorBox error={error} />
           <button className="btn btn-primary w-full justify-center py-2.5" disabled={!username || !password || busy}>Log in</button>
         </form>
-        <p className="muted flex items-center justify-center gap-1.5 text-xs"><Icon name="shield" size={13} /> Local only (127.0.0.1)</p>
+        <p className="muted flex flex-wrap items-center justify-center gap-1.5 text-xs">
+          <Icon name="shield" size={13} />
+          {remote ? <>Remote connection to your computer · <a className="link" href="/__ocm/logout">Disconnect</a></> : 'Local only (127.0.0.1)'}
+        </p>
       </div>
     </div>
   )

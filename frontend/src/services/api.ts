@@ -18,13 +18,28 @@ function describe(detail: any): string {
   return detail?.message ?? 'Request failed'
 }
 
+// Through remote access, the website marks its own answers: the computer is unreachable, or the session is over.
+let onConnection: (ok: boolean) => void = () => {}
+export const setConnectionHandler = (fn: (ok: boolean) => void) => {
+  onConnection = fn
+}
+
 export async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
   const res = await fetch(`/api${path}`, {
     method,
     credentials: 'include',
     headers: { 'x-ocm-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+  }).catch((e: unknown) => {
+    onConnection(false)
+    throw e
   })
+  const relay = res.headers?.get('x-ocm-relay')
+  if (relay === 'ended') {
+    location.assign('/?remote=ended')   // the website's home page says why
+    throw new ApiError(res.status, 'The remote session has ended')
+  }
+  onConnection(relay !== 'offline')
   if (!res.ok) {
     const data = await res.json().catch(() => null)
     if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()

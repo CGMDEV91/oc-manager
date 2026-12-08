@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_app_settings, get_cipher
 from app.config import Settings
 from app.database import get_db
-from app.security.auth import require_admin
+from app.security import sessions
+from app.security.auth import require_admin, require_local
 from app.security.crypto import CredentialCipher
 from app.services import remote
 from app.services import remote_protocol as p
 
-router = APIRouter(prefix="/api/remote", tags=["remote"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/remote", tags=["remote"], dependencies=[Depends(require_local), Depends(require_admin)])
 
 
 class RemoteUpdate(BaseModel):
@@ -28,6 +29,11 @@ def _view(request: Request, settings: Settings, cfg: dict) -> dict:
             "has_token": p.is_token(token), "tunnel": p.tunnel_id(token) if p.is_token(token) else None, **agent.status()}
 
 
+async def _sign_out_remote(request: Request) -> None:
+    await request.app.state.remote.revoke()
+    sessions.revoke_remote()
+
+
 async def _apply(request: Request, settings: Settings, cfg: dict) -> None:
     await request.app.state.remote.apply(cfg["enabled"], cfg["relay_url"] or settings.remote_relay_url, cfg["token"], cfg["access_key"])
 
@@ -42,6 +48,7 @@ def get_remote(request: Request, db: Session = Depends(get_db), cipher: Credenti
 async def update_remote(body: RemoteUpdate, request: Request, db: Session = Depends(get_db),
                         cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
     cfg = remote.load(db, cipher)
+    before = dict(cfg)
     if body.relay_url is not None:
         if body.relay_url.strip() == "":
             cfg["relay_url"] = ""
@@ -59,6 +66,8 @@ async def update_remote(body: RemoteUpdate, request: Request, db: Session = Depe
     if cfg["enabled"] and not (cfg["relay_url"] or settings.remote_relay_url):
         raise HTTPException(422, "Add the address of the OC Manager website first.")
     remote.save(db, cipher, cfg)
+    if body.enabled is False or before["relay_url"] != cfg["relay_url"]:
+        await _sign_out_remote(request)
     await _apply(request, settings, cfg)
     return _view(request, settings, cfg)
 
@@ -74,9 +83,10 @@ def get_token(db: Session = Depends(get_db), cipher: CredentialCipher = Depends(
 @router.post("/token")
 async def new_token(request: Request, db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher),
                     settings: Settings = Depends(get_app_settings)):
-    """A new token: the old one stops working, and browsers connected with it are signed out of the website."""
+    """A new token: the old one stops working, and browsers connected with it are signed out."""
     cfg = remote.load(db, cipher)
     cfg["token"] = p.new_token()
     remote.save(db, cipher, cfg)
+    await _sign_out_remote(request)
     await _apply(request, settings, cfg)
     return {"token": cfg["token"], **_view(request, settings, cfg)}
