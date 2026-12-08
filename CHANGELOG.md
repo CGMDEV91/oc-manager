@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.10.0 - Remote access through your own relay
+
+- New: `oc-manager tunnel setup` deploys a small relay on your own free Cloudflare account, so you can open your dashboard from any browser with a tunnel token and your usual login. Off until you run it; `oc-manager tunnel stop` closes it.
+- Your computer only connects outwards, only the dashboard is reachable (never the model proxy), and the relay stores nothing. TLS ends at Cloudflare: read the Remote access section of the README first.
+
 ## 0.9.2 - Claude Code through OC Manager, by account and model
 
 - Usage, Claude section: what Claude Code ran through OC Manager (for example a free OpenRouter or NVIDIA model started from the Claude Code page) now has its own totals, **By account** with the models used and per day, and **By model**. Before, it only showed as one line further down, and By account and By model in OpenCode showed zero.

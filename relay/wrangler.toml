@@ -1,0 +1,23 @@
+name = "ocm-relay"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+# One Durable Object per tunnel. The free plan only offers the SQLite backend; nothing is stored in it.
+[[durable_objects.bindings]]
+name = "TUNNEL"
+class_name = "Tunnel"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Tunnel"]
+
+# No request logs: the traffic is yours.
+[observability]
+enabled = false
+
+# Secrets, never in this file:
+#   COOKIE_SECRET    signs the session cookie
+#   ALLOWED_HASHES   SHA-256 of your tunnel token
+# `oc-manager tunnel setup` sets both.

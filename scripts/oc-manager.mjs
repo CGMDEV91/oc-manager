@@ -11,6 +11,7 @@ import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSetting
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
+import { tunnelCommand } from './tunnel-cli.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 import { SIGNATURE, windowsArgs, wslWindowsCommand } from './windows-command.mjs'
 
@@ -35,7 +36,9 @@ function readEnv() {
 let env = readEnv()
 const PORT = env.OCM_PORT || '8787'
 const DASHBOARD = `http://${env.OCM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.OCM_DASHBOARD_PORT || '8788'}`
-const composeEnv = { ...process.env, ...(process.getuid ? { OCM_UID: String(process.getuid()), OCM_GID: String(process.getgid()) } : {}) }
+const composeEnv = { ...process.env, ...(process.getuid ? { OCM_UID: String(process.getuid()), OCM_GID: String(process.getgid()) } : {}),
+  // Remote access is opt-in: its container only exists after `oc-manager tunnel start`.
+  ...(env.OCM_TUNNEL === 'on' ? { COMPOSE_PROFILES: 'tunnel' } : {}) }
 
 /** Runs a command attached to this terminal and returns its exit code. */
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: composeEnv, ...opts }).status ?? 1
@@ -420,6 +423,8 @@ const COMMANDS = {
       if (await applyUpdate(before)) return 1
     } else if (up()) { fail(`Could not start. Is Docker running? (${HOST === 'linux' ? 'sudo systemctl start docker' : 'open Docker Desktop'})`); return 1 }
     afterStart(renamed)
+    // The agent runs the scripts of this folder: after an update it has to be started again to use the new ones.
+    if (env.OCM_TUNNEL === 'on' && before && before.code !== fingerprint(ROOT)) compose('restart', 'tunnel')
     refreshWindowsCommand()
     officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
     await offerClaudeOffice()
@@ -476,6 +481,18 @@ const COMMANDS = {
   }],
   claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | office install|remove|status | limits install|remove|status | desktop', () => (!['delegate', 'office', 'limits'].includes(rest[0]) && needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
+  tunnel: ['Reach your dashboard from anywhere through your own Cloudflare relay  setup | start | stop | status | token [--rotate] | url | logs', async () => {
+    if (needsSetup()) return 1
+    // One reader per question, closed at once: wrangler needs the terminal to itself for its own prompts.
+    const ask = (q) => new Promise((resolve) => {
+      const io = readline.createInterface({ input: process.stdin, output: process.stdout })
+      let answered = false
+      io.question(q, (a) => { answered = true; io.close(); resolve(a) })
+      io.on('close', () => { if (!answered) resolve('') })
+    })
+    return tunnelCommand(rest, { root: ROOT, ok, fail, warn, ask, compose, composeOutput: (...args) =>
+      spawnSync('docker', ['compose', ...args], { cwd: ROOT, env: composeEnv, encoding: 'utf8' }).stdout ?? '' })
+  }],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1
     const name = `ocm-backup-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.enc`

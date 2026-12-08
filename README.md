@@ -325,6 +325,92 @@ Gemini limits are **per project and per model**, in requests and tokens **per mi
 
 ---
 
+## 🌍 Remote access
+
+Reach your dashboard from any browser through **your own relay** on a free Cloudflare account. Off by default.
+
+```
+browser ──HTTPS──▶ your relay (Cloudflare Worker + Durable Object) ◀──WebSocket (outgoing)── your computer
+```
+
+**Set it up once** (needs a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and OC Manager running):
+
+```bash
+oc-manager tunnel setup
+```
+
+It asks before doing anything, signs you in to Cloudflare in your browser, deploys `relay/` as the Worker `ocm-relay`, sets its two secrets and connects this computer. It ends by showing the address and the token.
+
+| Command | What it does |
+|---|---|
+| `oc-manager tunnel start` / `stop` | Connect or disconnect this computer. `oc-manager stop` disconnects too. |
+| `oc-manager tunnel status` | Relay address and whether the agent is connected. |
+| `oc-manager tunnel token` | Show the token. `--rotate` makes a new one and tells the relay. |
+| `oc-manager tunnel url https://…` | Use a relay you deployed by hand. |
+| `oc-manager tunnel logs` | The agent's log. |
+
+**From outside:** open `https://ocm-relay.<your-subdomain>.workers.dev`, paste the token, then log in to the dashboard as usual. `/__ocm/logout` leaves the relay.
+
+<details>
+<summary><b>Deploy the relay by hand</b></summary>
+
+```bash
+cd relay
+```
+
+```bash
+npm ci
+```
+
+```bash
+npx wrangler login
+```
+
+```bash
+npx wrangler deploy
+```
+
+Then set the secrets. `COOKIE_SECRET` is any random text of 32 characters or more. `ALLOWED_HASHES` is the SHA-256 (hex) of your tunnel token; several, separated by commas, for several computers.
+
+```bash
+npx wrangler secret put COOKIE_SECRET
+```
+
+```bash
+npx wrangler secret put ALLOWED_HASHES
+```
+
+</details>
+
+<details>
+<summary><b>Your own domain</b></summary>
+
+No domain is needed: the relay uses `workers.dev`, and a signed cookie says which tunnel a browser reaches. `workers.dev` has no wildcard subdomains. With a domain on Cloudflare you can serve the relay on it (a [route or custom domain](https://developers.cloudflare.com/workers/configuration/routing/) in `relay/wrangler.toml`); a subdomain per tunnel is not built yet.
+
+</details>
+
+### Security: read this before turning it on
+
+- **TLS ends at Cloudflare.** The traffic is encrypted on the way, but Cloudflare could see it in clear, including your dashboard password and what the dashboard shows. There is no end-to-end encryption yet (the protocol reserves an `enc` field for it). If that is not acceptable, leave the tunnel off.
+- **Two locks:** the tunnel token (32 random bytes) and then your dashboard login. Use a strong dashboard password.
+- **Only your tokens:** the relay refuses any token whose hash is not in `ALLOWED_HASHES`, so nobody else can use your relay or your quota.
+- **Only the dashboard** is reachable. The model proxy (`/v1`, port 8787) is not.
+- The relay stores nothing and logs no bodies or headers. Its session cookie is signed, `HttpOnly`, `Secure`, `SameSite=Strict` and lasts 12 hours.
+- Five wrong tokens from one address lock it out, longer each time (kept in memory).
+- `oc-manager tunnel stop` closes the door. `token --rotate` signs every browser out.
+
+### Limits
+
+The relay allows request bodies up to 10 MB, 32 requests at once and 30 seconds to start answering. WebSockets are not tunnelled (the dashboard does not use them; its live Office stream works).
+
+Cloudflare's free plan, as read in its documentation on 2026-12-08 (check [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) for today's figures):
+
+- **Workers:** 100,000 requests a day, 10 ms of CPU per request. Resets at 00:00 UTC.
+- **Durable Objects:** 100,000 requests a day (WebSocket messages count) and 13,000 GB-s of duration a day. Past a limit, requests fail until the reset.
+- An idle tunnel hibernates and costs no duration. An open Office tab keeps it awake; for one person that stays well inside the allowance.
+
+---
+
 ## 🤖 Claude Code
 
 Your **Claude API key** accounts also work in Claude Code. From your project folder:
@@ -429,7 +515,7 @@ Restore refuses to overwrite existing data unless you add `--replace`. On a new 
 
 ## 🔒 Security and privacy
 
-- 🏠 **Local only:** both ports listen on `127.0.0.1`; unknown `Host` headers are rejected. Don't expose it to a network.
+- 🏠 **Local only:** both ports listen on `127.0.0.1`; unknown `Host` headers are rejected. Don't expose it to a network. The only way in from outside is the optional [tunnel](#-remote-access), which you turn on yourself.
 - 🔐 **Keys encrypted at rest** with `OCM_MASTER_KEY`. Never in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
 - 🎫 **OpenCode never sees your provider keys:** it gets a local token that only works with this proxy.
 - 🙈 **Prompts are never stored:** only time, model, token counts and errors.
