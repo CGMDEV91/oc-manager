@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.7.1 - Smaller activity labels, typing with both hands
+
+- The word over a working agent (RUNNING, READING...) is half the size, like the name tags.
+- Typing at the desk: both hands take turns, not only the left one.
+
 ## 0.7.0 - Beards, costumes and several accessories at once
 
 - Customize agents: beards (stubble, moustache, goatee, full, long), eye colour, five more hair styles (buzz, side part, quiff, pigtails, wavy) and costumes (cowboy, astronaut, frog, pirate, chef, ninja).

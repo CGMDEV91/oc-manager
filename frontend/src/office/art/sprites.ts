@@ -71,8 +71,9 @@ const TORSO_LEFT = [
   '....opppppo.....',
   '....opppPpo.....',
 ]
-/** Seen from behind with the arms forward (typing, searching). Two frames: elbows move. */
-const TORSO_TYPE_A = [
+/** Seen from behind with the arms forward (typing, searching). Two frames: the hands take turns, one elbow comes in
+ *  while the other goes out, so both arms move. */
+const TORSO_TYPE = [
   '...otttttttto...',
   '..otttttttttto..',
   '.otTttttttttTto.',
@@ -82,7 +83,9 @@ const TORSO_TYPE_A = [
   '...oppppppppo...',
   '...opppPPpppo...',
 ]
-const TORSO_TYPE_B = TORSO_TYPE_A.map((r, i) => (i === 2 || i === 3 ? '..otTtttttttTto.' : r))
+const elbows = (arms: string) => TORSO_TYPE.map((r, i) => (i === 2 || i === 3 ? arms : r))
+const TORSO_TYPE_A = elbows('..otTtttttttTto.')   // left hand down
+const TORSO_TYPE_B = elbows('.otTtttttttTto..')   // right hand down
 const LEGS_FRONT = [
   '...opppoopppo...',
   '...oppPooPppo...',

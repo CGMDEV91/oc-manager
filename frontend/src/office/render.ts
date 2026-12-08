@@ -731,12 +731,13 @@ function drawActivity(ctx: Ctx, w: World, c: Character, taken: Box[]) {
   const text = activityOf(c.act)
   if (!text || c.bubble || c.alpha < 1) return
   const p = w.pixel(c)
-  const bw = textWidth(text) + 4
-  const box = { x: Math.max(1, Math.min(SCREEN_W - bw - 1, Math.round(p.x) + 8 - Math.floor(bw / 2))), y: Math.max(1, Math.round(p.y) - 17), w: bw, h: 9 }
+  // Half-size text, like the name tags: a hint, not a headline.
+  const bw = Math.ceil(smallWidth(text) + 3)
+  const box = { x: Math.max(1, Math.min(SCREEN_W - bw - 1, Math.round(p.x) + 8 - Math.floor(bw / 2))), y: Math.max(1, Math.round(p.y) - 14), w: bw, h: 6 }
   if (taken.some((o) => overlaps(o, box))) return
   taken.push(box)
   ctx.fillStyle = 'rgba(29,22,40,0.82)'; ctx.fillRect(box.x, box.y, box.w, box.h)
-  drawText(ctx, text, box.x + 2, box.y + 1, '#d9fff9')
+  drawSmall(ctx, text, box.x + 1.5, box.y + 1.5, '#d9fff9')
 }
 
 export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o: RenderOpts = {}) {
