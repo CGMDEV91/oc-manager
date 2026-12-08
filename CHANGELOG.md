@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.5.1 - Asked after updating
+
+- If you installed before 0.5.0, the next `oc-manager start` or `oc-manager update` asks once whether to connect your own Claude Code to the Office and Usage. The answer is remembered: a no is not asked again. Change it any time with `oc-manager claude office install` or `remove`.
+- `oc-manager update` now finishes with the code it just downloaded, so what a new version adds also runs on that update.
+
 ## 0.5.0 - Your own Claude Code in the Office
 
 - Your own Claude Code, on your Pro or Max plan, can now show up in the Office: desktop app and terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove` and `status` too).

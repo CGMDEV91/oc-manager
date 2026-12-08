@@ -5,9 +5,10 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
-import { officePlugin } from './claude-office-plugin.mjs'
+import { claudeHomes, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
@@ -218,6 +219,30 @@ function claudeOffice(action = 'status') {
   return 0
 }
 
+/** Asked once, after a start or an update, to whoever installed before the installer asked it (they may think an update
+ *  is enough). Only in an interactive terminal; the answer is remembered, so "no" is never asked again. */
+const OFFICE_ASKED = path.join(ROOT, 'data', '.claude-office.json')
+async function offerClaudeOffice() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY || fs.existsSync(OFFICE_ASKED)) return
+  const remember = (answer) => { try { fs.mkdirSync(path.dirname(OFFICE_ASKED), { recursive: true }); fs.writeFileSync(OFFICE_ASKED, `${JSON.stringify({ answer, at: new Date().toISOString() })}\n`) } catch { /* asked again next time */ } }
+  const homes = claudeHomes(HOST).filter((h) => fs.existsSync(h.dir))
+  if (!homes.length) return
+  if (homes.some((h) => pluginState(h.dir) === 'ours')) return remember('installed')
+  console.log(`\n${bold('New: your own Claude Code in the Office')}`)
+  console.log(`  Found in ${homes.map((h) => h.label).join(' and ')} (desktop app and terminal).`)
+  console.log(dim('  OC Manager can show its sessions in the Office and count the tokens of your subscription in Usage.'))
+  console.log(dim('  It adds a hooks-only plugin in ~/.claude/skills/oc-manager-office; your settings are not changed and no token'))
+  console.log(dim('  is written. Only numbers are sent, never your messages. Later: oc-manager claude office install|remove'))
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  const answer = await new Promise((resolve) => rl.question('  Connect your Claude Code to the Office and Usage? (Y/n) ', resolve))
+  rl.close()
+  const yes = !/^n/i.test(answer.trim())
+  remember(yes ? 'yes' : 'no')
+  if (!yes) { console.log(dim('  Not connected. You will not be asked again.')); return }
+  for (const [where, r] of officePlugin('install', { host: HOST, root: ROOT, version: currentVersion(ROOT) }))
+    ['written', 'same'].includes(r) ? ok(`${where}: connected (new Claude Code sessions)`) : warn(`${where}: ${r}`)
+}
+
 /** A desktop shortcut on Windows that runs `oc-manager claude --model <id>` in the folder the user picks. */
 async function shortcut(own) {
   if (HOST === 'linux') { fail('Desktop shortcuts are for Windows. On Linux run: oc-manager claude --model <id>'); return 2 }
@@ -360,6 +385,7 @@ const COMMANDS = {
     afterStart(renamed)
     refreshWindowsCommand()
     officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
+    await offerClaudeOffice()
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -444,13 +470,21 @@ const COMMANDS = {
     return action()
   }],
   update: ['Download the latest version (git pull) and apply it', async () => {
-    if (fs.existsSync(path.join(ROOT, '.git')) && sh('git', ['pull', '--ff-only'])) { fail('git pull failed: see above. Nothing was changed.'); return 1 }
+    if (!rest.includes('--pulled') && fs.existsSync(path.join(ROOT, '.git'))) {
+      if (sh('git', ['pull', '--ff-only'])) { fail('git pull failed: see above. Nothing was changed.'); return 1 }
+      // The rest is done by the code just downloaded, not by this (older) one.
+      return sh(process.execPath, [path.join(ROOT, 'scripts', 'oc-manager.mjs'), 'update', '--pulled'])
+    }
     const renamed = migrateNames()
     ensureDirs()
     const code = readState(ROOT)?.code === fingerprint(ROOT)
       ? (ok(`Already up to date (version ${currentVersion(ROOT)}).`), up())
       : await applyUpdate(readState(ROOT))
-    if (!code) afterStart(renamed)
+    if (!code) {
+      afterStart(renamed)
+      officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
+      await offerClaudeOffice()
+    }
     return code
   }],
   setup: ['Run the installer (first install, reconfigure)', () =>

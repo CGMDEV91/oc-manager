@@ -435,6 +435,8 @@ async function main() {
       console.log(dim('  is written. Only numbers are sent, never your messages. Undo with: oc-manager claude office remove'))
       if (await confirm('Connect your Claude Code to the Office and Usage?')) action = 'install'
     }
+    // `oc-manager start` asks those who installed before this question existed; answered here, it never asks.
+    try { fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'data', '.claude-office.json'), `${JSON.stringify({ answer: action ? 'yes' : 'no', at: new Date().toISOString() })}\n`) } catch { /* asked once more by start */ }
     if (action) {
       for (const [where, r] of officePlugin(action, { host: HOST, root: ROOT, version: currentVersion(ROOT) }))
         ['written', 'same'].includes(r) ? ok(`${where}: connected`) : warn(`${where}: ${r}`)
