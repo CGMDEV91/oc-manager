@@ -25,10 +25,10 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
     }, 'image/png')
   }
   return (
-    <figure className="w-full max-w-[480px]">
+    <figure className="w-full">
       <canvas ref={canvas} width={CARD_W} height={CARD_H} role="img" aria-label={cardText(data)} className="week-card block w-full" />
       <figcaption className="mt-2 flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-semibold">{data.tool === undefined ? data.agentName : 'All agents'}</span>
+        <span className="truncate text-sm font-semibold">{data.team ? 'All agents together' : data.agentName}</span>
         <button type="button" className="btn btn-sm" aria-label={`Download PNG of ${data.tool === undefined ? data.agentName : 'all agents'}`} onClick={download}>Download PNG</button>
       </figcaption>
     </figure>
@@ -57,7 +57,7 @@ export default function WeekCard({ week, looks, demo, levelFor = () => undefined
           The pictures are made in your browser and never have accounts, providers or models.
         </p>
         <label className="mb-3 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} /> Include my own agent and tool names</label>
-        <div className="grid justify-items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+        <div className="grid justify-items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),400px))]">
           <Card data={withLevel(cardData(week, custom))} looks={looks} file={`agent-week-${week.to}.png`} />
           {agents.map((a, i) => <Card key={a.agent} data={withLevel(agentCardData(week, a, custom))} looks={looks} file={`agent-week-${week.to}-${i + 1}.png`} />)}
         </div>

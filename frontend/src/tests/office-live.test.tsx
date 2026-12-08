@@ -93,7 +93,21 @@ describe('office live stream', () => {
     expect(main.act.error).toBeNull()
     w.apply({ type: 'busy', session: 'main', ts: 21 })
     expect(main.act.work).toBe('working')
-    expect(lines.filter((l) => l.includes('JOINED'))).toHaveLength(3)
+    // Only the one that arrived live is announced: a snapshot is the past.
+    expect(lines.filter((l) => l.includes('JOINED'))).toHaveLength(1)
+  })
+
+  it('a session already working when the page opens shows at its desk, not walking in from the door', () => {
+    const w = new World(officeScene as Scene, { seed: 1 })
+    w.sync([{ session: 'main', ts: 10, busy: true, tool: 'edit', agent: 'build' }])
+    const main = w.chars.get('main')!
+    const desk = (officeScene as Scene).points.find((p) => p.id === main.desk)!
+    expect(main.pos).toEqual(desk.at)
+    expect(main.alpha).toBe(1)
+    expect(main.pos).not.toEqual((officeScene as Scene).door)
+    for (let t = 0; t < 2000; t += 1000 / 60) w.tick(1000 / 60)
+    expect(main.pos).toEqual(desk.at)   // it stays and works
+    expect(main.job?.intent).toBe('work')
   })
 
   it('the page starts live, counts sessions, and switches to the demo', () => {

@@ -238,13 +238,14 @@ export class World {
   }
 
   /** Makes the office match a full snapshot: no narration of the past and no replay of finished work.
-   *  Characters stay where they are and re-plan; sessions that are gone walk out. */
+   *  Characters stay where they are and re-plan; sessions that are gone walk out. One the office did not have yet
+   *  (the page was just opened or reloaded) was already there: it shows at its desk, not walking in from the door. */
   sync(sessions: SessionSnapshot[]) {
     const live = new Set(sessions.map((s) => s.session))
     for (const c of this.chars.values()) if (!live.has(c.id)) c.act.ended = true
     // Parents first, so a subagent can take a desk near its parent.
     for (const s of [...sessions].sort((a, b) => Number(!!a.parent) - Number(!!b.parent))) {
-      const c = this.chars.get(s.session) ?? this.spawn(s.session, s.agent ?? 'agent', s.parent)
+      const c = this.chars.get(s.session) ?? this.seat(this.spawn(s.session, s.agent ?? 'agent', s.parent, true))
       if (s.agent && s.agent !== c.agent) this.rename(c, s.agent)
       const a = c.act
       const wasBusy = !!a.work
@@ -258,6 +259,18 @@ export class World {
       a.waiting = s.wait ?? null
       a.error = s.error ? { code: String(s.error.code), retry: s.error.retry } : null
     }
+  }
+
+  /** Puts a character straight on the chair of its desk, already visible. */
+  private seat(c: Character): Character {
+    const desk = c.desk ? this.points.get(c.desk) : undefined
+    if (!desk || this.occ.has(key(desk.at))) return c
+    if (this.occ.get(key(c.pos)) === c.id) this.occ.delete(key(c.pos))
+    c.pos = { ...desk.at }
+    this.occ.set(key(c.pos), c.id)
+    if (desk.facing) c.dir = desk.facing
+    c.alpha = 1
+    return c
   }
 
   private rename(c: Character, agent: string) {

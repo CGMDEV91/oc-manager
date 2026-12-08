@@ -286,9 +286,14 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Pet:** choose, rename or switch the pet, and **Look after it**.
 - **Customize agents:** a character creator per agent name: a large preview you can turn and walk, tabs for body, hair, outfit and accessories, picture tiles, colour swatches (or any colour), **Random look** and **Reset**. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
 
-<img src="docs/images/office-characters.png" alt="Character creator: agent roster, large preview with Walk and Random look, Hair tab with picture tiles for hair styles and beards, locked styles marked with their level, colour swatches" width="900">
+<table>
+<tr>
+<td width="50%"><img src="docs/images/office-characters.png" alt="Character creator on the Accessories tab: sunglasses and headphones picked for the build agent, locked hats marked with their level"><br><sub><b>Character creator.</b> Tabs, picture tiles, any colour, random look.</sub></td>
+<td width="50%"><img src="docs/images/office-looks.png" alt="The same agent four ways: sunglasses and headphones; cap, full beard and scarf; pirate costume; clean shaven with glasses and a tie"><br><sub><b>One agent, four looks.</b> Glasses or not, beards, hats, costumes, hair colours.</sub></td>
+</tr>
+</table>
 
-<img src="docs/images/office-week.png" alt="Weekly summary: trading cards for all agents and for each agent, with rarity, level, stats, active days, achievements and share of the week" width="900">
+<img src="docs/images/office-week.png" alt="Weekly summary: the team card (all agents together, their sum) and one card per agent, with rarity, level, stats, active days, achievements and share of the week" width="900">
 
 </details>
 
@@ -299,7 +304,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Achievements:** badges for work done, counted by the server even while the page is closed.
 - **Pet levels:** only the **active** pet gains experience, from finished turns, skills and recovered errors. Each pet keeps its own level; every new level gives **10 stars** for its shop. You can switch pets at any time.
 - **Pet care:** mood, energy and food bars; treats are earned by your agents' work, never by tokens. Seven minigames, tricks taught by drawing, walks, a shop with try-on previews, and a **Photo** button that downloads a picture of your pet with its name. When it sleeps in the care window it sleeps in the office too.
-- **Weekly summary:** pixel-art trading cards of the last 7 days (1600×1000 PNG), with the agent, its level, its stats, the active days and new achievements. The more XP, the rarer the card (Common, Rare, Epic, Legendary). Made in your browser, without accounts or models.
+- **Weekly summary:** pixel-art trading cards of the last 7 days (1600×1000 PNG), the first for the whole team (the sum of all agents, drawn as a group), then one per agent with its level, stats, active days and share of the week. The more XP, the rarer the card (Common, Rare, Epic, Legendary). Made in your browser, without accounts or models.
 
 </details>
 

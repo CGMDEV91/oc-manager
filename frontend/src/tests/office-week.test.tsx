@@ -17,10 +17,18 @@ const week: Week = {
 describe('weekly summary', () => {
   it('keeps your own names out unless asked', () => {
     const hidden = cardData(week, false)
-    expect([hidden.agentName, hidden.tool]).toEqual(['Custom agent', 'read (4)'])
-    expect(JSON.stringify({ ...hidden, agent: null })).not.toMatch(/secret|acme/)
-    expect(cardData(week, true).agentName).toBe('secret-client-')
+    expect([hidden.agentName, hidden.tool]).toEqual(['All agents', 'read (4)'])
+    // The team's names only choose the pictures: they are never written on the card.
+    expect(JSON.stringify({ ...hidden, team: [] })).not.toMatch(/secret|acme/)
+    expect(agentCardData(week, week.agents[0], false).agentName).toBe('Custom agent')
+    expect(agentCardData(week, week.agents[0], true).agentName).toBe('secret-client-')
     expect(cardData(week, true).tool).toBe('acme_get_issue (9)')
+  })
+
+  it('the first card is everyone together: the sum of all agents, drawn as a group', () => {
+    const all = cardData(week, false)
+    expect(all).toMatchObject({ title: 'My team week', agent: null, xp: 45, team: ['secret-client-bot', 'plan'], teamSize: 2 })
+    expect(Object.fromEntries(all.rows)).toMatchObject({ Tools: '10', Turns: '3' })
   })
 
   it('writes only with letters the pixel font has, and shortens a long list', () => {
@@ -52,7 +60,7 @@ describe('weekly summary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Weekly summary' }))
     const cards = screen.getAllByRole('img').map((c) => c.getAttribute('aria-label'))
     expect(cards).toHaveLength(3)
-    expect(cards[0]).toContain('Most active: Custom agent, 40 XP')
+    expect(cards[0]).toContain('All agents together: 2 agents, 45 XP')
     expect(cards[1]).toContain('Agent: Custom agent, 40 XP. Tools: 8')
     expect(cards[2]).toContain('Agent: plan, 5 XP')
     expect(screen.getByRole('button', { name: 'Download PNG of all agents' })).toBeTruthy()

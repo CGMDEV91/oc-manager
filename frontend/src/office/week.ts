@@ -22,22 +22,26 @@ export type CardData = {
   level?: number
   /** On an agent's card: its part of the week's tools and turns, 0 to 1. */
   share?: number
+  /** On the card of everyone together: the most active agents drawn as a group, and how many worked. */
+  team?: string[]
+  teamSize?: number
 }
 
 const nameOf = (agent: string, custom: boolean) => (custom || BUILT_IN_AGENTS.has(agent) ? agent.slice(0, 14) : 'Custom agent')
 
-/** The card of the whole week, with its most active agent. */
+/** The card of the whole week: every agent together, its numbers the sum of all of them. */
 export function cardData(week: Week, custom: boolean): CardData {
-  const top = week.agents[0]
   const tool = week.favourites.find((f) => custom || BUILT_IN_TOOLS.has(f.tool))
   const shown = week.achievements.slice(0, 3)
   const more = week.achievements.length - shown.length
   return {
-    title: 'My agent week',
+    title: 'My team week',
     range: `${week.from} - ${week.to}`,
-    agent: top?.agent ?? null,
-    agentName: !top ? 'Nobody yet' : nameOf(top.agent, custom),
-    xp: top?.xp ?? 0,
+    agent: null,
+    agentName: week.agents.length ? 'All agents' : 'Nobody yet',
+    xp: week.agents.reduce((sum, a) => sum + a.xp, 0),
+    team: week.agents.slice(0, 3).map((a) => a.agent),
+    teamSize: week.agents.length,
     rows: [['Tools', String(week.tools)], ['Turns', String(week.turns)], ['Skills', String(week.skills)], ['Subagents', String(week.subagents)], ['Active days', `${week.active_days}/7`]],
     tool: tool ? `${tool.tool.slice(0, 18)} (${tool.count})` : '-',
     achievements: more > 0 ? [...shown, `+${more} more`] : shown,
@@ -60,7 +64,8 @@ export function agentCardData(week: Week, a: AgentWeek, custom: boolean): CardDa
 }
 
 /** The card in words, for screen readers. */
-export const cardText = (d: CardData) => `${d.title}, ${d.range}. ${d.tool === undefined ? 'Agent' : 'Most active'}: ${d.agentName}, ${d.xp} XP. `
+export const cardText = (d: CardData) => `${d.title}, ${d.range}. `
+  + (d.team ? `All agents together: ${d.teamSize} ${d.teamSize === 1 ? 'agent' : 'agents'}, ${d.xp} XP. ` : `Agent: ${d.agentName}, ${d.xp} XP. `)
   + `${d.rows.map(([k, v]) => `${k}: ${v}`).join(', ')}.` + (d.tool ? ` Top tool: ${d.tool}.` : '')
   + (d.achievements.length ? ` New achievements: ${d.achievements.join(', ')}.` : '')
 
@@ -178,13 +183,23 @@ export function drawCard(ctx: Ctx, data: CardData, looks: Record<string, Look>) 
   ctx.ellipse(px + pw / 2, py + ph - 92, 120, 22, 0, 0, Math.PI * 2)
   ctx.fill()
   // The sheet may be unavailable (no canvas): the card is still readable.
-  const sprite = data.agent ? frameCanvas('stand-down', looks[data.agent] ?? defaultLook(data.agent)) : null
-  if (sprite) ctx.drawImage(sprite as CanvasImageSource, px + (pw - 288) / 2, py + ph - 80 - 432, 288, 432)
-
   const centre = px + pw / 2
+  const draw = (agent: string, x: number, feet: number, w: number) => {
+    const sprite = frameCanvas('stand-down', looks[agent] ?? defaultLook(agent))
+    if (sprite) ctx.drawImage(sprite as CanvasImageSource, Math.round(x - w / 2), Math.round(feet - w * 1.5), w, w * 1.5)
+  }
+  // The sheet may be unavailable (no canvas): the card is still readable.
+  if (data.team?.length) {
+    // The group: the most active in front, the next two a step behind.
+    const [first, second, third] = data.team
+    if (third) draw(third, centre + 118, py + ph - 100, 192)
+    if (second) draw(second, centre - 118, py + ph - 100, 192)
+    draw(first, centre, py + ph - 76, second ? 256 : 288)
+  } else if (data.agent) draw(data.agent, centre, py + ph - 80, 288)
+
   const nameScale = fit(data.agentName, pw, 7)
   pixelText(ctx, data.agentName, centre - (textWidth(data.agentName) * nameScale) / 2, 784, nameScale, '#ffffff')
-  const xp = `${data.level ? `LV ${data.level}  ` : ''}${data.xp} XP`
+  const xp = data.team ? `${data.teamSize} ${data.teamSize === 1 ? 'AGENT' : 'AGENTS'}  ${data.xp} XP` : `${data.level ? `LV ${data.level}  ` : ''}${data.xp} XP`
   pixelText(ctx, xp, centre - (textWidth(xp) * 5) / 2, 852, 5, '#ffd23f', '#5a3a00')
 
   // Stats: four big tiles.
