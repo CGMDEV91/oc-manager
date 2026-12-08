@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🧭 OC Manager
+<img src="frontend/public/favicon.svg" alt="" width="72" height="72">
+
+# OpenCode Manager
 
 **Use every Gemini, Claude, OpenAI (Codex) and OpenRouter API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
@@ -284,7 +286,9 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Pet:** choose, rename or switch the pet, and **Look after it**.
 - **Customize agents:** a character creator per agent name: a large preview you can turn and walk, tabs for body, hair, outfit and accessories, picture tiles, colour swatches (or any colour), **Random look** and **Reset**. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
 
-<img src="docs/images/office-characters.png" alt="Customize panel: hair style, beard, costume, several accessories at once, eye colour and colours per agent" width="900">
+<img src="docs/images/office-characters.png" alt="Character creator: agent roster, large preview with Walk and Random look, Hair tab with picture tiles for hair styles and beards, locked styles marked with their level, colour swatches" width="900">
+
+<img src="docs/images/office-week.png" alt="Weekly summary: trading cards for all agents and for each agent, with rarity, level, stats, active days, achievements and share of the week" width="900">
 
 </details>
 

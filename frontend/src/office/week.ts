@@ -179,7 +179,7 @@ export function drawCard(ctx: Ctx, data: CardData, looks: Record<string, Look>) 
   ctx.fill()
   // The sheet may be unavailable (no canvas): the card is still readable.
   const sprite = data.agent ? frameCanvas('stand-down', looks[data.agent] ?? defaultLook(data.agent)) : null
-  if (sprite) ctx.drawImage(sprite as CanvasImageSource, px + (pw - 320) / 2, py + ph - 100 - 470, 320, 480)
+  if (sprite) ctx.drawImage(sprite as CanvasImageSource, px + (pw - 288) / 2, py + ph - 80 - 432, 288, 432)
 
   const centre = px + pw / 2
   const nameScale = fit(data.agentName, pw, 7)
@@ -256,7 +256,7 @@ export function drawCard(ctx: Ctx, data: CardData, looks: Record<string, Look>) 
     }
   }
 
-  const brand = 'OC MANAGER'
+  const brand = 'OPENCODE MANAGER'
   const bx = centre - (textWidth(brand) * 3 + 30) / 2
   ctx.fillStyle = r.main
   ctx.fillRect(bx, 921, 18, 18)
