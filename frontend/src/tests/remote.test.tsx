@@ -50,7 +50,7 @@ describe('the Remote page', () => {
     expect(field.type).toBe('password')
     fireEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(field.type).toBe('text')
-    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: true, relay_url: 'https://oc-manager.me.workers.dev' })
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: true })
     expect(screen.getByRole('link', { name: /Open the website/ }).getAttribute('href')).toBe('https://oc-manager.me.workers.dev')
     fireEvent.click(screen.getByRole('button', { name: /Turn off/ }))
     expect(await screen.findByText(/can no longer reach this dashboard/)).toBeTruthy()
@@ -71,15 +71,20 @@ describe('the Remote page', () => {
     expect(field.type).toBe('text')
   })
 
-  it('saves the website and the access key without showing the key back', async () => {
+  it('asks for the website address first when there is none, then lets you turn it on', async () => {
+    view = { ...OFF, relay_url: '', default_relay_url: '' }
     render(<Remote />)
-    const address = await screen.findByPlaceholderText('https://') as HTMLInputElement
-    await waitFor(() => expect(address.value).toBe('https://oc-manager.me.workers.dev'))
-    fireEvent.change(address, { target: { value: 'https://mine.workers.dev' } })
-    fireEvent.change(screen.getByLabelText('Access key'), { target: { value: 'k1' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save/ }))
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ relay_url: 'https://mine.workers.dev', access_key: 'k1' }))
-    await waitFor(() => expect((screen.getByLabelText('Access key') as HTMLInputElement).value).toBe(''))
+    expect(await screen.findByText(/where is the OC Manager website/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByLabelText(/Access key/)).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('https://'), { target: { value: 'http://host.docker.internal:8798' } })
+    calls = []
+    const original = view
+    view = { ...original, relay_url: 'http://host.docker.internal:8798' }
+    fireEvent.click(screen.getByRole('button', { name: /Save address/ }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ relay_url: 'http://host.docker.internal:8798' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText(/where is the OC Manager website/)).toBeNull()
   })
 })
 
