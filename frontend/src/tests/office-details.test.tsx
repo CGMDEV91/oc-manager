@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { quotaText } from '../office/Details'
+import Details, { quotaText } from '../office/Details'
 import { energyOf, UNKNOWN } from '../office/energy'
 import { SCENES } from '../office/scenes'
 import { World } from '../office/world'
@@ -22,6 +22,12 @@ describe('office session details', () => {
     s = applyInfo(s, { type: 'usage', session: 'a', ts: 4, provider: 'p', model: 'two', tokens })
     expect(s.get('a')).toMatchObject({ lastCode: 500, model: 'two', tool: 'read', error: undefined })
     expect(applyInfo(s, { type: 'session.end', session: 'a', ts: 5 }).size).toBe(0)
+  })
+
+  it('your own Claude Code: launched with Claude Code, on your Claude plan, with the model it uses', () => {
+    const info = { session: 's', agent: 'build', client: 'claude-code', busy: true, provider: 'claude-subscription', model: 'claude-opus-5-5', tokens }
+    render(<Details info={info} title="BUILD" model={{ known: false }} onClose={() => undefined} />)
+    expect(screen.getByRole('complementary').textContent).toMatch(/NamebuildLaunched withClaude Code.*AccountYour Claude planProviderClaude subscriptionModelclaude-opus-5-5/)
   })
 
   it('never invents a quota', () => {

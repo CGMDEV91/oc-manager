@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.8.0 - Claude Code agents by name, no more black Office
+
+- Fixed: pressing Demo while Live agents were working left the page black.
+- A page that fails now says so, with Try again and Reload, instead of going blank. The Office keeps drawing if one frame fails.
+- Your Claude Code in the Office: Claude is the provider, not the agent. The main conversation is `build`, or `plan` in plan mode, like in OpenCode; subagents keep their own type (`explore`, `general-purpose`...) and one started with `--agent` uses that name.
+- Its details show Claude Code, your Claude plan, the provider and the model from the first prompt, also for a session that was open before the plugin loaded.
+
 ## 0.7.1 - Smaller activity labels, typing with both hands
 
 - The word over a working agent (RUNNING, READING...) is half the size, like the name tags.

@@ -30,8 +30,8 @@ test('the turn end of the own Claude Code carries its tokens, nothing else of th
   const official = { provider: SUBSCRIPTION, usage: () => new Map([['claude-opus-5-5', { input: 1, output: 2, reasoning: 0, cached: 3 }]]) }
   const events = eventsFor({ session_id: 'abc', hook_event_name: 'Stop', transcript_path: '/x.jsonl', last_assistant_message: 'SECRET' }, {}, official)
   assert.deepEqual(events, [
-    { session: 'abc', agent: 'claude', type: 'usage', provider: SUBSCRIPTION, model: 'claude-opus-5-5', tokens: { input: 1, output: 2, reasoning: 0, cached: 3 } },
-    { session: 'abc', agent: 'claude', type: 'idle' },
+    { session: 'abc', agent: 'build', type: 'usage', provider: SUBSCRIPTION, model: 'claude-opus-5-5', tokens: { input: 1, output: 2, reasoning: 0, cached: 3 } },
+    { session: 'abc', agent: 'build', type: 'idle' },
   ])
   assert.ok(!JSON.stringify(events).includes('SECRET'))
   assert.equal(eventsFor({ session_id: 'abc', hook_event_name: 'SessionStart', model: 'claude-opus-5-5' }, {}, official)[1].provider, SUBSCRIPTION)

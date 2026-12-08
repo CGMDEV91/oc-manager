@@ -27,7 +27,22 @@ test('a turn: only names, states and codes leave', () => {
   assert.equal(all[3].tool, 'read')
   assert.equal(all[6].skill, 'review')
   assert.equal(all[8].code, 429)
-  assert.equal(all[0].agent, 'claude')
+  assert.equal(all[0].agent, 'build')
+})
+
+test('Claude is the provider, not the agent: build, plan, --agent and subagents by their type', () => {
+  assert.equal(eventsFor(input('UserPromptSubmit', { permission_mode: 'default' }))[0].agent, 'build')
+  assert.equal(eventsFor(input('UserPromptSubmit', { permission_mode: 'plan' }))[0].agent, 'plan')
+  assert.equal(eventsFor(input('UserPromptSubmit', { agent_type: 'Reviewer' }))[0].agent, 'reviewer')
+  assert.equal(eventsFor(input('SubagentStart', { agent_id: 'a1', permission_mode: 'plan' }))[0].agent, 'subagent')
+})
+
+test('own Claude Code: model and tokens show from the first prompt, also in a session opened before the plugin', () => {
+  const official = { provider: 'claude-subscription', usage: () => new Map([['claude-opus-5-5', { input: 3, output: 2, reasoning: 0, cached: 1 }]]) }
+  const [busy, usage] = eventsFor(input('UserPromptSubmit'), {}, official)
+  assert.equal(busy.type, 'busy')
+  assert.deepEqual([usage.type, usage.provider, usage.model, usage.tokens.output], ['usage', 'claude-subscription', 'claude-opus-5-5', 2])
+  assert.deepEqual(types(eventsFor(input('SessionStart', { model: 'claude-opus-5-5' }), {}, official)), ['session.start', 'usage', 'usage'])
 })
 
 test('subagents are their own sessions under the main one', () => {

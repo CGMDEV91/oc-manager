@@ -35,7 +35,10 @@ export function eventsFor(input, env = {}, official = null) {
   if (!main) return []
   const sub = named(input.agent_id, ID)
   const session = sub ? `${main.slice(0, 36)}_${sub.slice(0, 27)}` : main
-  const base = { session, ...(sub ? { parent: main } : {}), agent: agentName(input.agent_type) ?? 'claude' }
+  // Claude is the provider, not the agent. Like OpenCode, the main conversation is `build`, or `plan` while in plan
+  // mode; one started with --agent, and every subagent, goes by its own type.
+  const agent = agentName(input.agent_type) ?? (sub ? 'subagent' : input.permission_mode === 'plan' ? 'plan' : 'build')
+  const base = { session, ...(sub ? { parent: main } : {}), agent }
   const ev = (type, extra = {}) => ({ ...base, type, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) })
   const model = () => {
     const id = named(input.model, MODEL) ?? named(env.ANTHROPIC_MODEL, MODEL)
@@ -51,9 +54,12 @@ export function eventsFor(input, env = {}, official = null) {
 
   switch (input.hook_event_name) {
     case 'SessionStart':
-      return [ev('session.start'), ...model()]
+      // A resumed session already has turns: its model and tokens show at once, not after the next answer.
+      return [ev('session.start'), ...model(), ...spent(input.transcript_path)]
     case 'UserPromptSubmit':
-      return [ev('busy')]
+      // The model and tokens so far, also for a session that was open before the plugin loaded (it never saw
+      // SessionStart). The totals are sent again at every Stop; the server only keeps what is new.
+      return [ev('busy'), ...(official?.usage ? spent(input.transcript_path) : model())]
     case 'PreToolUse':
       if (tool === 'AskUserQuestion') return [ev('wait.question')]
       // Of all the arguments, only the skill's name is ever read.

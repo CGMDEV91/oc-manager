@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Icon, Logo, type IconName } from './components/icons'
+import { PageGuard } from './components/PageGuard'
 import { useLoad } from './hooks/useLoad'
 import Accounts from './pages/Accounts'
 import Errors from './pages/Errors'
@@ -183,7 +184,7 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
               </button>
             </div>
           </header>
-          <div key={page} className="mx-auto max-w-[1280px]"><Current /></div>
+          <div key={page} className="mx-auto max-w-[1280px]"><PageGuard><Current /></PageGuard></div>
         </main>
       </div>
     </>

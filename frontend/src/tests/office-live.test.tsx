@@ -108,6 +108,18 @@ describe('office live stream', () => {
     expect(last().closed).toBe(true)
     expect(screen.getByText('Test activity')).toBeTruthy()
   })
+
+  it('switches to the demo while live agents with a model are working (it went blank)', () => {
+    render(<Office />)
+    act(() => last().open())
+    act(() => last().send('snapshot', { sessions: [{ session: 'a', ts: 1, busy: true, agent: 'build', provider: 'fam-gemini', model: 'gemini-pro' }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'BUILD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
+    expect(screen.getByText('Test activity')).toBeTruthy()
+    expect(screen.queryByText('Close')).toBeNull()   // the live details are not left open over the demo
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }))
+    expect(screen.getByRole('status')).toBeTruthy()
+  })
 })
 
 describe('going to another page and back', () => {
@@ -124,5 +136,20 @@ describe('going to another page and back', () => {
     expect(liveOffice()).toBe(office)
     expect(office.world.chars.get('a')).toBe(agent)
     expect(agent.pos).toEqual({ x: 3, y: 4 })
+  })
+})
+
+describe('a page that fails', () => {
+  it('shows a message with a way back instead of an empty screen', async () => {
+    const { PageGuard } = await import('../components/PageGuard')
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let broken = true
+    const Boom = () => { if (broken) throw new Error('kaboom'); return <p>fine</p> }
+    render(<PageGuard><Boom /></PageGuard>)
+    expect(screen.getByRole('alert').textContent).toContain('kaboom')
+    broken = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByText('fine')).toBeTruthy()
+    quiet.mockRestore()
   })
 })

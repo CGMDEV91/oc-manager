@@ -170,6 +170,16 @@ export class OfficeEngine {
 
   private frame = (now: number) => {
     if (!this.running) return
+    // One frame that fails must not stop the office (it froze or stayed black): the next one is asked for first.
+    this.raf = requestAnimationFrame(this.frame)
+    try { this.step(now) } catch (err) {
+      if (!this.failed) console.error('Office frame failed:', err)
+      this.failed = true
+    }
+  }
+  private failed = false
+
+  private step(now: number) {
     this.acc += Math.min(now - this.last, 250)
     this.last = now
     let steps = 0
@@ -180,7 +190,6 @@ export class OfficeEngine {
     if (this.ctx && this.room) render(this.ctx, this.room as CanvasImageSource, this.world, now, {
       pointer: this.pointer, selected: this.selected, energy: this.energy, debug: this.debug, looks: this.looks, dialog: this.dialog, wipe, pet: this.showPet ? this.pet : null, reducedMotion: this.reduced, light: this.light(now), activity: this.activity, antics: this.antics, petKind: this.petKind, petName: this.petName, levels: this.levels, petLevel: this.petLevel,
     })
-    this.raf = requestAnimationFrame(this.frame)
   }
 
   private petTick() {

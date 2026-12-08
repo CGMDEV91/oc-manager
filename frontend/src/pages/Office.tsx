@@ -107,7 +107,8 @@ export default function Office() {
   const agents = [...new Set([...(reported.length ? reported : FALLBACK_AGENTS), ...active])]
   const [sessions, setSessions] = useState<Sessions>(new Map())
   const [selected, setSelected] = useState<string | null>(null)
-  const demoLoad = useCallback((provider: string, model: string) => demo.current!.model(provider, model), [])
+  // On the render that switches to Demo the simulator does not exist yet, and the Live sessions are still listed.
+  const demoLoad = useCallback((provider: string, model: string) => demo.current?.model(provider, model) ?? Promise.reject(new Error('no demo yet')), [])
   const models = useModels(sessions, mode === 'demo' ? demoLoad : loadModel)
   const latest = useRef(prefs)
   /** The choices saved on the server: what Live shows again when you come back from Demo. */
@@ -194,6 +195,9 @@ export default function Office() {
     if (next === mode) return
     demoing.current = next === 'demo'
     adopted.current = ''
+    // Nothing of one mode is shown in the other: the details of a Live agent close before the Demo appears.
+    setSelected(null)
+    setSessions(new Map())
     setPicking(false)
     setCaring(false)
     if (next === 'demo') {

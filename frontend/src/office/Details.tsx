@@ -10,6 +10,12 @@ const DIMENSION: Record<Window['dimension'], string> = {
 }
 const number = (n: number) => n.toLocaleString('en-US')
 const NO_DATA = 'No data'
+/** Providers that are not accounts of this app: the user's own Claude Code, and the models OpenCode serves by itself. */
+const OWN: Record<string, { provider: string; account: string }> = {
+  'claude-subscription': { provider: 'Claude subscription', account: 'Your Claude plan' },
+  'claude-api': { provider: 'Anthropic API', account: 'Your Anthropic API key' },
+}
+const ownOf = (info: SessionInfo) => (info.provider ? OWN[info.provider] : undefined)
 
 export const quotaText = (w: Window) => (w.blocked_until
   ? `Blocked until ${new Date(w.blocked_until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
@@ -42,8 +48,8 @@ export default function Details({ info, title, parentTitle, level, model, onClos
     ]],
     // The app always knows the model; the account and quota only exist for the models this app serves.
     ['Model', [
-      ['Account', data?.account ?? (model && !model.known ? 'Not managed by this app' : NO_DATA)],
-      ['Provider', info.provider ?? NO_DATA],
+      ['Account', data?.account ?? ownOf(info)?.account ?? (model && !model.known ? 'Not managed by this app' : NO_DATA)],
+      ['Provider', ownOf(info)?.provider ?? info.provider ?? NO_DATA],
       ['Model', data?.upstream_model ?? info.model ?? NO_DATA],
     ]],
     ['Session tokens', t ? [['Input', number(t.input)], ['Output', number(t.output + t.reasoning)], ['Cached', number(t.cached)]] : [['Tokens', NO_DATA]]],
