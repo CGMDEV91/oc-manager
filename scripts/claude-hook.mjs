@@ -7,7 +7,7 @@
 // when a turn ends: of each line only the message id, the model and the `usage` numbers are kept, nothing else.
 // Safety: it prints nothing and always exits 0, so it can never block or change what Claude Code does.
 import { randomBytes } from 'node:crypto'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -49,6 +49,13 @@ export function eventsFor(input, env = {}, official = null) {
     if (!official?.usage || typeof file !== 'string') return []
     return [...official.usage(file, subagent)].map(([m, tokens]) => ev('usage', { provider: official.provider, model: m, tokens }))
   }
+  // The model the session is answering with now, from the end of its transcript: the desktop app does not say it in
+  // the hook input, and the first turn has no token totals until it ends. No tokens: nothing is counted from it.
+  const latest = () => {
+    const file = sub ? input.agent_transcript_path : input.transcript_path
+    const id = official?.model && typeof file === 'string' ? official.model(file) : null
+    return id ? [ev('usage', { provider: official.provider, model: id })] : []
+  }
   const tool = input.tool_name
   const known = Object.hasOwn(TOOLS, tool) ? TOOLS[tool] : named(tool, NAME)
 
@@ -59,12 +66,16 @@ export function eventsFor(input, env = {}, official = null) {
     case 'UserPromptSubmit':
       // The model and tokens so far, also for a session that was open before the plugin loaded (it never saw
       // SessionStart). The totals are sent again at every Stop; the server only keeps what is new.
-      return [ev('busy'), ...(official?.usage ? spent(input.transcript_path) : model())]
+      if (official?.usage) {
+        const so = spent(input.transcript_path)
+        return [ev('busy'), ...(so.length ? so : [...model(), ...latest()].slice(0, 1))]
+      }
+      return [ev('busy'), ...model()]
     case 'PreToolUse':
       if (tool === 'AskUserQuestion') return [ev('wait.question')]
       // Of all the arguments, only the skill's name is ever read.
       if (tool === 'Skill') return [ev('skill.start', { skill: named(input.tool_input?.skill, SKILL) })]
-      return [ev('tool.start', { tool: known })]
+      return [ev('tool.start', { tool: known }), ...latest()]
     case 'PostToolUse':
     case 'PostToolUseFailure':
       if (tool === 'AskUserQuestion') return [ev('wait.done')]
@@ -119,6 +130,20 @@ export function usageOf(text, { subagent = false } = {}) {
   return out
 }
 
+/** The model of the last answer in a transcript's text (its last lines), or null. */
+export function lastModelOf(text) {
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]
+    if (!line.includes('"assistant"') || !line.includes('"model"')) continue
+    let entry
+    try { entry = JSON.parse(line) } catch { continue }
+    const model = named(entry?.message?.model, MODEL)
+    if (model && model !== '<synthetic>') return model
+  }
+  return null
+}
+
 /** A transcript path as this side sees it: C:\\... from WSL, /home/... from Windows (through \\wsl.localhost). */
 export function localPath(file, platform = process.platform, distro = '') {
   if (platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(file)) return file.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/mnt/${d.toLowerCase()}/`).replaceAll('\\', '/')
@@ -127,6 +152,18 @@ export function localPath(file, platform = process.platform, distro = '') {
 }
 
 const MAX_TRANSCRIPT = 256 * 1024 * 1024
+const TAIL = 512 * 1024
+function readLastModel(file, distro) {
+  let fd
+  try {
+    const local = localPath(file, process.platform, distro)
+    if (path.basename(local).slice(-6) !== '.jsonl') return null
+    const size = statSync(local).size, length = Math.min(size, TAIL), buf = Buffer.alloc(length)
+    fd = openSync(local, 'r')
+    readSync(fd, buf, 0, length, size - length)
+    return lastModelOf(buf.toString('utf8'))
+  } catch { return null } finally { if (fd !== undefined) try { closeSync(fd) } catch { /* closed */ } }
+}
 function readUsage(file, distro, subagent) {
   try {
     const local = localPath(file, process.platform, distro)
@@ -159,7 +196,7 @@ export async function report(input, env = process.env, official = null) {
   const url = new URL(office)
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return  // the token only goes to this computer
   const now = Date.now()
-  const events = eventsFor(input, env, official && { provider: official.provider, usage: official.counts ? official.usage : null }).map((e, seq) => ({ seq, ts: now, ...e }))
+  const events = eventsFor(input, env, official && { provider: official.provider, usage: official.counts ? official.usage : null, model: official.model }).map((e, seq) => ({ seq, ts: now, ...e }))
   if (!events.length) return
   // Each run is its own source, so no counter has to be kept between runs.
   await fetch(url, {
@@ -180,7 +217,7 @@ async function main() {
   let text = ''
   try { text = readFileSync(path.join(root, '.env'), 'utf8') } catch { return }
   const official = officialSettings(process.env, text)
-  if (official) await report(input, process.env, { ...official, usage: (f, subagent) => readUsage(f, distro, subagent) })
+  if (official) await report(input, process.env, { ...official, usage: (f, subagent) => readUsage(f, distro, subagent), model: (f) => readLastModel(f, distro) })
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

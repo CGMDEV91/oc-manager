@@ -2,6 +2,12 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.9.2 - Claude Code through OC Manager, by account and model
+
+- Usage, Claude section: what Claude Code ran through OC Manager (for example a free OpenRouter or NVIDIA model started from the Claude Code page) now has its own totals, **By account** with the models used and per day, and **By model**. Before, it only showed as one line further down, and By account and By model in OpenCode showed zero.
+- An account both apps used shows in each section with that app's numbers, marked **also OpenCode** or **also Claude Code**.
+- Office: your own Claude Code, also from the desktop app, shows its provider and model during the first answer, not only after it ends.
+
 ## 0.9.1 - Usage: Claude and OpenCode apart
 
 - The Usage page has two sections, **OpenCode** first and then **Claude**; the App filter shows only the one it names.

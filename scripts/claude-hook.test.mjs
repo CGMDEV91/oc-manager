@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import http from 'node:http'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { envOf, eventsFor } from './claude-hook.mjs'
+import { envOf, eventsFor, lastModelOf } from './claude-hook.mjs'
 
 const SID = '11111111-2222-3333-4444-555555555555'
 const input = (hook_event_name, extra = {}) => ({ session_id: SID, hook_event_name, cwd: '/home/SECRET', transcript_path: '/SECRET', ...extra })
@@ -43,6 +43,25 @@ test('own Claude Code: model and tokens show from the first prompt, also in a se
   assert.equal(busy.type, 'busy')
   assert.deepEqual([usage.type, usage.provider, usage.model, usage.tokens.output], ['usage', 'claude-subscription', 'claude-opus-5-5', 2])
   assert.deepEqual(types(eventsFor(input('SessionStart', { model: 'claude-opus-5-5' }), {}, official)), ['session.start', 'usage', 'usage'])
+})
+
+test('own Claude Code (desktop app too): the model shows during the first turn, from the transcript', () => {
+  const official = { provider: 'claude-subscription', usage: () => new Map(), model: () => 'claude-opus-5-5' }
+  const first = eventsFor(input('UserPromptSubmit'), {}, official)
+  assert.deepEqual(first.map((e) => [e.type, e.provider, e.model, e.tokens]), [['busy', undefined, undefined, undefined], ['usage', 'claude-subscription', 'claude-opus-5-5', undefined]])
+  const tool = eventsFor(input('PreToolUse', { tool_name: 'Read' }), {}, official)
+  assert.deepEqual(types(tool), ['tool.start', 'usage'])
+  assert.equal(tool[1].tokens, undefined)                                   // shown, never counted
+  assert.deepEqual(types(eventsFor(input('PreToolUse', { tool_name: 'Read' }), {}, { ...official, model: () => null })), ['tool.start'])
+  assert.deepEqual(types(eventsFor(input('PreToolUse', { tool_name: 'Read' }))), ['tool.start'])   // oc-manager claude: its own hook
+})
+
+test('the model of the last answer in a transcript', () => {
+  const line = (model, extra = {}) => JSON.stringify({ type: 'assistant', message: { id: 'm', model, content: [{ type: 'text', text: 'SECRET' }] }, ...extra })
+  assert.equal(lastModelOf([line('claude-sonnet-5-5'), line('claude-opus-5-5'), '{"type":"user"}', 'broken {"assistant" "model"'].join('\n')), 'claude-opus-5-5')
+  assert.equal(lastModelOf([line('claude-opus-5-5'), line('<synthetic>')].join('\n')), 'claude-opus-5-5')
+  assert.equal(lastModelOf('partial line cut at the start"}\n'), null)
+  assert.equal(lastModelOf(line('bad model name with spaces; rm -rf')), null)
 })
 
 test('subagents are their own sessions under the main one', () => {

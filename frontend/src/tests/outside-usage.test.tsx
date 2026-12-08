@@ -73,6 +73,23 @@ describe('the Usage page: Claude and OpenCode apart', () => {
     expect(screen.getByLabelText('Summary').textContent).toContain('session 21% · week 45%')
   })
 
+  it('what Claude Code ran through OC Manager has its own By account and By model, with the models used', () => {
+    const nemo = { model: 'nvidia/nemotron:free', accounts: [3], totals: per(t(2)), clients: by({ 'claude-code': t(2) }) }
+    const router = { ...accounts[2], models: [{ model: 'nvidia/nemotron:free', totals: per(t(2)), clients: by({ 'claude-code': t(2) }) }] } as LiveAccount
+    const withModel = { ...live, accounts: [accounts[0], accounts[1], router], models: [nemo] } as unknown as Live
+    render(<Overview live={withModel} stats={data} period="quota_day" app="all" />)
+    const claudeSide = section('Claude')!, openSide = section('OpenCode')!
+    const claudeRow = within(claudeSide).getAllByText('Router')[0].closest('tr')!
+    expect(claudeRow.textContent).toContain('nvidia/nemotron:free')
+    expect(within(claudeSide).getByRole('heading', { name: 'By model' })).toBeTruthy()
+    expect(within(claudeSide).getAllByText('nvidia/nemotron:free').length).toBe(2)     // By account and By model
+    // OpenCode lists every account; one Claude Code used says so, its numbers are in the Claude section
+    const openRow = within(openSide).getAllByText('Router')[0].closest('tr')!
+    expect(openRow.textContent).toContain('also Claude Code')
+    expect(openRow.textContent).not.toContain('nvidia/nemotron:free')
+    expect(within(claudeSide).getByText('Team Claude').closest('tr')!.textContent).toContain('also OpenCode')
+  })
+
   it('the App filter keeps only its section', () => {
     render(<Overview live={live} stats={data} period="quota_day" app="opencode" />)
     expect(section('Claude')).toBeNull()
