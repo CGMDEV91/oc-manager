@@ -171,6 +171,7 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Accounts** | **The one place to add things.** Add a key, tick the models it can use, test, edit, disable or delete. |
 | **Models** | What OpenCode sees, grouped by section: enable, disable or delete. |
 | **Usage** | One row per account and per model, with daily charts, limits and history. |
+| **Guides** | Start for free: create a Google AI Studio or OpenRouter account, get the API key and add it. |
 | **Claude Code** | Use your Claude keys (and, experimentally, other providers) in Claude Code. |
 | **Store** / **Installed** | Agents, skills and MCP servers for OpenCode and Claude Code, and your [own bundles](#-own-bundles). |
 | **Settings** | OpenCode sync, notifications, how long logs are kept, backups. |

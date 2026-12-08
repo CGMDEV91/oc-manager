@@ -12,6 +12,7 @@ import Office from './pages/Office'
 import Settings from './pages/Settings'
 import Store from './pages/Store'
 import Summary from './pages/Summary'
+import Guides from './pages/Guides'
 import Usage from './pages/Usage'
 import { api, ApiError, setUnauthorizedHandler } from './services/api'
 
@@ -25,6 +26,7 @@ const PAGES = {
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
+  guides: { label: 'Guides', icon: 'info', component: Guides },
   // Logs: the app's events (notifications) and the failed requests, two tabs of one page at the end of the menu.
   notifications: { label: 'Logs', icon: 'logs', component: Notifications },
   errors: { label: 'Logs', icon: 'logs', component: Errors, hidden: true },

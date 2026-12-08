@@ -93,7 +93,7 @@ export default function Summary() {
 
   return (
     <Page title="Overview" help={HELP.overview} subtitle={live.data ? 'How things are today: each account, last used first. Usage has the history by period, app and model.' : 'Loading...'}
-      actions={<a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a>}>
+      actions={<><a href="#guides" className="btn">Start for free</a><a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a></>}>
       <ErrorBox error={live.error ?? stats.error} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatTile label="Requests today" value={t?.requests ?? 0} icon="bolt" hint="this quota day" spark={<Sparkline id="req" values={perDay('requests')} />} />
@@ -107,7 +107,15 @@ export default function Summary() {
             <h2 className="eyebrow">Accounts</h2>
             <a className="link text-xs" href="#accounts">Manage</a>
           </div>
-          {live.data && accs.length === 0 && <Card><Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty></Card>}
+          {live.data && accs.length === 0 && (
+            <Card title="Start using models for free">
+              <p className="muted mb-3 text-sm">Get a free API key from Google AI Studio (Gemini) or OpenRouter in a few minutes, add it here and its models appear in OpenCode.</p>
+              <div className="flex flex-wrap gap-2">
+                <a className="btn btn-primary" href="#guides">How to get a free key</a>
+                <a className="btn" href="#accounts">I have a key: add an account</a>
+              </div>
+            </Card>
+          )}
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))]">{accs.map((a) => <AccountTile key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} models={aliases.data?.filter((m) => m.account_id === a.id && m.enabled) ?? []} />)}</div>
         </div>
         <div className="min-w-0 space-y-4">

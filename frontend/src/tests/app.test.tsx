@@ -86,7 +86,7 @@ describe('dashboard', () => {
 
   it.each([
     ['summary', 'project:demo-proj-1'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
-    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'],
+    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'], ['guides', 'aistudio.google.com/apikey'],
   ])('renders the %s page', async (page, text) => {
     go(page)
     await waitFor(() => expect(screen.getAllByText(text, { exact: false }).length).toBeGreaterThan(0))
@@ -125,6 +125,12 @@ describe('dashboard', () => {
     expect(names).toEqual(['Latest', 'Older', 'Never'])
     expect(screen.getAllByText('Used today').length).toBeGreaterThan(0)
     routes['/api/usage/live'] = live
+  })
+
+  it('the overview and the menu lead to the guide for free keys', async () => {
+    go('summary')
+    expect((await screen.findByRole('link', { name: 'Start for free' })).getAttribute('href')).toBe('#guides')
+    expect(screen.getByRole('link', { name: 'Guides' }).getAttribute('href')).toBe('#guides')
   })
 
   it('lists one row per account and a summary per model on the usage page', async () => {

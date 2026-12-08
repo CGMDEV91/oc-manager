@@ -6,6 +6,7 @@
 
 - Overview shows how things are today: the account you used last comes first, and each card lists the models it used today with their tokens.
 - Usage is for the history: the account rows are now one **By account** table for the period and app you choose, with the models each account used. The detail of each account stays as it was.
+- New **Guides** page (in the menu, and **Start for free** on the Overview): how to create a free Google AI Studio or OpenRouter account, get its API key and add it here.
 - New **Outside this app** in Usage: what you spend with your own Claude Code (Pro/Max plan) and with OpenCode's own models (Qwen, DeepSeek...), apart from the totals of this app. Only token counts are kept. The installer, and the next `oc-manager start`, ask once; change it in Settings > OpenCode.
 
 ## 0.5.1 - Asked after updating
