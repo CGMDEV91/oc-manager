@@ -16,10 +16,10 @@ export const HELP = {
       <p>What was spent, when and on what. The live state of each account (quota, status) is on the Overview.</p>
       <ul>
         <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
-        <li><b>By account</b>: requests, tokens and errors of each account in the period, and the models it used. <b>Details</b> opens its quota windows and history.</li>
-        <li><b>Outside this app</b>: your own Claude Code on its plan and OpenCode's own models, when counted (Settings &gt; OpenCode). Not part of the other totals.</li>
-        <li><b>App</b> (top right): everything, only OpenCode or only Claude Code. Limit bars always count every app, because the provider does.</li>
-        <li><b>By model</b>: every account together, grouped by provider model.</li>
+        <li><b>App</b> (top right): everything, only the OpenCode section or only the Claude section. Limit bars always count every app, because the provider does.</li>
+        <li><b>Claude</b> section: your plan's limits and what your own Claude Code spent on it (marked <b>Claude app</b>, outside OC Manager), then the Claude accounts you added and anything Claude Code ran through OC Manager.</li>
+        <li><b>OpenCode</b> section: what OpenCode used of your accounts, by account and by model, and its own providers when they are counted (Settings &gt; OpenCode). <b>Details</b> opens an account's quota windows and history.</li>
+        <li>A Claude API account you added shows in both sections when OpenCode used it, marked <b>OC Manager</b>: it is not your Claude subscription.</li>
       </ul>
       <p>When a model runs out of quota, OpenCode tells you which other models still have quota. You switch with <code>/models</code>. Nothing switches automatically.</p>
     </>
@@ -36,7 +36,7 @@ export const HELP = {
     </>
   ),
   byModel: <p>Requests, tokens and errors of every account added together, per provider model, in the selected period. The bar compares token use between models.</p>,
-  byApp: <p>Which coding app sent the requests. The app is recognised from each request; requests logged before this existed show as Not recorded. Rows marked outside this app are tokens your own Claude Code (on your Claude plan) or OpenCode's own providers spent without this app; the Office plugin reports them, and they are not in the totals.</p>,
+  byApp: <p>Which coding app sent the requests. The app is recognised from each request; requests logged before this existed show as Not recorded.</p>,
   messages: <p>Notifications about this account only: limits reached, recoveries, credential problems and changes. Mark them as read in Notifications.</p>,
   limitHistory: <p>Every time the provider rejected a request of this account for a limit, in the period shown.</p>,
   accounts: (

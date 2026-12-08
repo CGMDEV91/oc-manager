@@ -22,6 +22,7 @@ describe('your Claude plan limits', () => {
     render(<PlanMeters limits={limits} />)
     expect(screen.getByRole('meter', { name: 'Current session' }).getAttribute('aria-valuenow')).toBe('9')
     expect(screen.getByRole('meter', { name: 'This week' }).getAttribute('aria-valuenow')).toBe('41')
+    expect(screen.getByText(/59% left/)).toBeTruthy()
     expect(screen.getByText(/Read just now/)).toBeTruthy()
     cleanup()
     const info = { session: 's', agent: 'build', client: 'claude-code', busy: false, provider: 'claude-subscription', model: 'claude-opus-5-5' }

@@ -146,7 +146,15 @@ describe('dashboard', () => {
     const one = (requests: number, input_tokens: number) => ({ requests, input_tokens, output_tokens: 0, errors: 0 })
     const clients = { quota_day: { opencode: one(3, 300), 'claude-code': one(1, 100) }, '7d': {}, '30d': {}, all: {} }
     routes['/api/usage/live'] = { ...live, clients, accounts: [{ ...live.accounts[0], clients }] }
+    // The general page has one section per app, and the filter keeps only the one it names.
     go('usage')
+    expect(await screen.findByRole('region', { name: 'OpenCode' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Claude Code' }))
+    expect(screen.queryByRole('region', { name: 'OpenCode' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Claude' })).toBeTruthy()
+    cleanup()
+    // The split by app of one account stays on its detail.
+    go(`usage/${live.accounts[0].id}`)
     expect(await screen.findByRole('cell', { name: '75%' })).toBeTruthy()
     expect(screen.getByRole('cell', { name: '25%' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Claude Code' }))

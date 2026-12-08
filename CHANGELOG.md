@@ -2,6 +2,12 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.9.1 - Usage: Claude and OpenCode apart
+
+- The Usage page has two sections, **Claude** and **OpenCode**; the App filter shows only the one it names.
+- Every block says where its numbers come from: **Claude app** (your subscription), **OC Manager** (accounts you added) or **OpenCode provider**. A Claude API account you added appears in both sections when OpenCode used it, marked as an OC Manager account.
+- Your Claude plan shows the share used and left, or how to turn it on.
+
 ## 0.9.0 - Your Claude plan's limits
 
 - Usage shows the limits of your Claude subscription like Claude does: the current session and this week, how much is used and when each resets. The details of a Claude Code session in the Office show them too.

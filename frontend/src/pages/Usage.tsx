@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, split, sumTokens as tokens, type AppFilter } from '../components/apps'
+import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, SourceChip, split, sumTokens as tokens, type AppFilter, type Source } from '../components/apps'
 import { Sparkline, StackedBars, seriesColor } from '../components/charts'
-import { ClaudePlanCard } from '../components/claudePlan'
+import { ClaudePlanCard, planShort, usePlanLimits } from '../components/claudePlan'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, Empty, ErrorBox, fmtClock, fmtCompact, fmtDuration, fmtNum, fmtTime, Meter, Page, Segmented, StatTile, Status, toDate, useNow } from '../components/ui'
@@ -34,21 +34,22 @@ export function outsideTotals(stats: Stats | null, period: Period, app: AppFilte
 }
 export const outsideSource = (provider: string) => OUTSIDE_SOURCE[provider] ?? provider
 
-export function OutsideCard({ stats, period, app }: { stats: Stats | null; period: Period; app: AppFilter }) {
-  const all = (stats?.external ?? []).filter((r) => app === 'all' || r.client === app)
-  if (!all.length) return null
-  const list = outsideTotals(stats, period, app)
-  const label = period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period)
-  const appName = (c: string) => APPS.find((a) => a.key === c)?.label ?? c
+const outsideLabel = (period: Period) => (period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period))
+
+/** What one app used without OC Manager in between, by model. The Office plugins report it. */
+export function OutsideCard({ stats, period, client, title, subtitle, source }: {
+  stats: Stats | null; period: Period; client: 'claude-code' | 'opencode'; title: string; subtitle: string; source: Source
+}) {
+  const list = outsideTotals(stats, period, client)
   return (
-    <Card title="Outside this app" subtitle={`Your Claude subscription and OpenCode's own models, ${label}. Not part of the totals above.`}>
+    <Card title={title} subtitle={`${subtitle}, ${outsideLabel(period)}`} action={<SourceChip source={source} />}>
       {list.length === 0 ? <Empty icon="models">Nothing in this period.</Empty> : (
         <table className="tbl">
-          <thead><tr><th>Model</th><th>Where</th><th className="text-right">Turns</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Read from cache</th></tr></thead>
+          <thead><tr><th>Model</th><th>Provider</th><th className="text-right">Turns</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Read from cache</th></tr></thead>
           <tbody>{list.map((m) => (
-            <tr key={`${m.client}|${m.provider}|${m.model}`}>
+            <tr key={`${m.provider}|${m.model}`}>
               <td className="mono whitespace-nowrap">{m.model}</td>
-              <td className="whitespace-nowrap">{appName(m.client)} <span className="muted">· {OUTSIDE_SOURCE[m.provider] ?? m.provider}</span></td>
+              <td className="whitespace-nowrap">{outsideSource(m.provider)}</td>
               <td className="num text-right">{fmtNum(m.turns)}</td>
               <td className="num text-right">{fmtNum(m.input)}</td>
               <td className="num text-right">{fmtNum(m.output)}</td>
@@ -125,8 +126,9 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
       <tbody>{rows.map(({ a, t, used }) => (
         <tr key={a.id}>
           <td>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 break-words font-semibold">{a.display_name}</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="whitespace-nowrap font-semibold">{a.display_name}</span>
+              {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
               <Status value={a.enabled ? a.status : 'disabled'} />
             </div>
           </td>
@@ -150,54 +152,123 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
   )
 }
 
-function Overview({ live, stats, period, app }: { live: Live; stats: Stats | null; period: Period; app: AppFilter }) {
-  const t = pick(live, period, app)
+/** Claude accounts added to OC Manager, and every account Claude Code was sent through. */
+export const claudeAccounts = (accounts: LiveAccount[], period: Period) =>
+  accounts.filter((a) => a.provider === 'anthropic' || pick(a, period, 'claude-code').requests > 0)
+
+function ThroughManager({ accounts, period }: { accounts: LiveAccount[]; period: Period }) {
+  // A Claude account counts whatever app used it; another provider only what Claude Code asked of it.
+  const scope = (a: LiveAccount): AppFilter => (a.provider === 'anthropic' ? 'all' : 'claude-code')
+  const rows = claudeAccounts(accounts, period).map((a) => ({ a, t: pick(a, period, scope(a)), by: split(a, period, scope(a)) }))
+    .sort((x, y) => tokens(y.t) - tokens(x.t) || x.a.display_name.localeCompare(y.a.display_name))
+  return (
+    <Card title="Claude through OC Manager" action={<SourceChip source="ocm" />}
+      subtitle={`Claude accounts you added here (whatever app used them) and anything Claude Code ran through OC Manager, ${periodLabel(period)}. Not your Claude subscription.`}>
+      {rows.length === 0 ? <Empty icon="accounts">No Claude account added, and Claude Code ran nothing through OC Manager in this period.</Empty> : (
+        <table className="tbl">
+          <thead><tr><th>Account</th><th>Used from</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Errors</th><th /></tr></thead>
+          <tbody>{rows.map(({ a, t, by }) => (
+            <tr key={a.id}>
+              <td><span className="flex flex-wrap items-center gap-2"><b>{a.display_name}</b>
+                {a.provider === 'anthropic' ? <span className="chip" title="A Claude API account added to OC Manager">Claude account</span> : <span className="muted text-xs">{a.provider}</span>}</span></td>
+              <td>{by.length === 0 ? <span className="muted">not used</span> : (
+                <span className="flex flex-wrap gap-3">{by.map((p) => <span key={p.key} className="flex items-center gap-1.5 whitespace-nowrap"><AppDot color={p.color} />{p.label}</span>)}</span>
+              )}</td>
+              <td className="num text-right">{fmtNum(t.requests)}</td>
+              <td className="num text-right" title={fmtNum(tokens(t))}>{fmtCompact(tokens(t))}</td>
+              <td className="num text-right">{fmtNum(t.errors)}</td>
+              <td className="text-right"><a className="link whitespace-nowrap text-xs" href={`#usage/${a.id}`} aria-label={`View usage of ${a.display_name}`}>Details</a></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </Card>
+  )
+}
+
+function SectionTitle({ app, title, children }: { app: 'claude-code' | 'opencode'; title: string; children: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-[var(--border)] pb-2 pt-2">
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><AppDot color={APPS.find((a) => a.key === app)!.color} />{title}</h2>
+      <p className="muted text-xs">{children}</p>
+    </div>
+  )
+}
+
+/** Two sections, so it is always clear what belongs to your Claude app and what goes through OC Manager. The App filter
+ *  keeps only the one it names. */
+export function Overview({ live, stats, period, app }: { live: Live; stats: Stats | null; period: Period; app: AppFilter }) {
+  const plan = usePlanLimits()
+  const t = pick(live, period, 'opencode')
+  const total = pick(live, period, 'all')
   const label = periodLabel(period)
   const daily = (id: number) => (stats?.days ?? []).map((d) => (stats?.rows ?? [])
-    .filter((r) => r.day === d && r.account_id === id && (app === 'all' || r.client === app)).reduce((s, r) => s + r.input_tokens + r.output_tokens, 0))
+    .filter((r) => r.day === d && r.account_id === id && r.client === 'opencode').reduce((s, r) => s + r.input_tokens + r.output_tokens, 0))
   const name = (id: number) => live.accounts.find((a) => a.id === id)?.display_name
-  const models = live.models.filter((m) => app === 'all' ? m.accounts.length || m.totals[period].requests : pick(m, period, app).requests)
-  const maxTokens = Math.max(1, ...models.map((m) => tokens(pick(m, period, app))))
+  const models = live.models.filter((m) => m.accounts.length || pick(m, period, 'opencode').requests)
+  const maxTokens = Math.max(1, ...models.map((m) => tokens(pick(m, period, 'opencode'))))
+  const ownProviders = (stats?.external ?? []).some((r) => r.client === 'opencode')
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatTile label="Requests" value={t.requests} icon="bolt" hint={label} />
-        <StatTile label="Input tokens" value={t.input_tokens} icon="usage" hint={label} />
-        <StatTile label="Output tokens" value={t.output_tokens} icon="models" hint={label} />
-        <StatTile href={app === 'all' ? errorsHref() : undefined} label="Errors" value={t.errors} icon="alert" hint={label} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" aria-label="What the labels mean">
+        {app !== 'opencode' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
+        <span className="flex items-center gap-2"><SourceChip source="ocm" /><span className="muted">accounts you added, through OC Manager</span></span>
+        {ownProviders && app !== 'claude-code' && <span className="flex items-center gap-2"><SourceChip source="opencode-provider" /><span className="muted">OpenCode's own models</span></span>}
       </div>
-      <Card title="By app" subtitle={`Who spent the tokens, ${label}`} help={HELP.byApp}>
-        <AppTable item={live} period={period} app={app} outside={outsideTotals(stats, period, app, false).map((o) => ({
-          client: o.client, label: outsideSource(o.provider), turns: o.turns, input: o.input, output: o.output }))} />
-      </Card>
-      <OutsideCard stats={stats} period={period} app={app} />
-      {(app === 'all' || app === 'claude-code') && <ClaudePlanCard />}
-      <Card title="By account" subtitle={`What each account spent, ${label}, and on which models. Quotas and status are on the Overview.`}>
-        {live.accounts.length === 0 ? <Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty>
-          : <AccountTable accounts={live.accounts} period={period} app={app} daily={daily} />}
-      </Card>
-      <Card title="By model" subtitle={`All accounts together, ${label}`} help={HELP.byModel}>
-        {models.length === 0 ? <Empty icon="models">No models yet.</Empty> : (
-          <table className="tbl">
-            <thead><tr><th>Model</th><th>Accounts</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Errors</th><th className="w-[28%]">Share of tokens</th></tr></thead>
-            <tbody>{models.map((m) => {
-              const mt = pick(m, period, app)
-              return (
-                <tr key={m.model}>
-                  <td className="mono whitespace-nowrap">{m.model}</td>
-                  <td>{m.accounts.length ? m.accounts.map((id) => <span key={id} className="chip mr-1">{name(id)}</span>) : <span className="muted">none now</span>}</td>
-                  <td className="num text-right">{fmtNum(mt.requests)}</td>
-                  <td className="num text-right">{fmtNum(tokens(mt))}</td>
-                  <td className="num text-right">{mt.errors && app === 'all' ? <a className="link" href={errorsHref('all', m.model)}>{fmtNum(mt.errors)}</a> : fmtNum(mt.errors)}</td>
-                  <td>
-                    <AppBar item={m} period={period} app={app} max={maxTokens} />
-                  </td>
-                </tr>
-              )
-            })}</tbody>
-          </table>
-        )}
-      </Card>
+      {app === 'all' && (
+        <div className="card flex flex-wrap items-center gap-x-8 gap-y-2 text-sm" aria-label="Summary">
+          <span><span className="muted">Claude app: </span><b>{plan ? planShort(plan) : 'limits not reported yet'}</b></span>
+          <span><span className="muted">Through OC Manager, {label}: </span><b>{fmtNum(total.requests)} requests · {fmtCompact(tokens(total))} tokens</b></span>
+          {total.errors > 0 && <a className="link" href={errorsHref()}>{fmtNum(total.errors)} errors</a>}
+        </div>
+      )}
+      {app !== 'opencode' && (
+        <section aria-label="Claude" className="space-y-5">
+          <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OC Manager</SectionTitle>
+          <ClaudePlanCard limits={plan} action={<SourceChip source="claude-app" />} />
+          <OutsideCard stats={stats} period={period} client="claude-code" source="claude-app" title="Claude Code on your subscription"
+            subtitle="Tokens your own Claude Code spent on your plan" />
+          <ThroughManager accounts={live.accounts} period={period} />
+        </section>
+      )}
+      {app !== 'claude-code' && (
+        <section aria-label="OpenCode" className="space-y-5">
+          <SectionTitle app="opencode" title="OpenCode">What OpenCode used: your OC Manager accounts, and its own providers</SectionTitle>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <StatTile label="Requests" value={t.requests} icon="bolt" hint={label} />
+            <StatTile label="Input tokens" value={t.input_tokens} icon="usage" hint={label} />
+            <StatTile label="Output tokens" value={t.output_tokens} icon="models" hint={label} />
+            <StatTile label="Errors" value={t.errors} icon="alert" hint={label} />
+          </div>
+          <Card title="By account" action={<SourceChip source="ocm" />}
+            subtitle={`What OpenCode spent on each account, ${label}, and on which models. Quotas and status are on the Overview.`}>
+            {live.accounts.length === 0 ? <Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty>
+              : <AccountTable accounts={live.accounts} period={period} app="opencode" daily={daily} />}
+          </Card>
+          <Card title="By model" subtitle={`All accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="ocm" />}>
+            {models.length === 0 ? <Empty icon="models">No models yet.</Empty> : (
+              <table className="tbl">
+                <thead><tr><th>Model</th><th>Accounts</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Errors</th><th className="w-[28%]">Share of tokens</th></tr></thead>
+                <tbody>{models.map((m) => {
+                  const mt = pick(m, period, 'opencode')
+                  return (
+                    <tr key={m.model}>
+                      <td className="mono whitespace-nowrap">{m.model}</td>
+                      <td>{m.accounts.length ? m.accounts.map((id) => <span key={id} className="chip mr-1">{name(id)}</span>) : <span className="muted">none now</span>}</td>
+                      <td className="num text-right">{fmtNum(mt.requests)}</td>
+                      <td className="num text-right">{fmtNum(tokens(mt))}</td>
+                      <td className="num text-right">{fmtNum(mt.errors)}</td>
+                      <td><AppBar item={m} period={period} app="opencode" max={maxTokens} /></td>
+                    </tr>
+                  )
+                })}</tbody>
+              </table>
+            )}
+          </Card>
+          {ownProviders && <OutsideCard stats={stats} period={period} client="opencode" source="opencode-provider" title="OpenCode's own providers"
+            subtitle="Models that do not go through OC Manager" />}
+        </section>
+      )}
     </>
   )
 }
@@ -289,7 +360,7 @@ export default function Usage() {
   if (id) {
     return (
       <Page title={account?.display_name ?? 'Account usage'} help={HELP.limits}
-        subtitle={account ? <>{account.quota_scope}, {account.tier}. {resets}</> : live.data ? 'This account no longer exists.' : 'Loading...'}
+        subtitle={account ? <><SourceChip source="ocm" /> {account.provider === 'anthropic' && <span className="chip">Claude account</span>} {account.quota_scope}, {account.tier}. {resets}</> : live.data ? 'This account no longer exists.' : 'Loading...'}
         actions={<><a className="btn" href="#usage"><Icon name="back" size={14} />All accounts</a>{toggle}</>}>
         <ErrorBox error={live.error ?? stats.error} />
         {account && live.data && <AccountDetail key={account.id} a={account} live={live.data} stats={stats.data} period={period} app={app} />}
@@ -297,7 +368,7 @@ export default function Usage() {
     )
   }
   return (
-    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Local estimate of traffic through this app. {resets}</> : 'Loading...'} actions={toggle}>
+    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Your Claude app and what goes through OC Manager, apart. Local estimates. {resets}</> : 'Loading...'} actions={toggle}>
       <ErrorBox error={live.error ?? stats.error} />
       {live.data && <Overview live={live.data} stats={stats.data} period={period} app={app} />}
     </Page>

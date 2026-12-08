@@ -1,5 +1,6 @@
 /** The usage limits of the user's Claude plan, as Claude Code's status line reported them last: the share used of the
  *  current 5-hour session and of the week, and when each resets. Shown like Claude's own usage screen. */
+import type { ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import { Card, fmtDuration, toDate, useNow } from './ui'
 
@@ -32,7 +33,7 @@ export function PlanMeters({ limits }: { limits: PlanLimits }) {
           <div key={k}>
             <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
               <span className="font-medium">{label}</span>
-              <span className="num muted text-xs"><b className="text-[var(--ink)]">{Math.round(p)}%</b> used</span>
+              <span className="num muted text-xs"><b className="text-[var(--ink)]">{Math.round(p)}%</b> used · {Math.round(100 - p)}% left</span>
             </div>
             <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
               <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
@@ -46,13 +47,24 @@ export function PlanMeters({ limits }: { limits: PlanLimits }) {
   )
 }
 
-/** On the Usage page, once the status line has sent something. */
-export function ClaudePlanCard() {
+/** The plan's limits once the status line has sent them; null before that (or with no plan). */
+export function usePlanLimits() {
   const { data } = useLoad<PlanLimits | null>('/office/claude-limits', 30000)
-  if (!data || (!data.five_hour && !data.seven_day)) return null
+  return data && (data.five_hour || data.seven_day) ? data : null
+}
+
+/** "Session 21% · week 45%", for a summary line. */
+export const planShort = (l: PlanLimits) => [l.five_hour && `session ${Math.round(l.five_hour.used_percentage)}%`,
+  l.seven_day && `week ${Math.round(l.seven_day.used_percentage)}%`].filter(Boolean).join(' · ')
+
+/** On the Usage page: the limits, or how to get them. */
+export function ClaudePlanCard({ limits, action }: { limits: PlanLimits | null; action?: ReactNode }) {
   return (
-    <Card title="Your Claude plan" subtitle="Usage limits of your Claude subscription, as Claude Code reports them">
-      <PlanMeters limits={data} />
+    <Card title="Your Claude plan" subtitle="Usage limits of your Claude subscription, as Claude Code itself reports them" action={action}>
+      {limits ? <PlanMeters limits={limits} /> : (
+        <p className="muted text-sm">Not reported yet. Run <code>oc-manager claude limits install</code>, then use Claude Code in a project
+          folder you trust: the share used of your session and of your week shows here, as in Claude.</p>
+      )}
     </Card>
   )
 }

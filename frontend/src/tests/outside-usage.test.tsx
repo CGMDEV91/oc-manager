@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { AppTable, modelsUsed } from '../components/apps'
-import { OutsideCard, outsideTotals } from '../pages/Usage'
-import type { ExternalRow, LiveAccount, Stats, Totals } from '../services/api'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modelsUsed } from '../components/apps'
+import { OutsideCard, Overview } from '../pages/Usage'
+import type { ExternalRow, Live, LiveAccount, Stats, Totals } from '../services/api'
 
 afterEach(cleanup)
 
@@ -14,44 +14,76 @@ const row = (day: string, client: string, provider: string, model: string, turns
   ({ day, client, provider, model, turns, input_tokens: input, output_tokens: output, cached_tokens: cached })
 const cells = (text: string) => [...screen.getByText(text).closest('tr')!.querySelectorAll('td')].map((td) => td.textContent)
 
+const claude = { client: 'claude-code' as const, source: 'claude-app' as const, title: 'Claude Code on your subscription', subtitle: 'Tokens' }
+
 describe('usage outside this app', () => {
-  it('adds up the period by app, provider and model', () => {
-    render(<OutsideCard period="7d" app="all" stats={stats([
+  it('adds up the period by provider and model, of one app only', () => {
+    const data = stats([
       row('2026-12-06', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 2, 100, 10, 1000),
       row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 1, 50, 5, 500),
       row('2026-12-08', 'opencode', 'deepseek', 'deepseek-v4', 1, 7, 3),
-    ])} />)
-    expect(cells('claude-opus-5-5')).toEqual(['claude-opus-5-5', 'Claude Code · Claude subscription', '3', '150', '15', '1,500'])
-    expect(cells('deepseek-v4')).toEqual(['deepseek-v4', 'OpenCode · deepseek', '1', '7', '3', '0'])
+    ])
+    render(<OutsideCard {...claude} period="7d" stats={data} />)
+    expect(cells('claude-opus-5-5')).toEqual(['claude-opus-5-5', 'Claude subscription', '3', '150', '15', '1,500'])
+    expect(screen.getByText('Claude app')).toBeTruthy()
+    expect(screen.queryByText('deepseek-v4')).toBeNull()
   })
 
-  it('follows the app filter and the period, and shows nothing before anything was reported', () => {
-    const data = stats([row('2026-12-06', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 2, 100, 10),
-      row('2026-12-08', 'opencode', 'deepseek', 'deepseek-v4', 1, 7, 3)])
-    render(<OutsideCard period="7d" app="opencode" stats={data} />)
-    expect(screen.queryByText('claude-opus-5-5')).toBeNull()
-    cleanup()
-    render(<OutsideCard period="quota_day" app="claude-code" stats={data} />)
+  it('says when there is nothing in the period', () => {
+    render(<OutsideCard {...claude} period="quota_day" stats={stats([row('2026-12-06', 'claude-code', 'claude-subscription', 'm', 1, 1, 1)])} />)
     expect(screen.getByText('Nothing in this period.')).toBeTruthy()
-    cleanup()
-    const { container } = render(<OutsideCard period="7d" app="all" stats={stats([])} />)
-    expect(container.textContent).toBe('')
   })
 })
 
-describe('by app, with what was spent outside this app', () => {
-  it('shows your Claude plan even when nothing went through this app', () => {
-    const none = { requests: 0, input_tokens: 0, output_tokens: 0, errors: 0 }
-    const item = { totals: { quota_day: none, '7d': none, '30d': none, all: none } }
-    const data = stats([row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 5, 700, 130, 9000),
-      row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-sonnet-5-5', 1, 10, 2)])
-    const outside = outsideTotals(data, 'quota_day', 'all', false).map((o) => ({ client: o.client, label: 'Claude subscription', turns: o.turns, input: o.input, output: o.output }))
-    render(<AppTable item={item} period="quota_day" app="all" outside={outside} />)
-    expect(screen.queryByText(/No requests/)).toBeNull()
-    expect(cells('· Claude subscription, outside this app')).toEqual(['Claude Code· Claude subscription, outside this app', '6', '710', '132', '-', '-'])
+describe('the Usage page: Claude and OpenCode apart', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ five_hour: { used_percentage: 21 }, seven_day: { used_percentage: 45 }, at: new Date().toISOString() }))))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const t = (requests: number, tokens = requests * 10): Totals => ({ requests, input_tokens: tokens, output_tokens: 0, errors: 0 })
+  const per = (x: Totals) => ({ quota_day: x, '7d': x, '30d': x, all: x })
+  const by = (clients: Record<string, Totals>) => ({ quota_day: clients, '7d': clients, '30d': clients, all: clients })
+  const account = (id: number, display_name: string, provider: string, clients: Record<string, Totals>) => ({
+    id, display_name, provider, tier: 'paid', status: 'available', enabled: true, quota_scope: 'x', models: [],
+    totals: per(t(Object.values(clients).reduce((s, c) => s + c.requests, 0))), clients: by(clients),
+  }) as unknown as LiveAccount
+  const accounts = [
+    account(1, 'Team Claude', 'anthropic', { opencode: t(4) }),
+    account(2, 'My Gemini', 'gemini', { opencode: t(3) }),
+    account(3, 'Router', 'openrouter', { 'claude-code': t(2) }),
+  ]
+  const live = { now: '', timezone: 'UTC', quota_day: { start: '', resets_at: '' }, accounts, models: [], totals: per(t(9)),
+    clients: by({ opencode: t(7), 'claude-code': t(2) }) } as unknown as Live
+  const data = stats([row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 5, 700, 130)])
+  const section = (name: string) => screen.queryByRole('region', { name })
+
+  it('All shows both; a Claude account added here is in both, marked OC Manager', async () => {
+    render(<Overview live={live} stats={data} period="quota_day" app="all" />)
+    const claudeSide = section('Claude')!, openSide = section('OpenCode')!
+    expect(within(claudeSide).getByText('Team Claude')).toBeTruthy()
+    expect(within(openSide).getByText('Team Claude')).toBeTruthy()
+    expect(within(claudeSide).getByText('Router')).toBeTruthy()          // Claude Code ran through it
+    expect(within(claudeSide).queryByText('My Gemini')).toBeNull()      // only OpenCode used it
+    expect(within(claudeSide).getByText('claude-opus-5-5')).toBeTruthy()
+    expect(within(claudeSide).getAllByText('Claude app').length).toBe(2)
+    expect(within(openSide).getAllByText('OC Manager').length).toBeGreaterThan(0)
+    expect(await within(claudeSide).findByRole('meter', { name: 'Current session' })).toBeTruthy()
+    expect(claudeSide.textContent).toContain('21% used · 79% left')
+    expect(screen.getByLabelText('Summary').textContent).toContain('session 21% · week 45%')
+  })
+
+  it('the App filter keeps only its section', () => {
+    render(<Overview live={live} stats={data} period="quota_day" app="opencode" />)
+    expect(section('Claude')).toBeNull()
+    expect(section('OpenCode')).toBeTruthy()
+    expect(screen.queryByText('claude-opus-5-5')).toBeNull()
+    expect(screen.queryByText('Claude app')).toBeNull()                 // not even in the legend
+    expect(screen.queryByLabelText('Summary')).toBeNull()
     cleanup()
-    render(<AppTable item={item} period="quota_day" app="all" />)
-    expect(screen.getByText(/No requests from any app/)).toBeTruthy()
+    render(<Overview live={live} stats={data} period="quota_day" app="claude-code" />)
+    expect(section('OpenCode')).toBeNull()
+    expect(section('Claude')).toBeTruthy()
   })
 })
 
