@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.10.1 - Sharper cards, clearer limits
+
+- Remote access: the dashboard opens at `/dashboard/` on the website, so its home page stays reachable while you are connected, with **Open my dashboard** and **Disconnect**. On phones, the token and sign-in fields no longer zoom the page.
+- Office: when Claude Code or OpenCode stops on a rate or usage limit (429), or keeps retrying it for 90 seconds, the agent stops working, says why ("hit a limit") and leaves the office like one that finished, instead of staying at the computer. The details panel names each error (rate or usage limit, provider overloaded, key refused…).
+- Weekly summary: new trading-card design at 1600×1000, with rarity by XP, level, big stats, active days and achievement badges, and each agent's share of the week.
+- Customize agents: redone as a character creator (turn and walk preview, tabs, picture tiles, swatches, random look); the colour picker floats over the page instead of pushing it down.
+
 ## 0.10.0 - Remote access
 
 - New **Remote** page: turn on remote access and copy the token. Paste it on the OC Manager website to open your dashboard from any browser or phone. Your dashboard password is still asked. No commands, and no ports opened: this computer connects out to the website.

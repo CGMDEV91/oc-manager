@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // Relative: the same build works on this computer (/) and through the website (/dashboard/).
+  base: './',
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1',

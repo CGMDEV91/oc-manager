@@ -268,6 +268,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Stored for achievements and levels:** daily counts per agent name (tools, skills, subagents, turns, permission requests, recovered 429s). **Reset progress** erases them.
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - A session leaves the office 2 minutes after it was last used.
+- **Errors say what happened:** a rate or usage limit shows as 429, an overloaded provider as 529, a refused key as 401. An agent that stops on an error, or keeps retrying the same one for 90 seconds (an exhausted quota or plan limit), stops working, says why and leaves like one that finished. It comes back when it works again.
 - **Switch it off:** `oc-manager office off` (then restart OpenCode) or `OCM_OFFICE=off`. **Check it:** `oc-manager office status`, or `oc-manager office demo`.
 
 </details>
@@ -279,7 +280,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Agents:** *Activity words* (READING, EDITING, RUNNING… over each agent) and *Calm mode* (no funny moments: no fires, grumbles or coffee breaks).
 - **Office:** the *Scene*, the *Light* (follow the clock of the time zone in Settings, or a fixed part of the day) and *Sounds* (a chime when an agent asks for permission or an answer, or a session finishes; the page must be open).
 - **Pet:** choose, rename or switch the pet, and **Look after it**.
-- **Customize agents:** skin, 9 hair styles, clothes, 10 accessories and any colour, per agent name. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
+- **Customize agents:** a character creator per agent name: a large preview you can turn and walk, tabs for body, hair, outfit and accessories, picture tiles, colour swatches (or any colour), **Random look** and **Reset**. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
 
 <img src="docs/images/office-characters.png" alt="Customize panel: hair style, beard, costume, several accessories at once, eye colour and colours per agent" width="900">
 
@@ -292,7 +293,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Achievements:** badges for work done, counted by the server even while the page is closed.
 - **Pet levels:** only the **active** pet gains experience, from finished turns, skills and recovered errors. Each pet keeps its own level; every new level gives **10 stars** for its shop. You can switch pets at any time.
 - **Pet care:** mood, energy and food bars; treats are earned by your agents' work, never by tokens. Seven minigames, tricks taught by drawing, walks, a shop with try-on previews, and a **Photo** button that downloads a picture of your pet with its name. When it sleeps in the care window it sleeps in the office too.
-- **Weekly summary:** pixel cards of the last 7 days to download as PNG, made in your browser, without accounts or models.
+- **Weekly summary:** pixel-art trading cards of the last 7 days (1600×1000 PNG), with the agent, its level, its stats, the active days and new achievements. The more XP, the rarer the card (Common, Rare, Epic, Legendary). Made in your browser, without accounts or models.
 
 </details>
 
@@ -331,7 +332,7 @@ Open your dashboard from another computer or your phone, without commands and wi
 
 1. In the dashboard, go to **Remote** and click **Turn on remote access**. If the address of the OC Manager website is not filled in yet, paste it first (and the access key, if the website gave you one).
 2. Copy the **token**.
-3. On the OC Manager website, paste the token and click **Connect**. You see your dashboard's sign-in page; sign in as usual.
+3. On the OC Manager website, paste the token and click **Connect**. You see your dashboard's sign-in page at `/dashboard/`; sign in as usual. The website's home page stays where it was, with **Open my dashboard** and **Disconnect** while you are connected.
 
 How it works: your computer connects out to the website (a Cloudflare Worker) and keeps that connection open. The website passes your browser's requests along it. Only the dashboard goes through; the model proxy that OpenCode and Claude Code use stays on your computer.
 

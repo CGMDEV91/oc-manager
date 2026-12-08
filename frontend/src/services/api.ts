@@ -24,8 +24,11 @@ export const setConnectionHandler = (fn: (ok: boolean) => void) => {
   onConnection = fn
 }
 
+/** Where the API is: /api on this computer, /dashboard/api through the website. */
+export const apiUrl = (path: string) => `${(globalThis.location?.pathname ?? '/').replace(/[^/]*$/, '') || '/'}api${path}`
+
 export async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(path), {
     method,
     credentials: 'include',
     headers: { 'x-ocm-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },

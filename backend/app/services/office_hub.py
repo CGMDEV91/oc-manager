@@ -15,7 +15,7 @@ HOOK_BUSY_TTL_S = 15 * 60   # Claude Code hooks cannot ping: a working or waitin
 CLAUDE_QUIET_S = 45   # "thinking" means a request to the model; with none for this long, Claude Code was closed (Ctrl+C)
 MAX_SESSIONS = 100
 PROXIED_CLAUDE = "fam-claude"   # provider the hook reports for sessions started by `oc-manager claude`
-BLOCKED_RECHECK_S = 60
+STUCK_RETRY_S = 90   # retrying the same error this long (an exhausted quota, a usage limit): the agent stops and leaves
 MAX_SOURCES = 200
 RING_SIZE = 500
 QUEUE_SIZE = 100
@@ -38,6 +38,8 @@ class SessionState:
     model: str | None = None
     tokens: dict | None = None
     limited: bool = False            # this turn met a 429
+    error_since: float | None = None # when the current error started
+    gave_up: bool = False            # stopped after retrying too long: its pings no longer keep it in the office
     client: str | None = None        # "opencode" | "claude-code"
 
     def public(self) -> dict:
@@ -60,15 +62,15 @@ class Subscriber:
 
 
 class OfficeHub:
-    def __init__(self, clock=time.monotonic, blocked=lambda provider, model: False):
+    def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.blocked = blocked                    # is the account behind this model out of quota?
         self.boot = secrets.token_hex(4)          # event ids from an earlier run are never replayed
         self.counter = 0
         self.sessions: dict[str, SessionState] = {}
         self.ring: deque[tuple[int, str]] = deque(maxlen=RING_SIZE)
         self.subscribers: set[Subscriber] = set()
         self._last_seq: OrderedDict[str, int] = OrderedDict()
+        self.stopped: OrderedDict[str, None] = OrderedDict()   # sessions that left after giving up: retries keep them out
         self.facts: list[tuple[str, str | None, int]] = []   # progress not yet saved
         self.claude_requests = 0                  # Claude Code requests to the proxy right now
         self.claude_last = float("-inf")          # when the last one ended
@@ -131,9 +133,14 @@ class OfficeHub:
             return
         state = self.sessions.get(sid)
         if kind == "ping":  # still working: nothing changes and nothing is published
-            if state is not None:
+            if state is not None and not state.gave_up:
                 state.seen = self.clock()
             return
+        # More retries of an agent that already stopped change nothing: it leaves, or stays out, as one that finished.
+        if kind == "error" and event.get("retry") and ((state is not None and state.gave_up) or (state is None and sid in self.stopped)):
+            return
+        if kind in ("busy", "tool.start", "skill.start"):
+            self.stopped.pop(sid, None)
         new = state is None
         # Hooks run side by side: a closing event may land after the session ended, and must not bring it back.
         if new and event.get("client") == "claude-code" and kind in ("idle", "tool.end", "skill.end", "wait.done"):
@@ -169,12 +176,19 @@ class OfficeHub:
         elif kind == "wait.done":
             state.wait = None
         elif kind == "error":
-            state.error = {"code": event.get("code", "ERR"), "retry": bool(event.get("retry"))}
+            code = event.get("code", "ERR")
+            if not state.error or state.error["code"] != code:
+                state.error_since = self.clock()
+            state.error = {"code": code, "retry": bool(event.get("retry"))}
             state.last_code = state.error["code"]
         elif kind == "usage":
             # A model change replaces both ids; one that could not be sent leaves them unknown, not stale.
             state.provider, state.model = event.get("provider"), event.get("model")
             state.tokens = event.get("tokens", state.tokens)
+        if kind in ("busy", "tool.start", "skill.start"):
+            state.gave_up = False   # it came back to work
+        if not state.error:
+            state.error_since = None
         if state.busy and kind in ("busy", "tool.start", "skill.start"):
             self.facts.append(("peak", None, sum(s.busy for s in self.sessions.values())))
         self._publish(event)
@@ -182,12 +196,29 @@ class OfficeHub:
     # ---------------------------------------------------------------- lifetime
     def _end(self, sid: str) -> None:
         state = self.sessions.pop(sid)
+        if state.gave_up:
+            self.stopped[sid] = None
+            while len(self.stopped) > MAX_SESSIONS:
+                self.stopped.popitem(last=False)
         self._publish({"type": "session.end", "session": sid, "ts": state.ts})
+
+    def _give_up(self, state: SessionState) -> None:
+        """An agent that keeps retrying the same error (a quota or usage limit that will not come back soon) stops
+        working, says why, and leaves after SESSION_TTL_S like one that finished."""
+        state.gave_up = True
+        state.busy, state.tool, state.skill, state.wait = False, None, None, None
+        state.error = {"code": state.error["code"], "retry": False}
+        state.seen = self.clock()
+        self._publish({"type": "error", "session": state.session, "ts": state.ts, "code": state.error["code"]})
+        self._publish({"type": "idle", "session": state.session, "ts": state.ts})
 
     def prune(self) -> None:
         """Idle sessions, and those of an OpenCode that was closed without saying goodbye (no more pings), leave
-        after SESSION_TTL_S, unless they are waiting for a quota to recover."""
+        after SESSION_TTL_S. One stuck retrying an error stops first."""
         now = self.clock()
+        for state in [s for s in self.sessions.values() if s.error and s.error["retry"] and not s.gave_up
+                      and s.error_since is not None and now - s.error_since > STUCK_RETRY_S]:
+            self._give_up(state)
         # A Claude Code closed with Ctrl+C never says goodbye: thinking with no request to the model is not thinking.
         quiet = self.claude_requests == 0 and now - self.claude_last > CLAUDE_QUIET_S
         # Only for sessions whose requests go through this proxy: the user's own Claude Code (subscription) talks to
@@ -199,10 +230,7 @@ class OfficeHub:
         for state in [s for s in self.sessions.values() if s.seen < limit]:
             if state.client == "claude-code" and (state.busy or state.wait) and state.seen >= self.clock() - HOOK_BUSY_TTL_S:
                 continue
-            if state.provider and state.model and self.blocked(state.provider, state.model):
-                state.seen = limit + BLOCKED_RECHECK_S  # asked again in a while, not on every event
-            else:
-                self._end(state.session)
+            self._end(state.session)
 
     # ---------------------------------------------------------------- output
     def snapshot(self) -> dict:

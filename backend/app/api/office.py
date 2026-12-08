@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings
 from app.config import Settings
-from app.database import get_db, session_scope
+from app.database import get_db
 from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
@@ -354,12 +354,6 @@ def read_agents(db: Session = Depends(get_db)):
 def find_alias(db: Session, settings: Settings, provider: str, model: str) -> ModelAlias | None:
     alias = db.scalar(select(ModelAlias).join(Account).where(ModelAlias.alias_id == model, Account.deleted_at.is_(None)))
     return alias if alias is not None and of_alias(settings, alias).provider_id == provider else None
-
-
-def is_blocked(settings: Settings, provider: str, model: str) -> bool:
-    with session_scope() as db:
-        alias = find_alias(db, settings, provider, model)
-        return alias is not None and quota_manager.active_block(db, alias.account_id, alias.upstream_model) is not None
 
 
 @router.get("/model")

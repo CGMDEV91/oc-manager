@@ -37,9 +37,22 @@ export function applyInfo(sessions: Sessions, ev: OfficeEvent): Sessions {
   return next
 }
 
+/** What an error code means, in a few words. */
+export function errorReason(code: number | string | undefined): string {
+  switch (Number(code)) {
+    case 429: return 'rate or usage limit reached'
+    case 529: case 503: return 'the provider is overloaded'
+    case 401: case 403: return 'the key was refused'
+    case 402: return 'billing problem'
+    case 400: return 'the request was rejected'
+    case 404: return 'model not found'
+    default: return Number(code) >= 500 ? 'the provider failed' : 'unknown error'
+  }
+}
+
 export const stateOf = (s: SessionInfo) =>
   s.wait === 'permission' ? 'Waiting for your permission' : s.wait === 'question' ? 'Waiting for your answer'
-    : s.error ? (s.error.retry ? 'Retrying after an error' : 'Stopped by an error') : s.busy ? 'Working' : 'Idle'
+    : s.error ? `${s.error.retry ? 'Retrying' : 'Stopped'}: ${errorReason(s.error.code)} (${s.error.code})` : s.busy ? 'Working' : 'Idle'
 
 export type Window = {
   dimension: 'rpm' | 'tpm' | 'rpd' | 'tpd' | 'monthly'; used: number; limit: number | null; limit_source: string | null

@@ -426,7 +426,7 @@ export default function Office() {
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}
       <Achievements demo={mode === 'demo'} progress={progress} />
       {loaded && <LookEditor agents={agents} levelFor={(agent) => levelOf(progress.real, agent)?.level ?? 1} looks={prefs.looks} onOpen={refreshAgents} onApply={(looks) => change({ ...latest.current, looks })} />}
-      {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} />}
+      {shownProgress?.week && <WeekCard week={shownProgress.week} looks={prefs.looks} demo={mode === 'demo'} levelFor={(agent) => levelOf(shownProgress, agent)?.level} />}
       {loaded && <Decorate scene={scene} saved={{ list: prefs.decor[scene.id] ?? NOTHING, removed: prefs.removed[scene.id] ?? NOTHING }} unlocked={unlocked ?? new Set()}
         onApply={({ list, removed }) => change({ ...latest.current, decor: { ...latest.current.decor, [scene.id]: list }, removed: { ...latest.current.removed, [scene.id]: removed } })} />}
       {picking && (

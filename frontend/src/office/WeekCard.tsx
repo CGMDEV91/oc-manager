@@ -2,8 +2,7 @@
 import { useAccordion } from '../components/accordion'
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from './art/sprites'
-import { agentCardData, CARD_H, CARD_SCALE, CARD_W, cardData, cardText, drawCard, type CardData, type Week } from './week'
-import { DETAIL } from './types'
+import { agentCardData, CARD_H, CARD_W, cardData, cardText, drawCard, type CardData, type Week } from './week'
 
 /** Agent cards shown at most; the most active first. */
 const MAX_AGENT_CARDS = 8
@@ -14,15 +13,9 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
     const ctx = canvas.current?.getContext('2d')
     if (ctx) drawCard(ctx, data, looks)
   })
+  // The card is drawn at full size: the picture is the canvas itself.
   const download = () => {
-    const big = document.createElement('canvas')
-    big.width = CARD_W * CARD_SCALE
-    big.height = CARD_H * CARD_SCALE
-    const ctx = big.getContext('2d')
-    if (!ctx || !canvas.current) return
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(canvas.current, 0, 0, big.width, big.height)
-    big.toBlob((blob) => {
+    canvas.current?.toBlob((blob) => {
       if (!blob) return
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
@@ -32,8 +25,8 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
     }, 'image/png')
   }
   return (
-    <figure className="w-full max-w-[360px]">
-      <canvas ref={canvas} width={CARD_W * DETAIL} height={CARD_H * DETAIL} role="img" aria-label={cardText(data)} className="block w-full rounded-xl" style={{ imageRendering: 'pixelated' }} />
+    <figure className="w-full max-w-[480px]">
+      <canvas ref={canvas} width={CARD_W} height={CARD_H} role="img" aria-label={cardText(data)} className="week-card block w-full" />
       <figcaption className="mt-2 flex items-center justify-between gap-2">
         <span className="truncate text-sm font-semibold">{data.tool === undefined ? data.agentName : 'All agents'}</span>
         <button type="button" className="btn btn-sm" aria-label={`Download PNG of ${data.tool === undefined ? data.agentName : 'all agents'}`} onClick={download}>Download PNG</button>
@@ -42,10 +35,13 @@ function Card({ data, looks, file }: { data: CardData; looks: Record<string, Loo
   )
 }
 
-export default function WeekCard({ week, looks, demo }: { week: Week; looks: Record<string, Look>; demo: boolean }) {
+export default function WeekCard({ week, looks, demo, levelFor = () => undefined }: {
+  week: Week; looks: Record<string, Look>; demo: boolean; levelFor?: (agent: string) => number | undefined
+}) {
   const [open, setOpen] = useAccordion()
   const [custom, setCustom] = useState(false)
   const agents = week.agents.slice(0, MAX_AGENT_CARDS)
+  const withLevel = (d: CardData) => (d.agent ? { ...d, level: levelFor(d.agent) } : d)
 
   return (
     <section className="card">
@@ -61,9 +57,9 @@ export default function WeekCard({ week, looks, demo }: { week: Week; looks: Rec
           The pictures are made in your browser and never have accounts, providers or models.
         </p>
         <label className="mb-3 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} /> Include my own agent and tool names</label>
-        <div className="grid justify-items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))]">
-          <Card data={cardData(week, custom)} looks={looks} file={`agent-week-${week.to}.png`} />
-          {agents.map((a, i) => <Card key={a.agent} data={agentCardData(week, a, custom)} looks={looks} file={`agent-week-${week.to}-${i + 1}.png`} />)}
+        <div className="grid justify-items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+          <Card data={withLevel(cardData(week, custom))} looks={looks} file={`agent-week-${week.to}.png`} />
+          {agents.map((a, i) => <Card key={a.agent} data={withLevel(agentCardData(week, a, custom))} looks={looks} file={`agent-week-${week.to}-${i + 1}.png`} />)}
         </div>
         {!agents.length && <p className="muted mt-3 text-xs">No agent has worked this week yet. Cards for each agent appear here once they use tools or finish turns.</p>}
       </div>}

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import type { AgentLevel } from './Achievements'
 import { energyOf } from './energy'
-import { stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
+import { errorReason, stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
 import { AppDot, APPS } from '../components/apps'
 import { PlanMeters, type PlanLimits } from '../components/claudePlan'
 
@@ -47,7 +47,7 @@ export default function Details({ info, title, parentTitle, level, model, plan, 
       ...(parentTitle ? [['Subagent of', parentTitle] as [string, React.ReactNode]] : []),
       ['State', energy.asleep ? 'Asleep: out of quota' : stateOf(info)],
       ['Using', info.skill ? `Skill ${info.skill}` : info.tool ? `Tool ${info.tool}` : 'Nothing'],
-      ['Last error code', info.lastCode ?? 'None'],
+      ['Last error', info.lastCode === undefined ? 'None' : `${info.lastCode} · ${errorReason(info.lastCode)}`],
     ]],
     // The app always knows the model; the account and quota only exist for the models this app serves.
     ['Model', [

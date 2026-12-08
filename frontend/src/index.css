@@ -380,3 +380,71 @@ body {
 .folder-row { display: flex; width: 100%; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; text-align: left; font-size: 14px; }
 .folder-row:hover, .folder-row:focus-visible { background: var(--surface-2); }
 @media (max-width: 520px) { .bundle-cols { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------------ agent customizer (character creator) */
+.look-unsaved { font-size: 11px; font-weight: 600; padding: .12rem .5rem; border-radius: 999px; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.look-roster { display: flex; gap: .5rem; overflow-x: auto; padding: .25rem .1rem .5rem; scrollbar-width: thin; }
+.look-roster-item { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: .3rem; width: 78px; padding: .45rem .35rem .4rem; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.look-roster-item:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+.look-roster-item.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 8px 22px -10px var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
+.look-roster-face { display: grid; place-items: end center; width: 56px; height: 46px; overflow: hidden; border-radius: 10px; background: linear-gradient(180deg, #2b2440, #1a1628); box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .25); }
+.look-roster-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.look-roster-item.is-on .look-roster-name { color: var(--ink); }
+.look-roster-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 99px; background: var(--warn); box-shadow: 0 0 0 2px var(--surface-solid); }
+.look-roster-add { flex: none; display: flex; align-items: center; gap: .35rem; padding-left: .25rem; }
+.look-roster-add .input { width: 9.5rem; }
+
+.look-stage-wrap { display: flex; flex-direction: column; gap: .6rem; }
+.look-stage { position: relative; height: 270px; overflow: hidden; border-radius: 18px; border: 1px solid var(--border);
+  background:
+    radial-gradient(60% 45% at 50% 30%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%),
+    linear-gradient(180deg, #1c1733 0%, #120f22 62%, #2a2140 62%, #1d1730 100%); }
+.look-stage::after { content: ''; position: absolute; inset: 62% 0 0; background-image: linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px); background-size: 22px 100%; pointer-events: none; }
+.look-stage-badge { position: absolute; z-index: 1; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: .45rem; font-size: 13px; font-weight: 700; color: #f1edff; }
+.look-level { flex: none; padding: .1rem .45rem; border-radius: 7px; font-size: 11px; font-weight: 800; color: #2a1d00; background: linear-gradient(180deg, #ffe27a, #f0b429); box-shadow: 0 2px 0 #a8770c; }
+.look-stage-figure { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; flex-direction: column; align-items: center; }
+.look-stage-figure canvas { position: relative; z-index: 1; animation: look-bob 2.4s ease-in-out infinite; }
+.look-stage-shadow { width: 92px; height: 16px; margin-top: -10px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
+.look-stage-controls { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.look-stage-controls .btn { min-width: 5.5rem; justify-content: center; }
+@keyframes look-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+.look-tabs { display: flex; gap: .25rem; padding: 4px; margin-bottom: .9rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); overflow-x: auto; }
+.look-tabs [role='tab'] { flex: 1; min-width: max-content; padding: .5rem .9rem; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .15s, background .15s; }
+.look-tabs [role='tab']:hover { color: var(--ink); }
+.look-tabs [role='tab'][aria-selected='true'] { color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent-2) 70%, var(--accent))); box-shadow: 0 6px 18px -8px var(--accent); }
+.look-panel { min-height: 270px; }
+
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; }
+.look-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .4rem .35rem .45rem; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; transition: transform .12s, border-color .15s, box-shadow .15s; }
+.look-tile:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--border-strong); }
+.look-tile.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 8px 20px -10px var(--accent); }
+.look-tile:disabled { cursor: not-allowed; opacity: .45; }
+.look-tile.is-locked { opacity: .75; }
+.look-tile.is-locked .look-tile-art { filter: grayscale(1) brightness(.45); }
+.look-tile-art { display: grid; place-items: end center; width: 100%; height: 60px; overflow: hidden; border-radius: 9px; background: linear-gradient(180deg, #2b2440, #1a1628); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .22); }
+.look-tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.look-tile-lock { position: absolute; top: 5px; left: 50%; translate: -50% 0; display: inline-flex; align-items: center; gap: .2rem; padding: .05rem .35rem; border-radius: 6px; font-size: 10px; font-weight: 800; color: #2a1d00; background: linear-gradient(180deg, #ffe27a, #f0b429); }
+.look-tile-check { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 99px; color: var(--accent-ink); background: var(--accent); box-shadow: 0 0 0 2px var(--surface-solid); }
+
+.look-colours { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.look-colours-name { width: 8.5rem; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.look-swatch { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-strong); cursor: pointer; transition: transform .12s, box-shadow .15s; }
+.look-swatch:hover { transform: translateY(-2px); }
+.look-swatch.is-on { box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent); }
+.look-swatch-any { color: #fff; background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e); text-shadow: 0 1px 2px #000; }
+.look-popover { position: fixed; z-index: 80; border-radius: 14px; background: var(--surface-solid); border: 1px solid var(--border-strong); box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .55); animation: fade-up .15s ease-out; }
+.look-popover > div { border: 0; }
+
+.look-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-top: .9rem; border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .look-stage-figure canvas { animation: none; } .look-tile, .look-swatch, .look-roster-item { transition: none; } .look-tile:hover, .look-swatch:hover, .look-roster-item:hover { transform: none; } }
+
+/* Phones zoom into any field whose text is under 16px and do not zoom back out: fields stay at 16px on touch screens. */
+@media (pointer: coarse) { input, select, textarea, .input { font-size: 16px !important; } }
+
+/* Weekly cards: drawn at 1600x1000, shown smaller, lifted a little on hover. */
+.week-card { border-radius: 4% / 6.4%; box-shadow: 0 10px 30px rgb(0 0 0 / .35); transition: transform .2s ease, box-shadow .2s ease; }
+.week-card:hover { transform: translateY(-3px) rotate(-.4deg); box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+@media (prefers-reduced-motion: reduce) { .week-card, .week-card:hover { transition: none; transform: none; } }

@@ -20,7 +20,7 @@ const TOOLS = { Read: 'read', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'ed
   PowerShell: 'shell', Grep: 'grep', Glob: 'glob', WebFetch: 'webfetch', WebSearch: 'websearch', Task: 'task', Agent: 'task',
   TodoWrite: 'todowrite' }
 const ERRORS = { rate_limit: 429, authentication_failed: 401, billing_error: 402, invalid_request: 400,
-  model_not_found: 404, server_error: 500 }
+  model_not_found: 404, server_error: 500, overloaded: 529 }
 
 const named = (v, re) => (typeof v === 'string' && re.test(v) ? v : undefined)
 const agentName = (v) => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32) || undefined : undefined)
@@ -89,7 +89,9 @@ export function eventsFor(input, env = {}, official = null) {
     case 'Stop':
       return [...spent(input.transcript_path), ev('idle')]
     case 'StopFailure':
-      return [ev('error', { code: ERRORS[input.error] ?? 'ERR' })]
+      // The turn ended on an API error (a rate or usage limit, a bad key…): the agent stops working, says why, and
+      // leaves the office later like one that finished. Only the error's kind is read, never its details.
+      return [ev('error', { code: ERRORS[input.error] ?? 'ERR' }), ev('idle')]
     case 'SessionEnd':
       return [ev('session.end')]
     default:

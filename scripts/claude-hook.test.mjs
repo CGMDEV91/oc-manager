@@ -22,7 +22,7 @@ test('a turn: only names, states and codes leave', () => {
     input('SessionEnd'),
   ].flatMap((i) => eventsFor(i))
   assert.deepEqual(types(all), ['session.start', 'usage', 'busy', 'tool.start', 'wait.done', 'tool.end', 'skill.start',
-    'wait.permission', 'error', 'idle', 'session.end'])
+    'wait.permission', 'error', 'idle', 'idle', 'session.end'])
   assert.equal(JSON.stringify(all).includes('SECRET'), false)
   assert.equal(all[3].tool, 'read')
   assert.equal(all[6].skill, 'review')

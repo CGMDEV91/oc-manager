@@ -1,6 +1,5 @@
 import logging
 from contextlib import asynccontextmanager
-from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -56,7 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_migrations(settings.db_url)
         app.state.settings = settings
         app.state.login_limiter = LoginLimiter()
-        app.state.office = OfficeHub(blocked=partial(office.is_blocked, settings))
+        app.state.office = OfficeHub()
         app.state.office_limit = office.RateLimit()
         app.state.setting_defaults = ui_settings.defaults_from(settings)
         with session_scope() as s:

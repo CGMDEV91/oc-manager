@@ -128,6 +128,17 @@ function office({ token, url }, options, agents) {
       timer.unref?.()
     }
 
+    /** The HTTP status a retry message is about: the number in it, else what its words say ("rate limited",
+     *  "usage limit reached", "overloaded"…), else ERR. */
+    const retryCode = (message) => {
+      const text = String(message ?? '')
+      const found = text.match(/\b[45]\d\d\b/)
+      if (found) return Number(found[0])
+      if (/rate.?limit|too many requests|usage limit|limit reached|quota|exhausted|resource_exhausted/i.test(text)) return 429
+      if (/overloaded/i.test(text)) return 529
+      return 'ERR'
+    }
+
     const emit = (type, session, extra = {}) => {
       if (ACTIVE.has(type) || (type === 'error' && extra.retry)) active.add(session)
       else if (type === 'idle' || type === 'error' || type === 'session.end') active.delete(session)
@@ -260,10 +271,9 @@ function office({ token, url }, options, agents) {
           if (p.status?.type === 'busy') busy(sid)
           else if (p.status?.type === 'idle') idle(sid)
           else if (p.status?.type === 'retry') {
-            // The message stays here: only a status number found in it leaves.
-            const found = String(p.status.message ?? '').match(/\b[45]\d\d\b/)
+            // The message stays here: only the status it names leaves.
             session(sid).busyAt = undefined
-            emit('error', sid, { code: found ? Number(found[0]) : 'ERR', retry: true })
+            emit('error', sid, { code: retryCode(p.status.message), retry: true })
           }
           return
         case 'session.idle':

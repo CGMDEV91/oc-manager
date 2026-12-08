@@ -1,6 +1,6 @@
 /** Live activity from the backend (server-sent events). EventSource reconnects on its own after a dropped
  *  connection; after an HTTP error it gives up, so this retries with a growing delay. */
-import { api } from '../services/api'
+import { api, apiUrl } from '../services/api'
 import type { OfficeEvent, SessionSnapshot } from './types'
 
 export type StreamStatus = 'connecting' | 'live' | 'reconnecting'
@@ -11,7 +11,7 @@ export type StreamHandlers = {
 }
 
 export const BACKOFF_MS = [1000, 2000, 5000, 10_000]
-const STREAM_URL = '/api/office/stream'
+
 
 const parse = (message: Event) => {
   try { return JSON.parse((message as MessageEvent).data) } catch { return null }
@@ -26,7 +26,7 @@ export function connectOffice(on: StreamHandlers): () => void {
 
   const open = () => {
     if (closed || typeof EventSource === 'undefined') return
-    source = new EventSource(STREAM_URL, { withCredentials: true })
+    source = new EventSource(apiUrl('/office/stream'), { withCredentials: true })
     source.onopen = () => { failures = 0; on.status('live') }
     source.addEventListener('snapshot', (m) => { const d = parse(m); if (d) on.snapshot(d.sessions) })
     source.addEventListener('office', (m) => { const d = parse(m); if (d) on.event(d) })

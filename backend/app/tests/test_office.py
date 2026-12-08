@@ -332,16 +332,41 @@ def test_a_model_of_the_app_leads_to_its_account_and_quota(client):
     assert lookup("free-accounts", alias, headers=PROXY).status_code == 401
 
 
-def test_a_session_waiting_for_quota_does_not_leave():
-    now, out_of_quota = [0.0], [True]
-    hub = OfficeHub(clock=lambda: now[0], blocked=lambda provider, model: out_of_quota[0] and model == "m")
-    hub.ingest(SRC, [{"seq": 1, "ts": 1, "type": "usage", "session": "a", "provider": "p", "model": "m"},
-                     {"seq": 2, "ts": 2, "type": "busy", "session": "b"}])
-    now[0] = SESSION_TTL_S + 1
-    assert [s["session"] for s in hub.snapshot()["sessions"]] == ["a"]
-    out_of_quota[0] = False
-    now[0] += 61
+def test_an_agent_stuck_retrying_a_limit_stops_and_then_leaves_like_one_that_finished():
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest(SRC, [{"seq": 1, "ts": 1, "type": "busy", "session": "a"},
+                     {"seq": 2, "ts": 2, "type": "error", "session": "a", "code": 429, "retry": True}])
+    seq = 2
+    for step in range(1, 4):   # OpenCode keeps retrying and pinging
+        now[0] = step * 30.0
+        seq += 2
+        hub.ingest(SRC, [{"seq": seq - 1, "ts": seq, "type": "ping", "session": "a"},
+                         {"seq": seq, "ts": seq, "type": "error", "session": "a", "code": 429, "retry": True}])
+    assert hub.snapshot()["sessions"][0] == {"session": "a", "ts": seq, "busy": True, "error": {"code": 429, "retry": True}, "last_code": 429}
+    now[0] = 95.0
+    assert hub.snapshot()["sessions"][0]["busy"] is False
+    assert hub.snapshot()["sessions"][0]["error"] == {"code": 429, "retry": False}
+    assert [json.loads(m.split("data: ")[1])["type"] for _, m in list(hub.ring)[-2:]] == ["error", "idle"]
+    for step in range(1, 6):   # its pings and retries no longer keep it here
+        now[0] = 95.0 + step * 30
+        seq += 2
+        hub.ingest(SRC, [{"seq": seq - 1, "ts": seq, "type": "ping", "session": "a"},
+                         {"seq": seq, "ts": seq, "type": "error", "session": "a", "code": 429, "retry": True}])
     assert hub.snapshot() == {"sessions": []}
+    hub.ingest(SRC, [{"seq": seq + 1, "ts": seq + 1, "type": "busy", "session": "a"}])   # back to work: it comes back
+    assert hub.snapshot()["sessions"][0]["busy"] is True
+
+
+def test_a_retry_that_works_in_time_keeps_the_agent_working():
+    now = [0.0]
+    hub = OfficeHub(clock=lambda: now[0])
+    hub.ingest(SRC, [{"seq": 1, "ts": 1, "type": "error", "session": "a", "code": 429, "retry": True}])
+    now[0] = 60.0
+    hub.ingest(SRC, [{"seq": 2, "ts": 2, "type": "tool.start", "session": "a", "tool": "read"}])
+    now[0] = 150.0   # past the limit since the first error, but the retry worked
+    hub.ingest(SRC, [{"seq": 3, "ts": 3, "type": "ping", "session": "a"}])
+    assert hub.snapshot()["sessions"][0]["busy"] is True
 
 
 def test_an_unused_session_leaves_after_two_minutes_and_a_working_one_stays_while_it_pings():

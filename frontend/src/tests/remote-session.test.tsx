@@ -61,3 +61,15 @@ describe('the dashboard opened from outside', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
+
+describe('where the API is', () => {
+  it('next to the page: /api on this computer, /dashboard/api through the website', async () => {
+    const { apiUrl } = await import('../services/api')
+    vi.stubGlobal('location', { pathname: '/' })
+    expect(apiUrl('/auth/me')).toBe('/api/auth/me')
+    vi.stubGlobal('location', { pathname: '/dashboard/' })
+    expect(apiUrl('/office/stream')).toBe('/dashboard/api/office/stream')
+    vi.stubGlobal('location', { pathname: '/dashboard/index.html' })
+    expect(apiUrl('/x')).toBe('/dashboard/api/x')
+  })
+})

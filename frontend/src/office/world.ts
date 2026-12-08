@@ -217,7 +217,7 @@ export class World {
       case 'error': {
         const code = typeof ev.code === 'number' && ev.code >= 100 && ev.code <= 599 ? String(ev.code) : 'ERR'
         a.error = { code, retry: !!ev.retry }
-        this.narrate(ev.retry ? `${name} IS RETRYING (${code}).` : `${name} GOT ERROR ${code}.`)
+        this.narrate(ev.retry ? `${name} IS RETRYING (${code}).` : code === '429' ? `${name} HIT A LIMIT (429) AND STOPS.` : `${name} GOT ERROR ${code}.`)
         break
       }
       case 'idle':

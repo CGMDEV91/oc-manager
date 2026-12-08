@@ -109,20 +109,31 @@ describe('office preferences', () => {
     HTMLCanvasElement.prototype.getContext = () => null
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
-    expect(screen.queryByRole('combobox', { name: 'Costume' })).toBeNull()  // collapsed by default
+    expect(screen.queryByRole('tablist', { name: 'Parts' })).toBeNull()  // collapsed by default
     fireEvent.click(screen.getByRole('button', { name: 'Customize agents' }))
-    fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
-    expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()  // custom agent reported by OpenCode
-    fireEvent.click(screen.getByRole('option', { name: 'build' }))
+    expect(screen.getByRole('button', { name: 'architect' })).toBeTruthy()  // custom agent reported by OpenCode
+    fireEvent.click(screen.getByRole('button', { name: 'build' }))
+    expect(screen.getByRole('button', { name: 'build' }).getAttribute('aria-pressed')).toBe('true')
     // A look saved with one accessory (before 0.7) shows it worn; a second place adds to it.
+    fireEvent.click(screen.getByRole('tab', { name: 'Accessories' }))
     expect(screen.getByRole('button', { name: 'Cap' }).getAttribute('aria-pressed')).toBe('true')
     const apply = screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement
     expect(apply.disabled).toBe(true)
-    fireEvent.click(screen.getByRole('radio', { name: 'Top 3' }))
     fireEvent.click(screen.getByRole('button', { name: 'Headphones' }))
     expect((screen.getByRole('button', { name: 'Crown' }) as HTMLButtonElement).disabled).toBe(true)   // does not fit over headphones
+    expect(screen.getByRole('button', { name: 'Halo, unlocks at level 6' })).toHaveProperty('disabled', true)   // earned later, shown locked
+    fireEvent.click(screen.getByRole('tab', { name: 'Outfit' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Top 3' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Hair' }))
+    // The colour picker floats over the page (in <body>, outside the panel) and closes with Escape.
     fireEvent.click(screen.getByRole('button', { name: 'Hair and beard: custom colour' }))
+    const picker = screen.getByRole('dialog', { name: 'Hair and beard: custom colour' })
+    expect(picker.parentElement).toBe(document.body)
+    expect(screen.getByRole('tabpanel').contains(picker)).toBe(false)
     fireEvent.change(screen.getByRole('textbox', { name: 'Hair and beard hex value' }), { target: { value: '#12AB9F' } })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
     await new Promise((r) => setTimeout(r, 600))
     expect(writes).toHaveLength(0)  // nothing is saved before Apply
     fireEvent.click(screen.getByRole('combobox', { name: 'Scene' }))
@@ -156,9 +167,8 @@ describe('office agent list', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Customize agents' }))
       agents = ['architect', 'build']
       await vi.advanceTimersByTimeAsync(11_000)
-      fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
-      expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()
-      expect(screen.queryByRole('option', { name: 'review' })).toBeNull()  // the generic list is gone
+      expect(screen.getByRole('button', { name: 'architect' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'review' })).toBeNull()  // the generic list is gone
     } finally {
       vi.useRealTimers()
     }
@@ -226,5 +236,21 @@ describe('office colour picker', () => {
     expect(scene()).toContain('Office')
     expect(scene()).not.toContain('Rooftop')
     localStorage.removeItem('ocm-office-view')
+  })
+})
+
+describe('random look', () => {
+  it('only uses parts the level has earned, and accessories that go together', async () => {
+    const { randomLook } = await import('../office/LookEditor')
+    const { fits, normalLook } = await import('../office/art/sprites')
+    const base = normalLook(defaultLook('build'))
+    let seed = 1
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    for (let i = 0; i < 300; i++) {
+      const look = randomLook(base, 1, rnd)
+      expect(['afro', 'braids']).not.toContain(look.hairStyle)
+      expect(look.accessories.some((a) => ['flower', 'wizard', 'halo'].includes(a))).toBe(false)
+      for (const a of look.accessories) expect(fits(a, look.accessories, look.costume)).toBe(true)
+    }
   })
 })

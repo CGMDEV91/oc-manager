@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { hasGlyph } from '../office/art/font'
-import { agentCardData, cardData, type Week } from '../office/week'
+import { agentCardData, cardData, rarityOf, type Week } from '../office/week'
 import WeekCard from '../office/WeekCard'
 
 afterEach(cleanup)
@@ -37,6 +37,13 @@ describe('weekly summary', () => {
     expect(own.tool).toBeUndefined()
     expect(Object.fromEntries(own.rows)).toEqual({ Tools: '8', Turns: '3', Skills: '0', Subagents: '0', 'Active days': '2/7' })
     expect(agentCardData(week, week.agents[1], false).agentName).toBe('plan')
+  })
+
+  it('shines more the more the agent worked, and shows each agent\'s part of the week', () => {
+    expect([0, 100, 500, 2000].map((xp) => rarityOf(xp).name)).toEqual(['Common', 'Rare', 'Epic', 'Legendary'])
+    expect(agentCardData(week, week.agents[0], false).share).toBeCloseTo(11 / 13)
+    expect(agentCardData({ ...week, tools: 0, turns: 0 }, { agent: 'plan', xp: 0 }, false).share).toBe(0)
+    expect(cardData(week, false).share).toBeUndefined()
   })
 
   it('describes each card in words and offers its download', () => {

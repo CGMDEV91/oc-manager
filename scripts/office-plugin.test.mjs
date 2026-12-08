@@ -54,6 +54,8 @@ test('maps a whole turn and never lets text through', async () => {
   await send('question.asked', { sessionID: 'ses_1', questions: [SECRET] })
   await send('question.rejected', { sessionID: 'ses_1' })
   await send('session.status', { sessionID: 'ses_1', status: { type: 'retry', message: `429 ${SECRET}` } })
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'retry', message: `You have reached your usage limit ${SECRET}` } })
+  await send('session.status', { sessionID: 'ses_1', status: { type: 'retry', message: 'Provider is overloaded' } })
   await send('session.status', { sessionID: 'ses_1', status: { type: 'busy' } })
   await send('session.error', { sessionID: 'ses_1', error: { name: 'APIError', data: { statusCode: 500, message: SECRET, responseBody: SECRET } } })
   await send('session.error', { sessionID: 'ses_1', error: { name: 'UnknownError', data: { message: SECRET } } })
@@ -63,12 +65,12 @@ test('maps a whole turn and never lets text through', async () => {
   await send('session.deleted', { info: { id: 'ses_2' } })
   const all = await events()
   assert.deepEqual(all.map((e) => e.type), ['session.start', 'session.start', 'busy', 'tool.start', 'tool.end', 'skill.start',
-    'skill.end', 'wait.permission', 'wait.done', 'wait.question', 'wait.done', 'error', 'busy', 'error', 'error', 'idle', 'idle', 'session.end'])
+    'skill.end', 'wait.permission', 'wait.done', 'wait.question', 'wait.done', 'error', 'error', 'error', 'busy', 'error', 'error', 'idle', 'idle', 'session.end'])
   assert.equal(all[0].agent, 'build')
   assert.equal(all[1].parent, 'ses_1')
   assert.equal(all.find((e) => e.type === 'tool.start').tool, 'read')
   assert.equal(all.find((e) => e.type === 'skill.start').skill, 'git-release')
-  assert.deepEqual(all.filter((e) => e.type === 'error').map((e) => [e.code, !!e.retry]), [[429, true], [500, false], ['ERR', false]])
+  assert.deepEqual(all.filter((e) => e.type === 'error').map((e) => [e.code, !!e.retry]), [[429, true], [429, true], [529, true], [500, false], ['ERR', false]])
   const allowed = ['seq', 'ts', 'type', 'session', 'parent', 'agent', 'tool', 'skill', 'code', 'retry']
   for (const e of all) for (const key of Object.keys(e)) assert.ok(allowed.includes(key), key)
   assert.deepEqual(all.map((e) => e.seq), all.map((_, i) => i + 1))
