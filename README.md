@@ -351,6 +351,12 @@ It asks before doing anything, signs you in to Cloudflare in your browser, deplo
 
 **From outside:** open `https://ocm-relay.<your-subdomain>.workers.dev`, paste the token, then log in to the dashboard as usual. `/__ocm/logout` leaves the relay.
 
+**Try it first, without a Cloudflare account.** With OC Manager running, this starts a relay on your computer only and prints an address and a throwaway token (`cd relay && npm ci` once):
+
+```bash
+npm run try --prefix relay
+```
+
 <details>
 <summary><b>Deploy the relay by hand</b></summary>
 
