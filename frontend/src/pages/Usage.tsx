@@ -137,8 +137,8 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
               {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
               <Status value={a.enabled ? a.status : 'disabled'} />
               {also.requests > 0 && (
-                <span className="chip flex-none" title={`${appLabel(other)} also used this account: ${fmtNum(also.requests)} requests, ${fmtNum(tokens(also))} tokens. They are in the ${other === 'opencode' ? 'OpenCode' : 'Claude'} section.`}>
-                  <AppDot color={APPS.find((x) => x.key === other)!.color} />also {appLabel(other)}
+                <span className="chip flex-none !inline-flex items-center gap-1.5 !font-medium" title={`${appLabel(other)} also used this account: ${fmtNum(also.requests)} requests, ${fmtNum(tokens(also))} tokens. They are in the ${other === 'opencode' ? 'OpenCode' : 'Claude'} section.`}>
+                  <span className="inline-block h-2 w-2 flex-none rounded-full" style={{ background: APPS.find((x) => x.key === other)!.color }} />also {appLabel(other)}
                 </span>
               )}
             </div>
