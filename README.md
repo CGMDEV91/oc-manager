@@ -18,7 +18,7 @@
   <img alt="Keys encrypted" src="https://img.shields.io/badge/API%20keys-encrypted%20at%20rest-22c55e?style=flat-square">
 </p>
 
-<img src="docs/images/overview.png" alt="Dashboard overview with Gemini and Claude demo accounts" width="900">
+<img src="docs/images/overview.png" alt="Dashboard overview with Gemini, OpenRouter and Claude demo accounts, last used first" width="900">
 
 <sub>Screenshots use made-up demo data.</sub>
 
@@ -178,7 +178,7 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Logs** | **Events** (limits, recoveries, rejected keys…, filter by error / warning / normal) and **Failed requests**. |
 
 <div align="center">
-<img src="docs/images/usage.png" alt="Usage page: one row per demo account with its daily quota or per-minute limit" width="900">
+<img src="docs/images/usage.png" alt="Usage page: totals, tokens by app including your Claude plan, and usage outside this app" width="900">
 </div>
 
 <details>
@@ -281,7 +281,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Pet:** choose, rename or switch the pet, and **Look after it**.
 - **Customize agents:** skin, 9 hair styles, clothes, 10 accessories and any colour, per agent name. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
 
-<img src="docs/images/office-characters.png" alt="Customize panel: hair, accessory and colours per agent" width="900">
+<img src="docs/images/office-characters.png" alt="Customize panel: hair style, beard, costume, several accessories at once, eye colour and colours per agent" width="900">
 
 </details>
 
@@ -345,7 +345,8 @@ A plain `claude` keeps working as before: only that process gets the settings.
 - **Ask another model from your subscription:** `node scripts/oc-manager.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
 - **Other providers (experimental):** on the **Claude Code** page, **Enable** a Gemini, OpenRouter or OpenAI model. Requests are translated, so tools may work worse; thinking and web search aren't available, and Codex models aren't supported.
 - Sessions started with `oc-manager claude` show up in the Office. The Usage page can split usage by app.
-- **Your own Claude Code (Pro/Max subscription)** can show up in the Office too, from the desktop app and the terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove`, `status`). It adds a hooks-only plugin to `~/.claude/skills/oc-manager-office`, changes none of your settings and writes no token. When a turn ends it sends the token counts of the session (numbers only, never your messages), shown on the Usage page under **Outside this app**, next to OpenCode's own models (Qwen, DeepSeek...) when you turn on *Count the usage of models outside this app* (installer, or Settings > OpenCode).
+- **Your own Claude Code (Pro/Max subscription)** can show up in the Office too, from the desktop app and the terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove`, `status`). It adds a hooks-only plugin to `~/.claude/skills/oc-manager-office`, changes none of your settings and writes no token. When a turn ends it sends the token counts of the session (numbers only, never your messages), shown on the Usage page under **Outside this app**, next to OpenCode's own models (Qwen, DeepSeek...) when you turn on *Count the usage of models outside this app* (installer, or Settings > OpenCode). In the Office, its main conversation is `build` (or `plan` in plan mode) and each subagent is its own character.
+- **Your Claude plan's limits** (current session and this week, with when they reset) show on the Usage page and in the Office details once you run `oc-manager claude limits install`. It sets Claude Code's status line (model and limits under the prompt), the only change this app makes to `~/.claude/settings.json`; a status line of your own is never replaced. `oc-manager claude limits remove` takes it away.
 - Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `OCM_CLAUDE_BIN`.
 
 </details>
@@ -401,6 +402,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows.
 | `oc-manager office [status\|on\|off\|demo]` | The Office and its OpenCode plugin |
 | `oc-manager claude` | Claude Code with your Claude accounts |
 | `oc-manager claude office [install\|remove\|status]` | Your own Claude Code (subscription) in the Office and Usage |
+| `oc-manager claude limits [install\|remove\|status]` | Your Claude plan's limits in Usage, through Claude Code's status line |
 | `oc-manager logs` | Follow the server log (`Ctrl+C` to leave) |
 | `oc-manager backup` | Encrypted backup into `backups/` |
 | `oc-manager restore <file> [--replace]` | Restore a backup |
