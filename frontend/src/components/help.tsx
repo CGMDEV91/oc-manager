@@ -17,8 +17,8 @@ export const HELP = {
       <ul>
         <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
         <li><b>App</b> (top right): everything, only the OpenCode section or only the Claude section. Limit bars always count every app, because the provider does.</li>
-        <li><b>Claude</b> section: your plan's limits and what your own Claude Code spent on it (marked <b>Claude app</b>, outside OC Manager), then the Claude accounts you added and anything Claude Code ran through OC Manager.</li>
         <li><b>OpenCode</b> section: what OpenCode used of your accounts, by account and by model, and its own providers when they are counted (Settings &gt; OpenCode). <b>Details</b> opens an account's quota windows and history.</li>
+        <li><b>Claude</b> section: your plan's limits and what your own Claude Code spent on it (marked <b>Claude app</b>, outside OC Manager), then the Claude accounts you added and anything Claude Code ran through OC Manager.</li>
         <li>A Claude API account you added shows in both sections when OpenCode used it, marked <b>OC Manager</b>: it is not your Claude subscription.</li>
       </ul>
       <p>When a model runs out of quota, OpenCode tells you which other models still have quota. You switch with <code>/models</code>. Nothing switches automatically.</p>

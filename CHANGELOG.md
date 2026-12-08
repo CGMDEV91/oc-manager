@@ -4,7 +4,7 @@
 
 ## 0.9.1 - Usage: Claude and OpenCode apart
 
-- The Usage page has two sections, **Claude** and **OpenCode**; the App filter shows only the one it names.
+- The Usage page has two sections, **OpenCode** first and then **Claude**; the App filter shows only the one it names.
 - Every block says where its numbers come from: **Claude app** (your subscription), **OC Manager** (accounts you added) or **OpenCode provider**. A Claude API account you added appears in both sections when OpenCode used it, marked as an OC Manager account.
 - Your Claude plan shows the share used and left, or how to turn it on.
 

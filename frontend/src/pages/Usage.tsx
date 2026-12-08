@@ -211,25 +211,16 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" aria-label="What the labels mean">
-        {app !== 'opencode' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
         <span className="flex items-center gap-2"><SourceChip source="ocm" /><span className="muted">accounts you added, through OC Manager</span></span>
         {ownProviders && app !== 'claude-code' && <span className="flex items-center gap-2"><SourceChip source="opencode-provider" /><span className="muted">OpenCode's own models</span></span>}
+        {app !== 'opencode' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
       </div>
       {app === 'all' && (
         <div className="card flex flex-wrap items-center gap-x-8 gap-y-2 text-sm" aria-label="Summary">
-          <span><span className="muted">Claude app: </span><b>{plan ? planShort(plan) : 'limits not reported yet'}</b></span>
           <span><span className="muted">Through OC Manager, {label}: </span><b>{fmtNum(total.requests)} requests · {fmtCompact(tokens(total))} tokens</b></span>
           {total.errors > 0 && <a className="link" href={errorsHref()}>{fmtNum(total.errors)} errors</a>}
+          <span><span className="muted">Claude app: </span><b>{plan ? planShort(plan) : 'limits not reported yet'}</b></span>
         </div>
-      )}
-      {app !== 'opencode' && (
-        <section aria-label="Claude" className="space-y-5">
-          <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OC Manager</SectionTitle>
-          <ClaudePlanCard limits={plan} action={<SourceChip source="claude-app" />} />
-          <OutsideCard stats={stats} period={period} client="claude-code" source="claude-app" title="Claude Code on your subscription"
-            subtitle="Tokens your own Claude Code spent on your plan" />
-          <ThroughManager accounts={live.accounts} period={period} />
-        </section>
       )}
       {app !== 'claude-code' && (
         <section aria-label="OpenCode" className="space-y-5">
@@ -267,6 +258,15 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
           </Card>
           {ownProviders && <OutsideCard stats={stats} period={period} client="opencode" source="opencode-provider" title="OpenCode's own providers"
             subtitle="Models that do not go through OC Manager" />}
+        </section>
+      )}
+      {app !== 'opencode' && (
+        <section aria-label="Claude" className="space-y-5">
+          <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OC Manager</SectionTitle>
+          <ClaudePlanCard limits={plan} action={<SourceChip source="claude-app" />} />
+          <OutsideCard stats={stats} period={period} client="claude-code" source="claude-app" title="Claude Code on your subscription"
+            subtitle="Tokens your own Claude Code spent on your plan" />
+          <ThroughManager accounts={live.accounts} period={period} />
         </section>
       )}
     </>
