@@ -229,9 +229,17 @@ def test_preferences_are_saved_and_validated(client, settings):
     saved = {"scene": "night", "looks": {"build": LOOK}, "pet": False, "petKind": "cat", "petName": "Pixel",
              "decor": {"night": [{"item": "cup", "x": 5, "y": 3}, {"item": "pine", "x": 0, "y": 5}]},
              "removed": {"night": ["plant:0:5", "window:2:0"]}}
-    assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == saved
+    full = {**saved, "looks": {"build": {**LOOK, "beard": "none", "accessories": [], "costume": "none"}}}
+    assert client.put("/api/office/prefs", json=saved, headers=ADMIN).json() == full
+    # 0.7.0: several accessories, a beard, eye colour and a costume.
+    new = {**LOOK, "eyes": "#3d6fb8", "beard": "goatee", "accessories": ["cap", "headphones", "tie"], "costume": "frog"}
+    new.pop("accessory", None)
+    assert client.put("/api/office/prefs", json={**saved, "looks": {"build": new}}, headers=ADMIN).json()["looks"]["build"] == new
+    assert client.put("/api/office/prefs", json=saved, headers=ADMIN).status_code == 200
     for bad in ({"scene": "../x"}, {"looks": {"Bad Name": LOOK}}, {"looks": {"build": {**LOOK, "top": "red"}}},
                 {"looks": {"build": {**LOOK, "accessory": "wings"}}}, {"extra": 1},
+                {"looks": {"build": {**LOOK, "accessories": ["wings"]}}}, {"looks": {"build": {**LOOK, "costume": "dragon"}}},
+                {"looks": {"build": {**LOOK, "beard": "huge"}}}, {"looks": {"build": {**LOOK, "accessories": ["cap"] * 5}}},
                 {"decor": {"night": [{"item": "tank", "x": 1, "y": 1}]}}, {"decor": {"night": [{"item": "cup", "x": 99, "y": 1}]}},
                 {"decor": {"night": [{"item": "cup", "x": 1, "y": 1}] * 13}}, {"removed": {"night": ["../x"]}},
                 {"looks": {f"a{i}": LOOK for i in range(51)}}, {"petKind": "dragon"}, {"petName": "<b>"}):
@@ -239,7 +247,7 @@ def test_preferences_are_saved_and_validated(client, settings):
     assert client.get("/api/office/prefs").status_code == 401
     assert client.put("/api/office/prefs", json=saved, headers=PROXY).status_code == 401
     with TestClient(create_app(settings)) as restarted:
-        assert restarted.get("/api/office/prefs", headers=ADMIN).json() == saved
+        assert restarted.get("/api/office/prefs", headers=ADMIN).json() == full
 
 
 def test_the_plugin_reports_agent_names_and_nothing_else(client):

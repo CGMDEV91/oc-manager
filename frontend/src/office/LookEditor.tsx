@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Select } from '../components/select'
 import ColourPicker from './ColourPicker'
 import { isUnlocked, REWARDS } from './unlocks'
-import { ACCESSORIES, defaultLook, frameCanvas, FRAME_H, FRAME_W, HAIR_STYLES, LOOK_OPTIONS, type Look } from './art/sprites'
+import { ACCESSORY_GROUPS, BEARDS, COSTUMES, defaultLook, fits, frameCanvas, FRAME_H, FRAME_W, HAIR_STYLES, LOOK_OPTIONS, normalLook, toggle, type Accessory, type Costume, type FullLook, type Look } from './art/sprites'
 import { DETAIL } from './types'
 
 const COLOURS: [keyof typeof LOOK_OPTIONS, string][] = [
-  ['skin', 'Skin'], ['hair', 'Hair'], ['top', 'Top'], ['pants', 'Trousers'], ['shoes', 'Shoes'], ['accent', 'Accessory colour'],
+  ['skin', 'Skin'], ['eyes', 'Eyes'], ['hair', 'Hair and beard'], ['top', 'Top'], ['pants', 'Trousers'], ['shoes', 'Shoes'], ['accent', 'Accessory colour'],
 ]
+const PLACES: Record<keyof typeof ACCESSORY_GROUPS, string> = { head: 'Head', eyes: 'Eyes', ears: 'Ears', neck: 'Neck' }
+const BEARD_LABEL: Record<string, string> = { none: 'None', stubble: 'Stubble', moustache: 'Moustache', goatee: 'Goatee', full: 'Full beard', longbeard: 'Long beard' }
+const NAME: Record<string, string> = { sidepart: 'Side part', bowtie: 'Bow tie', party: 'Party hat', wizard: 'Wizard hat', headphones: 'Headphones' }
 const AGENT = /^[a-z0-9][a-z0-9_-]{0,31}$/
 const title = (s: string) => s[0].toUpperCase() + s.slice(1)
 /** Same looks, whatever the order of their keys. */
@@ -45,14 +48,15 @@ export default function LookEditor({ agents, looks, onApply, onOpen, levelFor = 
   const shown = draft ?? looks
   const names = [...new Set([...agents, ...Object.keys(shown), ...added])]
   const agent = chosen || names[0]
-  const look = shown[agent] ?? defaultLook(agent)
+  const look: FullLook = normalLook(shown[agent] ?? defaultLook(agent))
   const edit = (next: Record<string, Look>) => setDraft(same(next, looks) ? null : next)
   // Editing pins the agent: the list can grow meanwhile and must not move the selection.
-  const set = (change: Partial<Look>) => { setChosen(agent); edit({ ...shown, [agent]: { ...look, ...change } }) }
+  const set = (change: Partial<FullLook>) => { setChosen(agent); edit({ ...shown, [agent]: normalLook({ ...look, ...change }) }) }
   const level = levelFor(agent)
   // What is already worn stays listed, also after the progress is reset.
-  const offered = (kind: 'hairStyle' | 'accessory', all: readonly string[]) =>
-    all.filter((v) => v === look[kind] || isUnlocked(kind, v, level)).map((v) => ({ value: v, label: title(v) }))
+  const offered = (all: readonly string[]) =>
+    all.filter((v) => v === look.hairStyle || isUnlocked('hairStyle', v, level)).map((v) => ({ value: v, label: NAME[v] ?? title(v) }))
+  const covered: readonly string[] = COSTUMES[look.costume].covers
   const locked = REWARDS.filter((r) => r.kind !== 'scene' && r.level > level)
   const add = () => {
     const name = typed.trim().toLowerCase()
@@ -78,9 +82,31 @@ export default function LookEditor({ agents, looks, onApply, onOpen, levelFor = 
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Agent"><Select label="Agent" value={agent} onChange={(v) => { setChosen(v); setPicking(null) }} options={names.map((n) => ({ value: n, label: n }))} /></Field>
               <Field label="Hair style"><Select label="Hair style" value={look.hairStyle} onChange={(v) => set({ hairStyle: v as Look['hairStyle'] })}
-                options={offered('hairStyle', HAIR_STYLES)} /></Field>
-              <Field label="Accessory"><Select label="Accessory" value={look.accessory} onChange={(v) => set({ accessory: v as Look['accessory'] })}
-                options={offered('accessory', ACCESSORIES)} /></Field>
+                options={offered(HAIR_STYLES)} /></Field>
+              <Field label="Beard"><Select label="Beard" value={look.beard} onChange={(v) => set({ beard: v as FullLook['beard'] })}
+                options={BEARDS.map((b) => ({ value: b, label: BEARD_LABEL[b] }))} /></Field>
+              <Field label="Costume"><Select label="Costume" value={look.costume} onChange={(v) => set({ costume: v as Costume })}
+                options={(Object.keys(COSTUMES) as Costume[]).map((c) => ({ value: c, label: COSTUMES[c].label }))} /></Field>
+            </div>
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-2)]">Accessories <span className="muted font-normal">(one per place; several places at once)</span></span>
+              <div className="space-y-1.5">
+                {(Object.keys(ACCESSORY_GROUPS) as (keyof typeof ACCESSORY_GROUPS)[]).map((place) => (
+                  <div key={place} className="flex flex-wrap items-center gap-1.5">
+                    <span className="muted w-12 text-xs">{PLACES[place]}</span>
+                    {covered.includes(place) ? <span className="muted text-xs">Covered by the {COSTUMES[look.costume].label.toLowerCase()} costume</span>
+                      : ACCESSORY_GROUPS[place].filter((a) => look.accessories.includes(a) || isUnlocked('accessory', a, level)).map((a: Accessory) => {
+                        const on = look.accessories.includes(a)
+                        const blocked = !on && !fits(a, look.accessories.filter((w) => !(ACCESSORY_GROUPS[place] as readonly string[]).includes(w)), look.costume)
+                        return (
+                          <button key={a} type="button" aria-pressed={on} disabled={blocked} title={blocked ? 'Does not go with what is worn' : undefined}
+                            className={`chip ${on ? 'seg-on' : ''}`} style={on ? { outline: '2px solid var(--accent)', outlineOffset: 1 } : undefined}
+                            onClick={() => set({ accessories: toggle(look.accessories, a) })}>{NAME[a] ?? title(a)}</button>
+                        )
+                      })}
+                  </div>
+                ))}
+              </div>
             </div>
             {locked.length > 0 && <p className="muted text-xs">Level {level}. Still to earn: {locked.map((r) => `${r.label} (level ${r.level})`).join(', ')}.</p>}
             {COLOURS.map(([part, label]) => {

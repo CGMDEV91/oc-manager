@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SHEET, defaultLook, facingOf, layersOf, validateSheet, type Sheet } from '../office/art/sprites'
+import { DEFAULT_SHEET, defaultLook, facingOf, fits, layersOf, normalLook, paletteOf, toggle, validateSheet, type Accessory, type Sheet } from '../office/art/sprites'
 import { hexToHsv, hsvToHex } from '../office/ColourPicker'
 import { Grid } from '../office/grid'
 import { SCENES } from '../office/scenes'
@@ -69,6 +69,22 @@ describe('office looks and sheets', () => {
     expect([facingOf('walk-left-1'), facingOf('sit-front'), facingOf('walk-up-0')]).toEqual(['left', 'down', 'up'])
   })
 
+  it('wears several accessories, one per place, and costumes cover what is under them', () => {
+    expect(toggle(['cap', 'glasses'], 'beanie')).toEqual(['glasses', 'beanie'])   // same place: replaced
+    expect(toggle(['crown'], 'headphones')).toEqual(['headphones'])                // clash: the crown goes
+    expect(toggle(['tie', 'glasses'], 'glasses')).toEqual(['tie'])
+    expect(fits('headphones', ['cap', 'tie'])).toBe(true)
+    expect(fits('cap', ['glasses'], 'cowboy')).toBe(false)
+    const old = normalLook({ ...defaultLook('x'), accessory: 'beard' })
+    expect([old.beard, old.accessories, old.costume, old.eyes]).toEqual(['full', [], 'none', '#1d1628'])
+    const L = DEFAULT_SHEET.layers
+    const look = { ...defaultLook('x'), hairStyle: 'long' as const, beard: 'goatee' as const, accessories: ['cap', 'tie', 'glasses'] as Accessory[] }
+    expect(layersOf('stand-down', look).slice(1)).toEqual([L['long-down'], L['tie-down'], L['goatee-down'], L['glasses-down'], L['cap-down']])
+    // An astronaut hides hair and beard, and no accessory goes under the helmet.
+    expect(layersOf('stand-down', { ...look, costume: 'astronaut' }).slice(1)).toEqual([L['astronaut-down']])
+    expect(paletteOf({ ...look, costume: 'frog' }).t).toBe('#4caf68')
+  })
+
   it('accepts another sheet with the same names, with no code change', () => {
     // Plain data, as it would come from a JSON file: the same names, different pixels.
     const other: Sheet = JSON.parse(JSON.stringify({ ...DEFAULT_SHEET, id: 'robots' }))
@@ -93,17 +109,20 @@ describe('office preferences', () => {
     HTMLCanvasElement.prototype.getContext = () => null
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
-    expect(screen.queryByRole('combobox', { name: 'Accessory' })).toBeNull()  // collapsed by default
+    expect(screen.queryByRole('combobox', { name: 'Costume' })).toBeNull()  // collapsed by default
     fireEvent.click(screen.getByRole('button', { name: 'Customize agents' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Agent' }))
     expect(screen.getByRole('option', { name: 'architect' })).toBeTruthy()  // custom agent reported by OpenCode
     fireEvent.click(screen.getByRole('option', { name: 'build' }))
-    expect(screen.getByRole('combobox', { name: 'Accessory' }).textContent).toContain('Cap')
+    // A look saved with one accessory (before 0.7) shows it worn; a second place adds to it.
+    expect(screen.getByRole('button', { name: 'Cap' }).getAttribute('aria-pressed')).toBe('true')
     const apply = screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement
     expect(apply.disabled).toBe(true)
     fireEvent.click(screen.getByRole('radio', { name: 'Top 3' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hair: custom colour' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Hair hex value' }), { target: { value: '#12AB9F' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Headphones' }))
+    expect((screen.getByRole('button', { name: 'Crown' }) as HTMLButtonElement).disabled).toBe(true)   // does not fit over headphones
+    fireEvent.click(screen.getByRole('button', { name: 'Hair and beard: custom colour' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hair and beard hex value' }), { target: { value: '#12AB9F' } })
     await new Promise((r) => setTimeout(r, 600))
     expect(writes).toHaveLength(0)  // nothing is saved before Apply
     fireEvent.click(screen.getByRole('combobox', { name: 'Scene' }))
@@ -113,7 +132,8 @@ describe('office preferences', () => {
     fireEvent.click(apply)
     await waitFor(() => expect(writes).toHaveLength(2), { timeout: 3000 })
     expect(writes[1].scene).toBe('garden')
-    expect(writes[1].looks.build).toMatchObject({ top: '#4caf68', hair: '#12ab9f', accessory: 'cap' })
+    expect(writes[1].looks.build).toMatchObject({ top: '#4caf68', hair: '#12ab9f', accessories: ['cap', 'headphones'], beard: 'none', costume: 'none' })
+    expect(writes[1].looks.build).not.toHaveProperty('accessory')
     fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(apply.disabled).toBe(true)

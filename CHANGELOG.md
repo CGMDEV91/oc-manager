@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.7.0 - Beards, costumes and several accessories at once
+
+- Customize agents: beards (stubble, moustache, goatee, full, long), eye colour, five more hair styles (buzz, side part, quiff, pigtails, wavy) and costumes (cowboy, astronaut, frog, pirate, chef, ninja).
+- Several accessories at once, one per place: a hat, glasses, headphones and something at the neck. New: party hat, bow tie and necklace. Combinations that do not fit (headphones over a crown) are not offered, and a costume covers the places it uses.
+- Looks you saved keep how they were.
+- Fixed: your own Claude Code no longer leaves the Office while it thinks for a long time.
+
 ## 0.6.0 - Clearer Overview and Usage, and usage outside this app
 
 - Overview shows how things are today: the account you used last comes first, and each card lists the models it used today with their tokens.

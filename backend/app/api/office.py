@@ -185,9 +185,17 @@ class Look(BaseModel):
     pants: Colour
     shoes: Colour
     accent: Colour
-    hairStyle: Literal["short", "long", "spiky", "bob", "ponytail", "bun", "curly", "mohawk", "bald", "afro", "braids"]
+    hairStyle: Literal["short", "long", "spiky", "bob", "ponytail", "bun", "curly", "mohawk", "bald", "afro", "braids",
+                       "buzz", "sidepart", "quiff", "pigtails", "wavy"]
+    eyes: Colour | None = None
+    beard: Literal["none", "stubble", "moustache", "goatee", "full", "longbeard"] = "none"
+    # Several at once, one per place (the dashboard keeps them sensible; here only the names are checked).
+    accessories: list[Literal["cap", "beanie", "crown", "wizard", "halo", "party", "flower", "bow", "glasses", "sunglasses",
+                              "headphones", "tie", "bowtie", "scarf", "necklace"]] = Field(default_factory=list, max_length=4)
+    costume: Literal["none", "cowboy", "astronaut", "frog", "pirate", "chef", "ninja"] = "none"
+    # One accessory, as looks were saved before 0.7.0 (read by the dashboard, never written again).
     accessory: Literal["none", "glasses", "cap", "headphones", "sunglasses", "beanie", "crown", "bow", "beard",
-                       "tie", "scarf", "flower", "wizard", "halo"]
+                       "tie", "scarf", "flower", "wizard", "halo"] | None = None
 
 
 class Decor(BaseModel):
@@ -223,7 +231,7 @@ class Prefs(BaseModel):
 def read_prefs(db: Session = Depends(get_db)):
     row = db.get(AppSetting, PREFS_KEY)
     try:
-        return Prefs.model_validate(row.value if row else {}).model_dump()
+        return Prefs.model_validate(row.value if row else {}).model_dump(exclude_none=True)
     except ValidationError:   # written by another version: start over rather than break the page
         return Prefs().model_dump()
 
@@ -234,7 +242,7 @@ def write_prefs(prefs: Prefs, db: Session = Depends(get_db)):
     if row is None:
         row = AppSetting(key=PREFS_KEY, value={})
         db.add(row)
-    row.value = prefs.model_dump()
+    row.value = prefs.model_dump(exclude_none=True)   # an unset eye colour or old accessory is not stored
     db.flush()
     return row.value
 
