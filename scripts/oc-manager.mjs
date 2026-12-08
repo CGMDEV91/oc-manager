@@ -227,7 +227,8 @@ function claudeLimits(action = 'status') {
     console.log(dim('  Sets the status line of each Claude Code here (statusLine in ~/.claude/settings.json; nothing else in it changes).'))
     console.log(dim('  It shows the model and how much of your Claude plan is used, and sends only those two percentages and when they'))
     console.log(dim('  reset to this app. A status line you already have is left as it is. The desktop app may not run status lines:'))
-    console.log(dim('  the numbers then update when you use Claude Code in a terminal.'))
+    console.log(dim('  the numbers then update when you use Claude Code in a terminal. Claude Code only runs it in folders you trusted'))
+    console.log(dim('  (not in your home folder), and the numbers arrive with the first answer of a session.'))
   }
   const words = { written: 'installed', same: 'installed (already up to date)', ours: 'installed', absent: 'not installed', other: 'your own status line (not ours)' }
   for (const [where, r] of limitsStatusLine(action, { host: HOST, root: ROOT })) console.log(`  ${where.padEnd(10)} ${words[r] ?? r}`)
