@@ -2,6 +2,11 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.9.0 - Your Claude plan's limits
+
+- Usage shows the limits of your Claude subscription like Claude does: the current session and this week, how much is used and when each resets. The details of a Claude Code session in the Office show them too.
+- They come from Claude Code's status line: `oc-manager claude limits install` sets one (model and limits under the prompt) and sends only those numbers to this app. It is the only change this app makes to `~/.claude/settings.json`, only when you run it, and a status line of your own is never replaced. `oc-manager claude limits remove` takes it away; uninstalling this app does too.
+
 ## 0.8.1 - Your Claude plan in By app
 
 - Usage, By app: what your own Claude Code spent on your Claude plan (and OpenCode on its own providers) shows as its own row, marked outside this app, instead of "No requests from any app".

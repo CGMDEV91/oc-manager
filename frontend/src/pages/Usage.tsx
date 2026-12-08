@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, split, sumTokens as tokens, type AppFilter } from '../components/apps'
 import { Sparkline, StackedBars, seriesColor } from '../components/charts'
+import { ClaudePlanCard } from '../components/claudePlan'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, Empty, ErrorBox, fmtClock, fmtCompact, fmtDuration, fmtNum, fmtTime, Meter, Page, Segmented, StatTile, Status, toDate, useNow } from '../components/ui'
@@ -170,6 +171,7 @@ function Overview({ live, stats, period, app }: { live: Live; stats: Stats | nul
           client: o.client, label: outsideSource(o.provider), turns: o.turns, input: o.input, output: o.output }))} />
       </Card>
       <OutsideCard stats={stats} period={period} app={app} />
+      {(app === 'all' || app === 'claude-code') && <ClaudePlanCard />}
       <Card title="By account" subtitle={`What each account spent, ${label}, and on which models. Quotas and status are on the Overview.`}>
         {live.accounts.length === 0 ? <Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty>
           : <AccountTable accounts={live.accounts} period={period} app={app} daily={daily} />}

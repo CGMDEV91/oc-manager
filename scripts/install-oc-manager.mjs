@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { claudeHomes, officePlugin, pluginState } from './claude-office-plugin.mjs'
+import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, writeState } from './version.mjs'
@@ -229,6 +229,7 @@ async function uninstall(win, unix) {
   if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
   removeCommand(win, unix), ok('oc-manager command removed')
   if (officePlugin('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Office plugin removed from Claude Code')
+  if (limitsStatusLine('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Status line removed from Claude Code')
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
     // The Office plugin: only the files the app wrote.

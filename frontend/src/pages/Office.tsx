@@ -17,6 +17,7 @@ import { decorate } from '../office/decor'
 import Decorate from '../office/Decorate'
 import WeekCard from '../office/WeekCard'
 import { Demo, DEMO_SESSIONS } from '../office/demo'
+import type { PlanLimits } from '../components/claudePlan'
 import Details from '../office/Details'
 import { OfficeEngine } from '../office/engine'
 import { energyOf } from '../office/energy'
@@ -294,6 +295,16 @@ export default function Office() {
     return s ? `${s.agent.toUpperCase()}${label.match(/ \d+$/)?.[0] ?? ''}` : label
   }
   const info = selected ? sessions.get(selected) : undefined
+  // Only asked while the details of a session on the Claude plan are open; Demo never shows real data.
+  const [plan, setPlan] = useState<PlanLimits | null>(null)
+  const onPlan = mode === 'live' && info?.provider === 'claude-subscription'
+  useEffect(() => {
+    if (!onPlan) return
+    const read = () => api<PlanLimits | null>('/office/claude-limits').then(setPlan, () => undefined)
+    read()
+    const timer = setInterval(read, 30_000)
+    return () => clearInterval(timer)
+  }, [onPlan])
   useEffect(() => { if (engine.current) engine.current.selected = info ? selected : null }, [selected, info, generation, mode])
   useEffect(() => {
     if (!selected) return
@@ -398,7 +409,7 @@ export default function Office() {
           ))}
         </div>}
         {info && <Details info={info} title={fullTitle(info.session)} parentTitle={info.parent ? fullTitle(info.parent) || undefined : undefined}
-          level={levelOf(shownProgress, info.agent)} model={models.get(modelKey(info))} onClose={() => setSelected(null)} />}
+          level={levelOf(shownProgress, info.agent)} model={models.get(modelKey(info))} plan={mode === 'live' ? plan : null} onClose={() => setSelected(null)} />}
         {prefs.pet && <p className="muted mt-3 text-xs">🐾 The pet in the room is alive: <b>click it</b> to look after it (play, feed, tuck it in, put it to sleep). It sleeps and wakes with the care window, climbs on desks and gets up to mischief.</p>}
         <details className="mt-2">
           <summary className="muted cursor-pointer text-xs font-semibold">Legend: what the symbols mean</summary>

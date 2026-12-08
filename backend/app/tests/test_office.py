@@ -266,6 +266,26 @@ def test_the_plugin_reports_agent_names_and_nothing_else(client):
     assert client.get("/api/office/agents", headers=PROXY).status_code == 401
 
 
+def test_the_status_line_reports_the_claude_plan_limits_and_nothing_else(client):
+    def report(headers=PROXY, **body):
+        return client.post("/office/limits", json={"v": 1, **body}, headers=headers)
+
+    assert client.get("/api/office/claude-limits", headers=ADMIN).json() is None
+    assert report(five_hour={"used_percentage": 9, "resets_at": 1796745000},
+                  seven_day={"used_percentage": 41.5, "resets_at": 1797000000}).json() == {"ok": True}
+    got = client.get("/api/office/claude-limits", headers=ADMIN).json()
+    assert got["five_hour"] == {"used_percentage": 9.0, "resets_at": 1796745000}
+    assert got["seven_day"]["used_percentage"] == 41.5 and "at" in got
+    assert report(five_hour={"used_percentage": 12}).status_code == 200   # only the last one is kept
+    assert client.get("/api/office/claude-limits", headers=ADMIN).json().keys() == {"five_hour", "at"}
+    for bad in (report(), report(five_hour={"used_percentage": 140}), report(five_hour={"used_percentage": "9"}),
+                report(five_hour={"used_percentage": 9}, prompt="SECRET"), report(five_hour={"used_percentage": 9, "x": 1})):
+        assert bad.status_code == 422 and bad.json() == {"detail": "Invalid limits"}
+    assert report(headers={}, five_hour={"used_percentage": 9}).status_code == 401
+    assert report(headers=ADMIN, five_hour={"used_percentage": 9}).status_code == 401
+    assert client.get("/api/office/claude-limits", headers=PROXY).status_code == 401
+
+
 def test_agents_no_longer_reported_are_forgotten(client, monkeypatch):
     client.post("/office/agents", json={"v": 1, "agents": ["old"]}, headers=PROXY)
     later = time.time() + 31 * 24 * 3600

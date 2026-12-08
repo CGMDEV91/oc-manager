@@ -4,6 +4,7 @@ import type { AgentLevel } from './Achievements'
 import { energyOf } from './energy'
 import { stateOf, type ModelInfo, type SessionInfo, type Window } from './info'
 import { AppDot, APPS } from '../components/apps'
+import { PlanMeters, type PlanLimits } from '../components/claudePlan'
 
 const DIMENSION: Record<Window['dimension'], string> = {
   rpm: 'Requests per minute', tpm: 'Input tokens per minute', rpd: 'Requests per day', tpd: 'Input tokens per day', monthly: 'Monthly',
@@ -21,8 +22,10 @@ export const quotaText = (w: Window) => (w.blocked_until
   ? `Blocked until ${new Date(w.blocked_until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
   : w.limit ? `${number(Math.max(0, w.limit - w.used))} of ${number(w.limit)} left` : `Limit unknown (${number(w.used)} used)`)
 
-export default function Details({ info, title, parentTitle, level, model, onClose }: {
-  info: SessionInfo; title: string; parentTitle?: string; level?: AgentLevel; model?: ModelInfo; onClose: () => void
+export default function Details({ info, title, parentTitle, level, model, plan, onClose }: {
+  info: SessionInfo; title: string; parentTitle?: string; level?: AgentLevel; model?: ModelInfo
+  /** The Claude plan's limits, for a session on the subscription. */
+  plan?: PlanLimits | null; onClose: () => void
 }) {
   const close = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -53,7 +56,8 @@ export default function Details({ info, title, parentTitle, level, model, onClos
       ['Model', data?.upstream_model ?? info.model ?? NO_DATA],
     ]],
     ['Session tokens', t ? [['Input', number(t.input)], ['Output', number(t.output + t.reasoning)], ['Cached', number(t.cached)]] : [['Tokens', NO_DATA]]],
-    ['Quota left', data ? data.windows.map((w) => [DIMENSION[w.dimension], <>{quotaText(w)}
+    ['Quota left', info.provider === 'claude-subscription' && plan ? [['Your Claude plan', <div className="w-56 max-w-full text-left font-normal"><PlanMeters limits={plan} /></div>]]
+      : data ? data.windows.map((w) => [DIMENSION[w.dimension], <>{quotaText(w)}
       {energy.window === w.dimension && <b className="block text-xs">Tightest, shown as energy</b>}</>] as [string, React.ReactNode]) : [['Quota', NO_DATA]]],
   ]
 

@@ -41,6 +41,7 @@ ProviderId = Annotated[str, StringConstraints(max_length=64, pattern=r"^[\p{L}\p
 Count = Annotated[int, Field(ge=0, le=10**12)]
 
 PROGRESS_KEY = "office_progress"   # counters only, see office_progress
+LIMITS_KEY = "claude_limits"   # the Claude plan's usage limits, from the status line
 PET_KEY = "office_pet"   # how the pet feels: numbers and timestamps, see pet_care
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
@@ -82,6 +83,22 @@ class Batch(BaseModel):
     src: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}$")]
     events: list[Event] = Field(min_length=1, max_length=MAX_EVENTS)
     client: Literal["opencode", "claude-code"] = "opencode"   # the plugin of OpenCode does not send it
+
+
+class PlanWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    used_percentage: float = Field(ge=0, le=100)
+    resets_at: int | None = Field(default=None, gt=0, lt=10**11)   # Unix seconds
+
+
+class PlanLimits(BaseModel):
+    """What Claude Code's status line says of the plan: share used of the 5-hour session and of the week."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    v: Literal[1]
+    five_hour: PlanWindow | None = None
+    seven_day: PlanWindow | None = None
 
 
 class AgentList(BaseModel):
@@ -151,6 +168,21 @@ async def ingest(request: Request, db: Session = Depends(get_db), settings: Sett
             else:
                 pet.value = treats
     return {"accepted": accepted}
+
+
+@ingest_router.post("/limits", dependencies=[Depends(require_proxy_token)])
+async def ingest_limits(request: Request, db: Session = Depends(get_db)):
+    """The Claude plan's limits, sent by the status line of the user's own Claude Code. Only the last one is kept."""
+    limits = await read_batch(request, PlanLimits)
+    if limits is None or (limits.five_hour is None and limits.seven_day is None):
+        return invalid("Invalid limits")
+    value = {**limits.model_dump(exclude={"v"}, exclude_none=True), "at": utcnow().isoformat()}
+    row = db.get(AppSetting, LIMITS_KEY)
+    if row is None:
+        db.add(AppSetting(key=LIMITS_KEY, value=value))
+    else:
+        row.value = value
+    return {"ok": True}
 
 
 @ingest_router.post("/agents", dependencies=[Depends(require_proxy_token)])
@@ -347,6 +379,13 @@ def read_model(provider: ProviderId, model: ModelId, db: Session = Depends(get_d
             "windows": [quota_manager.window_status(db, account.id, alias.upstream_model, d, states.get(d), now)
                         for d in dims],
             "blocked_until": as_utc(block.blocked_until) if block else None}
+
+
+@router.get("/claude-limits")
+def claude_limits(db: Session = Depends(get_db)):
+    """The last limits of the Claude plan, with when they were read; null before the status line sent any."""
+    row = db.get(AppSetting, LIMITS_KEY)
+    return row.value if row is not None else None
 
 
 @router.get("/state")

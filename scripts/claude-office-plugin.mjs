@@ -112,3 +112,58 @@ export function officePlugin(action, { host, root, node = process.execPath, vers
   }
   return results
 }
+
+// The status line that reports the Claude plan's limits (`oc-manager claude limits install`). Unlike the plugin it lives
+// in <home>/.claude/settings.json, so it is only written on request, only when there is no status line yet (or it is
+// ours), and only the `statusLine` key is touched: the rest of the file is kept as it was.
+const STATUS_SCRIPT = 'claude-statusline.mjs'
+
+/** 'absent', 'ours', 'other' (a status line of the user's: never replaced) or 'unreadable' (not plain JSON). */
+export function statusLineState(claudeDir) {
+  let text
+  try { text = fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8') } catch { return 'absent' }
+  try {
+    const line = JSON.parse(text).statusLine
+    if (!line) return 'absent'
+    return typeof line.command === 'string' && line.command.includes(STATUS_SCRIPT) ? 'ours' : 'other'
+  } catch { return 'unreadable' }
+}
+
+function editSettings(claudeDir, change) {
+  const file = path.join(claudeDir, 'settings.json')
+  let text = '{}\n'
+  try { text = fs.readFileSync(file, 'utf8') } catch { /* no file yet */ }
+  const settings = JSON.parse(text)
+  change(settings)
+  const out = `${JSON.stringify(settings, null, 2)}\n`
+  if (out === text) return 'same'
+  fs.writeFileSync(file, out)
+  return 'written'
+}
+
+/** Writes the status line. Returns 'written', 'same' or why it was not. */
+export function installStatusLine(claudeDir, command) {
+  if (!fs.existsSync(claudeDir)) return 'no Claude Code here'
+  const state = statusLineState(claudeDir)
+  if (state === 'other') return 'you already have a status line: left as it is'
+  if (state === 'unreadable') return 'settings.json is not plain JSON: left as it is'
+  return editSettings(claudeDir, (s) => { s.statusLine = { type: 'command', command } })
+}
+
+export function removeStatusLine(claudeDir) {
+  if (statusLineState(claudeDir) !== 'ours') return false
+  editSettings(claudeDir, (s) => { delete s.statusLine })
+  return true
+}
+
+/** Installs, removes or shows the status line everywhere Claude Code is. Returns [label, result] pairs. */
+export function limitsStatusLine(action, { host, root, node = process.execPath }) {
+  const script = path.join(root, 'scripts', STATUS_SCRIPT)
+  return claudeHomes(host).map((h) => {
+    if (action === 'status') return [h.label, fs.existsSync(h.dir) ? statusLineState(h.dir) : 'no Claude Code']
+    if (action === 'remove') return [h.label, removeStatusLine(h.dir) ? 'removed' : 'not installed']
+    const distro = h.side === 'wsl' && host === 'windows' ? h.distro : process.env.WSL_DISTRO_NAME
+    const run = hookCommand({ app: host, target: h.side, node, script, distro })
+    return [h.label, run ? installStatusLine(h.dir, run.command.replace(/ --official( --distro "[^"]*")?/, '')) : 'paths with unusual characters: not installed']
+  })
+}

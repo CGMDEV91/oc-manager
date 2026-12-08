@@ -8,7 +8,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
-import { claudeHomes, officePlugin, pluginState } from './claude-office-plugin.mjs'
+import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
@@ -219,6 +219,21 @@ function claudeOffice(action = 'status') {
   return 0
 }
 
+/** The status line that shows the Claude plan's limits in the dashboard: install, remove or status. It is the one
+ *  change to ~/.claude/settings.json this app makes, and only when asked: a status line of your own is never replaced. */
+function claudeLimits(action = 'status') {
+  if (!['install', 'remove', 'status'].includes(action)) { fail('Use: oc-manager claude limits install|remove|status'); return 2 }
+  if (action === 'install') {
+    console.log(dim('  Sets the status line of each Claude Code here (statusLine in ~/.claude/settings.json; nothing else in it changes).'))
+    console.log(dim('  It shows the model and how much of your Claude plan is used, and sends only those two percentages and when they'))
+    console.log(dim('  reset to this app. A status line you already have is left as it is. The desktop app may not run status lines:'))
+    console.log(dim('  the numbers then update when you use Claude Code in a terminal.'))
+  }
+  const words = { written: 'installed', same: 'installed (already up to date)', ours: 'installed', absent: 'not installed', other: 'your own status line (not ours)' }
+  for (const [where, r] of limitsStatusLine(action, { host: HOST, root: ROOT })) console.log(`  ${where.padEnd(10)} ${words[r] ?? r}`)
+  return 0
+}
+
 /** Asked once, after a start or an update, to whoever installed before the installer asked it (they may think an update
  *  is enough). Only in an interactive terminal; the answer is remembered, so "no" is never asked again. */
 const OFFICE_ASKED = path.join(ROOT, 'data', '.claude-office.json')
@@ -296,6 +311,7 @@ async function shortcut(own) {
 async function claude() {
   if (rest[0] === 'delegate') return delegate(rest[1])
   if (rest[0] === 'office') return claudeOffice(rest[1])
+  if (rest[0] === 'limits') return claudeLimits(rest[1])
   rememberApp()
   if (rest[0] === 'desktop') {
     console.log(`\n${bold('Claude desktop app')} (its models then go through this manager)\n`)
@@ -457,7 +473,7 @@ const COMMANDS = {
     ok(`${r.models.length} model(s) written as ${r.format}${r.extra_path ? ' (+ Windows copy)' : ''}. Restart OpenCode to see them.`)
     return r.extra_error ? 1 : 0
   }],
-  claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | office install|remove|status | desktop', () => (!['delegate', 'office'].includes(rest[0]) && needsSetup() ? 1 : claude())],
+  claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | office install|remove|status | limits install|remove|status | desktop', () => (!['delegate', 'office', 'limits'].includes(rest[0]) && needsSetup() ? 1 : claude())],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1
