@@ -52,13 +52,17 @@ export function AppDot({ color }: { color: string }) {
 }
 
 /** A table of the apps: what each one asked for and its share of the tokens. */
-export function AppTable({ item, period, app }: { item: Counted; period: Period; app: AppFilter }) {
+/** Tokens an app spent without this app in between (your own Claude plan, OpenCode's own providers). */
+export type OutsideRow = { client: string; label: string; turns: number; input: number; output: number }
+
+export function AppTable({ item, period, app, outside = [] }: { item: Counted; period: Period; app: AppFilter; outside?: OutsideRow[] }) {
   const rows = split(item, period, app)
   const total = split(item, period).reduce((s, p) => s + sumTokens(p.totals), 0)
-  if (!rows.length) return <p className="muted py-4 text-center">No requests from {app === 'all' ? 'any app' : APP_FILTERS.find(([k]) => k === app)![1]} in this period.</p>
+  const extra = outside.filter((o) => o.turns || o.input || o.output)
+  if (!rows.length && !extra.length) return <p className="muted py-4 text-center">No requests from {app === 'all' ? 'any app' : APP_FILTERS.find(([k]) => k === app)![1]} in this period.</p>
   return (
     <>
-      <div className="mb-3"><AppBar item={item} period={period} app={app} /></div>
+      {rows.length > 0 && <div className="mb-3"><AppBar item={item} period={period} app={app} /></div>}
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead><tr><th>App</th><th className="text-right">Requests</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Errors</th><th className="text-right">Share of tokens</th></tr></thead>
@@ -71,7 +75,21 @@ export function AppTable({ item, period, app }: { item: Counted; period: Period;
               <td className="num text-right">{fmtNum(r.totals.errors)}</td>
               <td className="num text-right">{total ? `${Math.round((sumTokens(r.totals) / total) * 100)}%` : '0%'}</td>
             </tr>
-          ))}</tbody>
+          ))}
+          {extra.map((o) => {
+            const a = APPS.find((x) => x.key === o.client)
+            return (
+              <tr key={`outside|${o.client}|${o.label}`}>
+                <td className="whitespace-nowrap"><span className="flex items-center gap-2"><AppDot color={a?.color ?? 'var(--ink-3)'} />{a?.label ?? o.client}
+                  <span className="muted text-xs" title="Not through this app: reported by the Office plugin, not part of the totals above">· {o.label}, outside this app</span></span></td>
+                <td className="num text-right" title="Turns">{fmtNum(o.turns)}</td>
+                <td className="num text-right">{fmtNum(o.input)}</td>
+                <td className="num text-right">{fmtNum(o.output)}</td>
+                <td className="num text-right muted">-</td>
+                <td className="num text-right muted">-</td>
+              </tr>
+            )
+          })}</tbody>
         </table>
       </div>
     </>

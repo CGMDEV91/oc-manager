@@ -18,18 +18,25 @@ const OUTSIDE_SOURCE: Record<string, string> = { 'claude-subscription': 'Claude 
 
 /** Models that do not go through this app: your own Claude Code on its plan, and OpenCode's own providers. The Office
  *  plugins report their tokens; they are not part of the totals above. */
+type OutsideTotal = { client: string; provider: string; model: string; turns: number; input: number; output: number; cached: number }
+/** What was used outside this app in the period, added up by app and provider, and by model too when asked. */
+export function outsideTotals(stats: Stats | null, period: Period, app: AppFilter, byModel = true): OutsideTotal[] {
+  const days = new Set((stats?.days ?? []).slice(-OUTSIDE_DAYS[period]))
+  const sums = new Map<string, OutsideTotal>()
+  for (const r of (stats?.external ?? []).filter((x) => (app === 'all' || x.client === app) && days.has(x.day))) {
+    const key = `${r.client}|${r.provider}|${byModel ? r.model : ''}`
+    const m = sums.get(key) ?? { client: r.client, provider: r.provider, model: byModel ? r.model : '', turns: 0, input: 0, output: 0, cached: 0 }
+    m.turns += r.turns; m.input += r.input_tokens; m.output += r.output_tokens; m.cached += r.cached_tokens
+    sums.set(key, m)
+  }
+  return [...sums.values()].sort((x, y) => y.input + y.output - (x.input + x.output))
+}
+export const outsideSource = (provider: string) => OUTSIDE_SOURCE[provider] ?? provider
+
 export function OutsideCard({ stats, period, app }: { stats: Stats | null; period: Period; app: AppFilter }) {
   const all = (stats?.external ?? []).filter((r) => app === 'all' || r.client === app)
   if (!all.length) return null
-  const days = new Set((stats?.days ?? []).slice(-OUTSIDE_DAYS[period]))
-  const byModel = new Map<string, { client: string; provider: string; model: string; turns: number; input: number; output: number; cached: number }>()
-  for (const r of all.filter((x) => days.has(x.day))) {
-    const key = `${r.client}|${r.provider}|${r.model}`
-    const m = byModel.get(key) ?? { client: r.client, provider: r.provider, model: r.model, turns: 0, input: 0, output: 0, cached: 0 }
-    m.turns += r.turns; m.input += r.input_tokens; m.output += r.output_tokens; m.cached += r.cached_tokens
-    byModel.set(key, m)
-  }
-  const list = [...byModel.values()].sort((x, y) => y.input + y.output - (x.input + x.output))
+  const list = outsideTotals(stats, period, app)
   const label = period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period)
   const appName = (c: string) => APPS.find((a) => a.key === c)?.label ?? c
   return (
@@ -159,7 +166,8 @@ function Overview({ live, stats, period, app }: { live: Live; stats: Stats | nul
         <StatTile href={app === 'all' ? errorsHref() : undefined} label="Errors" value={t.errors} icon="alert" hint={label} />
       </div>
       <Card title="By app" subtitle={`Who spent the tokens, ${label}`} help={HELP.byApp}>
-        <AppTable item={live} period={period} app={app} />
+        <AppTable item={live} period={period} app={app} outside={outsideTotals(stats, period, app, false).map((o) => ({
+          client: o.client, label: outsideSource(o.provider), turns: o.turns, input: o.input, output: o.output }))} />
       </Card>
       <OutsideCard stats={stats} period={period} app={app} />
       <Card title="By account" subtitle={`What each account spent, ${label}, and on which models. Quotas and status are on the Overview.`}>

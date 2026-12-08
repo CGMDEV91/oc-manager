@@ -2,6 +2,10 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.8.1 - Your Claude plan in By app
+
+- Usage, By app: what your own Claude Code spent on your Claude plan (and OpenCode on its own providers) shows as its own row, marked outside this app, instead of "No requests from any app".
+
 ## 0.8.0 - Claude Code agents by name, no more black Office
 
 - Fixed: pressing Demo while Live agents were working left the page black.

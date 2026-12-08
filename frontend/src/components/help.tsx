@@ -36,7 +36,7 @@ export const HELP = {
     </>
   ),
   byModel: <p>Requests, tokens and errors of every account added together, per provider model, in the selected period. The bar compares token use between models.</p>,
-  byApp: <p>Which coding app sent the requests. The app is recognised from each request; requests logged before this existed show as Not recorded.</p>,
+  byApp: <p>Which coding app sent the requests. The app is recognised from each request; requests logged before this existed show as Not recorded. Rows marked outside this app are tokens your own Claude Code (on your Claude plan) or OpenCode's own providers spent without this app; the Office plugin reports them, and they are not in the totals.</p>,
   messages: <p>Notifications about this account only: limits reached, recoveries, credential problems and changes. Mark them as read in Notifications.</p>,
   limitHistory: <p>Every time the provider rejected a request of this account for a limit, in the period shown.</p>,
   accounts: (

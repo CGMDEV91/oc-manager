@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { modelsUsed } from '../components/apps'
-import { OutsideCard } from '../pages/Usage'
+import { AppTable, modelsUsed } from '../components/apps'
+import { OutsideCard, outsideTotals } from '../pages/Usage'
 import type { ExternalRow, LiveAccount, Stats, Totals } from '../services/api'
 
 afterEach(cleanup)
@@ -36,6 +36,22 @@ describe('usage outside this app', () => {
     cleanup()
     const { container } = render(<OutsideCard period="7d" app="all" stats={stats([])} />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('by app, with what was spent outside this app', () => {
+  it('shows your Claude plan even when nothing went through this app', () => {
+    const none = { requests: 0, input_tokens: 0, output_tokens: 0, errors: 0 }
+    const item = { totals: { quota_day: none, '7d': none, '30d': none, all: none } }
+    const data = stats([row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 5, 700, 130, 9000),
+      row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-sonnet-5-5', 1, 10, 2)])
+    const outside = outsideTotals(data, 'quota_day', 'all', false).map((o) => ({ client: o.client, label: 'Claude subscription', turns: o.turns, input: o.input, output: o.output }))
+    render(<AppTable item={item} period="quota_day" app="all" outside={outside} />)
+    expect(screen.queryByText(/No requests/)).toBeNull()
+    expect(cells('· Claude subscription, outside this app')).toEqual(['Claude Code· Claude subscription, outside this app', '6', '710', '132', '-', '-'])
+    cleanup()
+    render(<AppTable item={item} period="quota_day" app="all" />)
+    expect(screen.getByText(/No requests from any app/)).toBeTruthy()
   })
 })
 
