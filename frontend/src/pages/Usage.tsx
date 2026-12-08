@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, pick, split, sumTokens as tokens, type AppFilter } from '../components/apps'
+import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, split, sumTokens as tokens, type AppFilter } from '../components/apps'
 import { Sparkline, StackedBars, seriesColor } from '../components/charts'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
@@ -12,29 +12,35 @@ import type { Account, Live, LiveAccount, Notice, Period, Stats } from '../servi
 const PERIODS: [Period, string][] = [['quota_day', 'Quota day'], ['7d', '7 days'], ['30d', '30 days'], ['all', 'All time']]
 const HISTORY_DAYS: Record<Period, number> = { quota_day: 7, '7d': 7, '30d': 30, all: 90 }
 const periodLabel = (p: Period) => PERIODS.find(([k]) => k === p)![1].toLowerCase()
-/** Days of the subscription history shown for each period (it is kept by calendar day). */
-const SUBSCRIPTION_DAYS: Record<Period, number> = { quota_day: 1, '7d': 7, '30d': 30, all: 90 }
+/** Days of the history outside this app shown for each period (it is kept by calendar day). */
+const OUTSIDE_DAYS: Record<Period, number> = { quota_day: 1, '7d': 7, '30d': 30, all: 90 }
+const OUTSIDE_SOURCE: Record<string, string> = { 'claude-subscription': 'Claude subscription' }
 
-/** Your own Claude Code on its subscription: it does not go through this app, the Office plugin reports its tokens. */
-export function SubscriptionCard({ stats, period }: { stats: Stats | null; period: Period }) {
-  const days = new Set((stats?.days ?? []).slice(-SUBSCRIPTION_DAYS[period]))
-  const rows = (stats?.subscription ?? []).filter((r) => days.has(r.day))
-  if (!stats?.subscription?.length) return null
-  const byModel = new Map<string, { turns: number; input: number; output: number; cached: number }>()
-  for (const r of rows) {
-    const m = byModel.get(r.model) ?? { turns: 0, input: 0, output: 0, cached: 0 }
+/** Models that do not go through this app: your own Claude Code on its plan, and OpenCode's own providers. The Office
+ *  plugins report their tokens; they are not part of the totals above. */
+export function OutsideCard({ stats, period, app }: { stats: Stats | null; period: Period; app: AppFilter }) {
+  const all = (stats?.external ?? []).filter((r) => app === 'all' || r.client === app)
+  if (!all.length) return null
+  const days = new Set((stats?.days ?? []).slice(-OUTSIDE_DAYS[period]))
+  const byModel = new Map<string, { client: string; provider: string; model: string; turns: number; input: number; output: number; cached: number }>()
+  for (const r of all.filter((x) => days.has(x.day))) {
+    const key = `${r.client}|${r.provider}|${r.model}`
+    const m = byModel.get(key) ?? { client: r.client, provider: r.provider, model: r.model, turns: 0, input: 0, output: 0, cached: 0 }
     m.turns += r.turns; m.input += r.input_tokens; m.output += r.output_tokens; m.cached += r.cached_tokens
-    byModel.set(r.model, m)
+    byModel.set(key, m)
   }
+  const list = [...byModel.values()].sort((x, y) => y.input + y.output - (x.input + x.output))
   const label = period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period)
+  const appName = (c: string) => APPS.find((a) => a.key === c)?.label ?? c
   return (
-    <Card title="Your Claude subscription" subtitle={`Claude Code with your own plan (app and terminal), ${label}. Not part of the totals above.`}>
-      {byModel.size === 0 ? <Empty icon="models">No turns in this period.</Empty> : (
+    <Card title="Outside this app" subtitle={`Your Claude subscription and OpenCode's own models, ${label}. Not part of the totals above.`}>
+      {list.length === 0 ? <Empty icon="models">Nothing in this period.</Empty> : (
         <table className="tbl">
-          <thead><tr><th>Model</th><th className="text-right">Turns</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Read from cache</th></tr></thead>
-          <tbody>{[...byModel].map(([model, m]) => (
-            <tr key={model}>
-              <td className="mono whitespace-nowrap">{model}</td>
+          <thead><tr><th>Model</th><th>Where</th><th className="text-right">Turns</th><th className="text-right">Input</th><th className="text-right">Output</th><th className="text-right">Read from cache</th></tr></thead>
+          <tbody>{list.map((m) => (
+            <tr key={`${m.client}|${m.provider}|${m.model}`}>
+              <td className="mono whitespace-nowrap">{m.model}</td>
+              <td className="whitespace-nowrap">{appName(m.client)} <span className="muted">· {OUTSIDE_SOURCE[m.provider] ?? m.provider}</span></td>
               <td className="num text-right">{fmtNum(m.turns)}</td>
               <td className="num text-right">{fmtNum(m.input)}</td>
               <td className="num text-right">{fmtNum(m.output)}</td>
@@ -100,44 +106,39 @@ export function LimitsCard({ account, resetsAt }: { account: LiveAccount; resets
 }
 
 /** One account on one row: who it is, how close it is to a limit, what it used, and a link to the details. */
-function AccountRow({ a, period, app, daily, resetsAt }: { a: LiveAccount; period: Period; app: AppFilter; daily: number[]; resetsAt: string }) {
-  const w = headline(a)
-  const t = pick(a, period, app)
+/** One row per account for the period and app chosen: what it spent and on which models. The live state of each
+ *  account (quota, status) is on the Overview; the whole story of one is in its detail. */
+function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[]; period: Period; app: AppFilter; daily: (id: number) => number[] }) {
+  const rows = accounts.map((a) => ({ a, t: pick(a, period, app), used: modelsUsed(a, period, app) }))
+    .sort((x, y) => tokens(y.t) - tokens(x.t) || x.a.display_name.localeCompare(y.a.display_name))
   return (
-    <div className="card card-hover grid items-center gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_auto]">
-      <div className="flex min-w-0 items-center gap-3">
-        <Avatar name={a.display_name} />
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 font-semibold">
-            <span className="min-w-0 break-words">{a.display_name}</span><span className="chip uppercase">{a.tier}</span>
-            <Status value={a.enabled ? a.status : 'disabled'} />
-          </div>
-          <div className="mono muted [overflow-wrap:anywhere] text-xs">{a.quota_scope}</div>
-        </div>
-      </div>
-      <div className="min-w-0">
-        {a.models.length === 0
-          ? <p className="text-xs" style={{ color: 'var(--warn)' }}>No model yet, so it is not in OpenCode. <a className="link" href="#accounts">Add one</a>.</p>
-          : w && <HeadlineMeter a={a} w={w} resetsAt={resetsAt} />}
-      </div>
-      <div className="grid grid-cols-[repeat(3,auto)_minmax(60px,1fr)] items-center gap-x-4 text-xs">
-        {([['Requests', t.requests], ['Tokens', tokens(t)], ['Errors', t.errors]] as const).map(([k, v]) => (
-          <div key={k}><div className="muted">{k}</div><div className="num text-[15px] font-semibold" title={fmtNum(v)}>
-            {k === 'Errors' && v && app === 'all' ? <a className="link" href={errorsHref(a.id)}>{fmtNum(v)}</a> : v >= 100_000 ? fmtCompact(v) : fmtNum(v)}
-          </div></div>
-        ))}
-        <div title="Tokens per day"><Sparkline id={`acc-${a.id}`} values={daily} /></div>
-        <div className="col-span-4 mt-2">
-          <AppBar item={a} period={period} app={app} />
-          <div className="muted mt-1 flex flex-wrap gap-x-3">
-            {split(a, period, app).map((s) => <span key={s.key} className="flex items-center gap-1.5"><AppDot color={s.color} />{s.label} <span className="num">{fmtCompact(tokens(s.totals))}</span></span>)}
-          </div>
-        </div>
-      </div>
-      <a className="btn justify-self-start md:justify-self-end" href={`#usage/${a.id}`} aria-label={`View usage of ${a.display_name}`}>
-        View usage <Icon name="forward" size={14} />
-      </a>
-    </div>
+    <table className="tbl">
+      <thead><tr><th>Account</th><th>Models used</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Errors</th><th className="w-24">Per day</th><th /></tr></thead>
+      <tbody>{rows.map(({ a, t, used }) => (
+        <tr key={a.id}>
+          <td>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 break-words font-semibold">{a.display_name}</span>
+              <Status value={a.enabled ? a.status : 'disabled'} />
+            </div>
+          </td>
+          <td>
+            {used.length === 0 ? <span className="muted">none</span> : (
+              <div className="flex flex-wrap gap-1.5">{used.map((m) => (
+                <span key={m.model} className="chip mono" title={`${fmtNum(m.totals.requests)} requests, ${fmtNum(tokens(m.totals))} tokens`}>
+                  {m.model} <span className="muted num">{fmtCompact(tokens(m.totals))}</span>
+                </span>
+              ))}</div>
+            )}
+          </td>
+          <td className="num text-right">{fmtNum(t.requests)}</td>
+          <td className="num text-right" title={fmtNum(tokens(t))}>{fmtCompact(tokens(t))}</td>
+          <td className="num text-right">{t.errors && app === 'all' ? <a className="link" href={errorsHref(a.id)}>{fmtNum(t.errors)}</a> : fmtNum(t.errors)}</td>
+          <td title="Tokens per day"><Sparkline id={`acc-${a.id}`} values={daily(a.id)} /></td>
+          <td className="text-right"><a className="link whitespace-nowrap text-xs" href={`#usage/${a.id}`} aria-label={`View usage of ${a.display_name}`}>Details</a></td>
+        </tr>
+      ))}</tbody>
+    </table>
   )
 }
 
@@ -160,16 +161,11 @@ function Overview({ live, stats, period, app }: { live: Live; stats: Stats | nul
       <Card title="By app" subtitle={`Who spent the tokens, ${label}`} help={HELP.byApp}>
         <AppTable item={live} period={period} app={app} />
       </Card>
-      {app !== 'opencode' && <SubscriptionCard stats={stats} period={period} />}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="eyebrow">Accounts</h2>
-          <span className="muted text-xs">Gemini: the daily quota and when it resets. OpenRouter: its daily free requests. Claude/OpenAI: their per-minute limits.</span>
-        </div>
-        {live.accounts.length === 0 ? <Card><Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty></Card> : (
-          <div className="space-y-3">{live.accounts.map((a) => <AccountRow key={a.id} a={a} period={period} app={app} daily={daily(a.id)} resetsAt={live.quota_day.resets_at} />)}</div>
-        )}
-      </div>
+      <OutsideCard stats={stats} period={period} app={app} />
+      <Card title="By account" subtitle={`What each account spent, ${label}, and on which models. Quotas and status are on the Overview.`}>
+        {live.accounts.length === 0 ? <Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty>
+          : <AccountTable accounts={live.accounts} period={period} app={app} daily={daily} />}
+      </Card>
       <Card title="By model" subtitle={`All accounts together, ${label}`} help={HELP.byModel}>
         {models.length === 0 ? <Empty icon="models">No models yet.</Empty> : (
           <table className="tbl">

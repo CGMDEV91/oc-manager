@@ -86,7 +86,7 @@ describe('dashboard', () => {
 
   it.each([
     ['summary', 'project:demo-proj-1'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
-    ['usage', 'View usage'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'],
+    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'],
   ])('renders the %s page', async (page, text) => {
     go(page)
     await waitFor(() => expect(screen.getAllByText(text, { exact: false }).length).toBeGreaterThan(0))
@@ -108,6 +108,23 @@ describe('dashboard', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Quota' }))
     expect(await screen.findByText('unknown')).toBeTruthy()
     expect(screen.queryByText(/\d %/)).toBeNull()
+  })
+
+  it('the overview puts the account used last first and shows the models it used today', async () => {
+    const live = routes['/api/usage/live'] as any
+    const base = live.accounts[0]
+    const used = { ...base.models[0], totals: { ...base.models[0].totals, quota_day: { requests: 2, input_tokens: 1500, output_tokens: 0, errors: 0 } } }
+    routes['/api/usage/live'] = { ...live, accounts: [
+      { ...base, id: 1, display_name: 'Older', last_used_at: '2026-12-01T10:00:00+00:00' },
+      { ...base, id: 2, display_name: 'Never', last_used_at: null },
+      { ...base, id: 3, display_name: 'Latest', last_used_at: '2026-12-07T10:00:00+00:00', models: [used] },
+    ] }
+    go('summary')
+    await screen.findByText('Latest')
+    const names = screen.getAllByText(/^(Older|Never|Latest)$/).map((e) => e.textContent)
+    expect(names).toEqual(['Latest', 'Older', 'Never'])
+    expect(screen.getAllByText('Used today').length).toBeGreaterThan(0)
+    routes['/api/usage/live'] = live
   })
 
   it('lists one row per account and a summary per model on the usage page', async () => {

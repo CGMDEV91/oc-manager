@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import UsageEvent
 from app.security.auth import require_admin
 from app.services.clients import UNRECORDED
-from app.services import subscription_usage
+from app.services import external_usage
 from app.services.error_classifier import TEMPORARY_LIMITS
 from app.utils import as_utc, utcnow
 
@@ -55,4 +55,4 @@ def stats(days: int = Query(14, ge=1, le=90), db: Session = Depends(get_db),
             "rows": [{"day": d, "account_id": a, "alias_id": al, "model": m, "client": c, **v}
                      for (d, a, al, m, c), v in sorted(rows.items())],
             "errors_by_class": errors_by_class, "limit_history": limit_history[::-1][:200],
-            "subscription": subscription_usage.by_day(db, day_list, tz)}
+            "external": external_usage.by_day(db, day_list, tz)}

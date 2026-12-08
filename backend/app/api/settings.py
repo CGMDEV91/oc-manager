@@ -25,6 +25,7 @@ class SettingsUpdate(BaseModel):
     muted_kinds: list[NotificationKind] | None = None
     office_plugin: bool | None = Field(None, description="takes effect on the next OpenCode sync")
     claude_bridge: bool | None = None
+    external_usage: bool | None = Field(None, description="count the tokens of models outside this app")
     log_retention: Literal["session", "7d", "30d"] | None = Field(None, description="how long Logs keeps entries")
 
     @field_validator("opencode_config_filename")
@@ -52,7 +53,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "opencode_config_filename": settings.opencode_config_path.name,
             "opencode_format": stored.get("opencode_format") or "", "effective_format": fmt, "format_source": source,
             "quota_thresholds": settings.quota_thresholds, "office_plugin": settings.office_plugin,
-            "claude_bridge": settings.claude_bridge,
+            "claude_bridge": settings.claude_bridge, "external_usage": settings.external_usage,
             "muted_kinds": stored.get("muted_kinds", []),
             "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}

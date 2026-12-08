@@ -1,7 +1,8 @@
+import { modelsUsed, sumTokens } from '../components/apps'
 import { Sparkline } from '../components/charts'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
-import { Card, Empty, ErrorBox, fmtAgo, fmtCompact, fmtTime, Page, StatTile, Status } from '../components/ui'
+import { Card, Empty, ErrorBox, fmtAgo, fmtCompact, fmtNum, fmtTime, Page, StatTile, Status } from '../components/ui'
 import { Avatar, HeadlineMeter, headline } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
 import { errorsHref } from './Errors'
@@ -10,6 +11,7 @@ import type { Alias, Live, LiveAccount, Notice, Stats } from '../services/api'
 function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string; models: Alias[] }) {
   const w = headline(a)
   const today = a.totals.quota_day
+  const used = modelsUsed(a, 'quota_day')
   return (
     <div className="card card-hover flex min-w-0 flex-col gap-4">
       <div className="flex items-start gap-3">
@@ -38,6 +40,18 @@ function AccountTile({ a, resetsAt, models }: { a: LiveAccount; resetsAt: string
       {models.length === 0 && (
         <div className="rounded-lg px-3 py-2 text-xs" style={{ color: 'var(--warn)', background: 'color-mix(in srgb, var(--warn) 9%, transparent)' }}>
           Not in OpenCode yet: this account has no model. <a className="link" href="#accounts">Add models</a> from Accounts, then restart OpenCode.
+        </div>
+      )}
+      {used.length > 0 && (
+        <div>
+          <div className="eyebrow mb-1.5">Used today</div>
+          <div className="flex flex-wrap gap-1.5">
+            {used.map((m) => (
+              <span key={m.model} className="chip mono" title={`${fmtNum(m.totals.requests)} requests, ${fmtNum(sumTokens(m.totals))} tokens today`}>
+                {m.model} <span className="muted num">{fmtCompact(sumTokens(m.totals))}</span>
+              </span>
+            ))}
+          </div>
         </div>
       )}
       {w && <HeadlineMeter a={a} w={w} resetsAt={resetsAt} />}
@@ -73,11 +87,12 @@ export default function Summary() {
     days.map((d) => (stats.data?.rows ?? []).filter((r) => r.day === d)
       .reduce((a, r) => a + (k === 'tokens' ? r.input_tokens + r.output_tokens : r[k]), 0))
   const t = live.data?.totals.quota_day
-  const accs = live.data?.accounts ?? []
+  // The account used last comes first; never used ones last, in the order they were added.
+  const accs = [...(live.data?.accounts ?? [])].sort((x, y) => (y.last_used_at ?? '').localeCompare(x.last_used_at ?? ''))
   const available = accs.filter((a) => a.enabled && a.status === 'available').length
 
   return (
-    <Page title="Overview" help={HELP.overview} subtitle={live.data ? 'All figures are local estimates of the traffic through this app.' : 'Loading...'}
+    <Page title="Overview" help={HELP.overview} subtitle={live.data ? 'How things are today: each account, last used first. Usage has the history by period, app and model.' : 'Loading...'}
       actions={<a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a>}>
       <ErrorBox error={live.error ?? stats.error} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

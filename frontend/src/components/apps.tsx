@@ -21,6 +21,12 @@ type Counted = { totals: Record<Period, Totals>; clients?: ClientSplit }
 export const pick = (item: Counted, period: Period, app: AppFilter): Totals =>
   app === 'all' ? item.totals[period] : item.clients?.[period]?.[app] ?? NONE
 
+/** The models an account used in the period (for the app chosen), most tokens first. */
+export const modelsUsed = (a: { models: (Counted & { model: string })[] }, period: Period, app: AppFilter = 'all') =>
+  a.models.map((m) => ({ model: m.model, totals: pick(m, period, app) }))
+    .filter((m) => m.totals.requests > 0)
+    .sort((x, y) => sumTokens(y.totals) - sumTokens(x.totals) || x.model.localeCompare(y.model))
+
 /** The apps that have something in this period, with their totals. */
 export const split = (item: Counted, period: Period, app: AppFilter = 'all') => APPS
   .filter((a) => app === 'all' || a.key === app)

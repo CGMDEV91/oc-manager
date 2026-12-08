@@ -444,6 +444,18 @@ async function main() {
     } else results.push(['Claude Code', dim('not connected (oc-manager claude office install)')])
   }
 
+  // Asked once: the setting stays unset until answered (Settings > OpenCode changes it later).
+  const outside = await api('GET', '/api/settings', admin)
+  if (outside.status === 200 && (outside.body?.external_usage ?? null) === null) {
+    step('Usage of models outside this app')
+    console.log(dim("  Usage can also show what you spend with your own Claude Code (Pro/Max plan) and with OpenCode's own models"))
+    console.log(dim('  (Qwen, DeepSeek...), apart from the accounts of this app. Only token counts are kept, never your messages.'))
+    const yes = await confirm('Count the usage of models outside this app?')
+    if ((await api('PUT', '/api/settings', admin, { external_usage: yes })).status === 200) {
+      results.push(['Outside usage', yes ? green('counted in Usage') : dim('not counted (Settings > OpenCode)')])
+    }
+  }
+
   step('Summary')
   const url = `http://${env.OCM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.OCM_DASHBOARD_PORT || 8788}`
   console.log(`  Dashboard      ${cyan(url)}`)

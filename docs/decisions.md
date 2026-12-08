@@ -516,3 +516,17 @@ is uppercase only.
 - `oc-manager start` rewrites the plugin when it is installed and its command changed (node moved, app moved).
 - Consequences: no new dependency. Reading the transcript widens what the hook reads (ADR-028), not what it sends.
 
+## ADR-043: Usage outside this app, and Overview vs Usage
+
+- Decision: one setting, `external_usage` (null until asked; installer, then once after `oc-manager start`/`update`;
+  Settings > OpenCode), decides whether Usage keeps the tokens of models that do not go through the proxy. OpenCode's
+  own providers come from the Office plugin's `usage` events (session totals with the model in use); only providers
+  outside this app's generated sections count, so nothing is counted twice. The server stores what is new per session
+  and gives it to the model in use. Claude subscription tokens (ADR-042) count unless the setting is false (the plugin
+  itself was a yes). Table `subscription_usage` becomes `external_usage` with `client` and `provider` (migration 0013);
+  `/api/stats` returns `external` instead of `subscription`.
+- Overview answers "how is everything now": account cards sorted by last use, with the models used today. Usage answers
+  "what was spent, when and on what": a By account table for the chosen period and app with the models used, By model,
+  Outside this app, and the per-account detail. The account rows that repeated the Overview cards are gone.
+- Consequences: no new dependency, no new file written on the user's side (the OpenCode plugin already reported tokens).
+

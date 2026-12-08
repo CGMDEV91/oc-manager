@@ -222,7 +222,30 @@ function claudeOffice(action = 'status') {
 /** Asked once, after a start or an update, to whoever installed before the installer asked it (they may think an update
  *  is enough). Only in an interactive terminal; the answer is remembered, so "no" is never asked again. */
 const OFFICE_ASKED = path.join(ROOT, 'data', '.claude-office.json')
+const question = async (text) => {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  const answer = await new Promise((resolve) => rl.question(`  ${text} (Y/n) `, resolve))
+  rl.close()
+  return !/^n/i.test(answer.trim())
+}
+
+/** Asked once (the setting is unset until answered): count the tokens of models that do not go through this app. */
+async function offerOutsideUsage() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return
+  let current
+  try { current = (await api('GET', '/api/settings')).external_usage } catch { return }
+  if (current !== null && current !== undefined) return
+  console.log(`\n${bold('New: usage of models outside this app')}`)
+  console.log(dim("  Usage can also show what you spend with your own Claude Code (Pro/Max plan) and with OpenCode's own models"))
+  console.log(dim('  (Qwen, DeepSeek...), apart from the accounts of this app. Only token counts are kept, never your messages.'))
+  console.log(dim('  Change it any time in Settings > OpenCode.'))
+  const yes = await question('Count the usage of models outside this app?')
+  try { await api('PUT', '/api/settings', { external_usage: yes }) } catch { return }
+  yes ? ok('Usage will show models outside this app (from new sessions on)') : console.log(dim('  Not counted. You will not be asked again.'))
+}
+
 async function offerClaudeOffice() {
+  await offerOutsideUsage()
   if (!process.stdin.isTTY || !process.stdout.isTTY || fs.existsSync(OFFICE_ASKED)) return
   const remember = (answer) => { try { fs.mkdirSync(path.dirname(OFFICE_ASKED), { recursive: true }); fs.writeFileSync(OFFICE_ASKED, `${JSON.stringify({ answer, at: new Date().toISOString() })}\n`) } catch { /* asked again next time */ } }
   const homes = claudeHomes(HOST).filter((h) => fs.existsSync(h.dir))
@@ -233,10 +256,7 @@ async function offerClaudeOffice() {
   console.log(dim('  OC Manager can show its sessions in the Office and count the tokens of your subscription in Usage.'))
   console.log(dim('  It adds a hooks-only plugin in ~/.claude/skills/oc-manager-office; your settings are not changed and no token'))
   console.log(dim('  is written. Only numbers are sent, never your messages. Later: oc-manager claude office install|remove'))
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const answer = await new Promise((resolve) => rl.question('  Connect your Claude Code to the Office and Usage? (Y/n) ', resolve))
-  rl.close()
-  const yes = !/^n/i.test(answer.trim())
+  const yes = await question('Connect your Claude Code to the Office and Usage?')
   remember(yes ? 'yes' : 'no')
   if (!yes) { console.log(dim('  Not connected. You will not be asked again.')); return }
   for (const [where, r] of officePlugin('install', { host: HOST, root: ROOT, version: currentVersion(ROOT) }))

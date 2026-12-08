@@ -4,7 +4,7 @@ export const HELP = {
     <>
       <p>Your accounts at a glance for the current <b>quota day</b> (it starts and resets at midnight Pacific time, shown in your time zone).</p>
       <ul>
-        <li><b>Accounts</b>: one card per account (Gemini, Claude or OpenAI). For Gemini the bar shows the <b>daily quota</b> (requests today) and when it resets. Per-minute limits refill by themselves and OpenCode waits for them. Claude and OpenAI have no daily quota, so they show their per-minute limits. <b>limited</b> means the provider blocked it until the time shown.</li>
+        <li><b>Accounts</b>: one card per account (Gemini, Claude or OpenAI), the one used last first, with the models it used today. For Gemini the bar shows the <b>daily quota</b> (requests today) and when it resets. Per-minute limits refill by themselves and OpenCode waits for them. Claude and OpenAI have no daily quota, so they show their per-minute limits. <b>limited</b> means the provider blocked it until the time shown.</li>
         <li><b>Unread notifications</b>: the latest limits, recoveries and errors. See them all in Notifications.</li>
         <li>Click <b>View usage</b> on a card for that account's details.</li>
       </ul>
@@ -13,10 +13,11 @@ export const HELP = {
   ),
   usage: (
     <>
-      <p>How much each account used, and how close it is to its limits.</p>
+      <p>What was spent, when and on what. The live state of each account (quota, status) is on the Overview.</p>
       <ul>
         <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
-        <li><b>Accounts</b>: one row each. Gemini shows the daily quota and when it resets. Claude and OpenAI show their per-minute limits. Google does not let an API key ask for the daily limit, so the percentage appears only after Google has reported it (when it is reached).</li>
+        <li><b>By account</b>: requests, tokens and errors of each account in the period, and the models it used. <b>Details</b> opens its quota windows and history.</li>
+        <li><b>Outside this app</b>: your own Claude Code on its plan and OpenCode's own models, when counted (Settings &gt; OpenCode). Not part of the other totals.</li>
         <li><b>App</b> (top right): everything, only OpenCode or only Claude Code. Limit bars always count every app, because the provider does.</li>
         <li><b>By model</b>: every account together, grouped by provider model.</li>
       </ul>

@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     projects_dir: Path = Path("/projects")
     claude_models: list[str] = Field(default_factory=list)   # non-Claude models the user enabled for Claude Code
     claude_bridge: bool = False   # translate for Claude Code on non-Claude models (ADR-034)
+    # Count the tokens of models outside this app (own Claude subscription, OpenCode's own providers). None: not asked.
+    external_usage: bool | None = None
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"
