@@ -2,10 +2,10 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
-## 0.10.0 - Remote access through your own relay
+## 0.10.0 - Remote access
 
-- New: `oc-manager tunnel setup` deploys a small relay on your own free Cloudflare account, so you can open your dashboard from any browser with a tunnel token and your usual login. Off until you run it; `oc-manager tunnel stop` closes it.
-- Your computer only connects outwards, only the dashboard is reachable (never the model proxy), and the relay stores nothing. TLS ends at Cloudflare: read the Remote access section of the README first.
+- New **Remote** page: turn on remote access and copy the token. Paste it on the OC Manager website to open your dashboard from any browser or phone. Your dashboard password is still asked. No commands, and no ports opened: this computer connects out to the website.
+- **New token** makes the old one stop working and signs out whoever used it. **Turn off** cuts the connection at once. Only the dashboard is reachable, never the model proxy.
 
 ## 0.9.2 - Claude Code through OC Manager, by account and model
 

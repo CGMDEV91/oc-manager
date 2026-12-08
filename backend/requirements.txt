@@ -8,4 +8,5 @@ httpx==0.28.*
 cryptography==44.*
 tzdata
 argon2-cffi==23.*
+websockets>=14  # remote access client (already installed with uvicorn[standard])
 pyyaml==6.*  # frontmatter of skills and agents (already installed with uvicorn)

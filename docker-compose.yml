@@ -1,5 +1,4 @@
 # Everything listens on 127.0.0.1 only. Single-user local app: never expose it to other people.
-# The optional `tunnel` service lets YOU reach the dashboard from outside, through your own relay.
 # FAM_* are the names before 0.4.0: read only until `oc-manager start` renames them in .env (never both are set).
 services:
   backend:
@@ -32,6 +31,8 @@ services:
       - ${OCM_EXTRA_GLOBAL_DIR:-${FAM_EXTRA_GLOBAL_DIR:-./data/extra-global}}:/config/extra-global:ro
       - ${OCM_PROJECTS_DIR:-${FAM_PROJECTS_DIR:-./data/no-projects}}:/projects
     ports: ["127.0.0.1:${OCM_PORT:-${FAM_PORT:-8787}}:8787"]
+    # Lets Remote reach a test copy of the website running on this computer (http://host.docker.internal:8798).
+    extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]
       interval: 15s
@@ -43,29 +44,6 @@ services:
     # Started by hand with `oc-manager start`, not with the computer; it is restarted only if it crashes.
     restart: on-failure
     logging: { options: { max-size: "10m", max-file: "3" } }
-
-  # Remote access, off unless you run `oc-manager tunnel start`. Outgoing connection only: no ports are published.
-  tunnel:
-    image: node:22-alpine
-    container_name: ocm-tunnel
-    profiles: [tunnel]
-    user: node
-    depends_on:
-      frontend: { condition: service_healthy }
-    command: ["node", "/app/scripts/tunnel.mjs"]
-    environment:
-      OCM_TUNNEL_URL: "${OCM_TUNNEL_URL:-}"
-      OCM_TUNNEL_TOKEN: "${OCM_TUNNEL_TOKEN:-}"
-      OCM_TUNNEL_TARGET: http://ocm-frontend:80      # the dashboard only, never the model proxy
-      OCM_DASHBOARD_HOST: "${OCM_DASHBOARD_HOST:-oc-manager.localhost}"
-    volumes:
-      - ./scripts:/app/scripts:ro
-      - ./relay/src:/app/relay/src:ro
-    read_only: true
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    restart: on-failure
-    logging: { options: { max-size: "5m", max-file: "2" } }
 
   frontend:
     build: ./frontend

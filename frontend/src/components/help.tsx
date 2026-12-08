@@ -136,6 +136,18 @@ export const HELP = {
     </>
   ),
   installed: <><p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p><p><b>Own bundles</b> group agents and skills. A global bundle loads in every project; a project bundle writes its files only into the projects you add (inside the projects folder chosen in the installer), after showing them. Files that are not from OC Manager are never overwritten, and git ignores the ones written.</p></>,
+  remote: (
+    <>
+      <p>Reach this dashboard from another computer or your phone, without opening ports or running commands.</p>
+      <ul>
+        <li><b>Turn on remote access</b>: this dashboard connects out to the OC Manager website and makes a <b>token</b>.</li>
+        <li>On the website, paste the token and click <b>Connect</b>. You then see this dashboard's sign-in page, and your password is still needed.</li>
+        <li><b>New token</b> makes the old one stop working and signs out anyone connected with it. <b>Turn off</b> cuts the connection at once.</li>
+        <li>The connection is encrypted between your browser and the website, and between the website and this computer. The website (Cloudflare) passes your pages along without keeping them.</li>
+        <li>Only the dashboard is reachable. The model proxy that OpenCode and Claude Code use stays on this computer.</li>
+      </ul>
+    </>
+  ),
   settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>

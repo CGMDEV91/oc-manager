@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import accounts, auth, bundles, health, models, native, notifications, openai_compat, office, stats, store, usage
+from app.api import accounts, auth, bundles, health, models, native, notifications, openai_compat, office, remote as remote_api, stats, store, usage
 from app.api import settings as settings_api
 from app.config import Settings, get_settings
 from app.database import init_engine, session_scope
@@ -25,7 +25,7 @@ from app.security.crypto import CredentialCipher
 from app.security.headers import SecurityHeadersMiddleware
 from app.security.rate_limit import LoginLimiter
 from app.security.redaction import register_secret
-from app.services import opencode_sync, background, notification_service, retention, ui_settings
+from app.services import opencode_sync, background, notification_service, remote, retention, ui_settings
 from app.services.notification_service import WebhookNotifier
 from app.services.office_hub import OfficeHub
 from app.services.anthropic_bridge import Bridge
@@ -75,11 +75,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with session_scope() as s:
             log(logger, logging.INFO, "logs_pruned", mode=retention.mode_of(s), **retention.prune(s, at_start=True))
         tasks = background.start(settings, app.state.cipher, app.state.http)
+        app.state.remote = remote.RemoteAgent(settings.remote_target, settings.dashboard_host)
+        with session_scope() as s:
+            cfg = remote.load(s, app.state.cipher)
+        await app.state.remote.apply(cfg["enabled"], cfg["relay_url"] or settings.remote_relay_url, cfg["token"], cfg["access_key"])
         log(logger, logging.INFO, "started", host=settings.host, port=settings.port,
             recovery_interval_s=settings.recovery_interval_s, webhook_enabled=settings.webhook_enabled)
         try:
             yield
         finally:
+            await app.state.remote.stop()
             for t in tasks:
                 t.cancel()
             await app.state.http.aclose()
@@ -134,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, accounts.router, models.router, usage.router, notifications.router,
               settings_api.router, auth.router, stats.router,
-              office.ingest_router, office.router, store.router, bundles.router):
+              office.ingest_router, office.router, store.router, bundles.router, remote_api.router):
         app.include_router(r)
     return app
 

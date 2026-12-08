@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     dashboard_host: str = "oc-manager.localhost"     # local name of the dashboard, also allowed as Host
     cookie_secure: bool = False                       # set true if served over HTTPS
 
+    # Remote access (off until turned on in the Remote page).
+    remote_relay_url: str = ""                        # the OC Manager website, prefilled in the Remote page
+    remote_target: str = "http://ocm-frontend:80"     # the dashboard as this container reaches it; never the proxy
+
 
 PREFIX, LEGACY_PREFIX = "OCM_", "FAM_"   # FAM_ was the prefix before 0.4.0
 

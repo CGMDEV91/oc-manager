@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import Models from './pages/Models'
 import Notifications from './pages/Notifications'
 import Office from './pages/Office'
+import Remote from './pages/Remote'
 import Settings from './pages/Settings'
 import Store from './pages/Store'
 import Summary from './pages/Summary'
@@ -26,6 +27,7 @@ const PAGES = {
   claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode, badge: 'Experimental' },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
+  remote: { label: 'Remote', icon: 'shield', component: Remote },
   settings: { label: 'Settings', icon: 'settings', component: Settings },
   guides: { label: 'Guides', icon: 'info', component: Guides },
   // Logs: the app's events (notifications) and the failed requests, two tabs of one page at the end of the menu.

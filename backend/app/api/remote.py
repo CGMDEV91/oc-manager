@@ -1,0 +1,82 @@
+"""Remote page: turn remote access on or off, the token to paste on the website, and the website's address."""
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_app_settings, get_cipher
+from app.config import Settings
+from app.database import get_db
+from app.security.auth import require_admin
+from app.security.crypto import CredentialCipher
+from app.services import remote
+from app.services import remote_protocol as p
+
+router = APIRouter(prefix="/api/remote", tags=["remote"], dependencies=[Depends(require_admin)])
+
+
+class RemoteUpdate(BaseModel):
+    enabled: bool | None = None
+    relay_url: str | None = Field(None, max_length=200)
+    access_key: str | None = Field(None, max_length=200, description="'' removes it")
+
+
+def _view(request: Request, settings: Settings, cfg: dict) -> dict:
+    agent: remote.RemoteAgent = request.app.state.remote
+    token = cfg["token"]
+    return {"enabled": cfg["enabled"], "relay_url": cfg["relay_url"] or settings.remote_relay_url,
+            "default_relay_url": settings.remote_relay_url, "has_access_key": bool(cfg["access_key"]),
+            "has_token": p.is_token(token), "tunnel": p.tunnel_id(token) if p.is_token(token) else None, **agent.status()}
+
+
+async def _apply(request: Request, settings: Settings, cfg: dict) -> None:
+    await request.app.state.remote.apply(cfg["enabled"], cfg["relay_url"] or settings.remote_relay_url, cfg["token"], cfg["access_key"])
+
+
+@router.get("")
+def get_remote(request: Request, db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher),
+               settings: Settings = Depends(get_app_settings)):
+    return _view(request, settings, remote.load(db, cipher))
+
+
+@router.put("")
+async def update_remote(body: RemoteUpdate, request: Request, db: Session = Depends(get_db),
+                        cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
+    cfg = remote.load(db, cipher)
+    if body.relay_url is not None:
+        if body.relay_url.strip() == "":
+            cfg["relay_url"] = ""
+        else:
+            origin = remote.relay_origin(body.relay_url)
+            if not origin:
+                raise HTTPException(422, "The website address must start with https:// (only the address, no path).")
+            cfg["relay_url"] = origin
+    if body.access_key is not None:
+        cfg["access_key"] = body.access_key.strip() or None
+    if body.enabled is not None:
+        cfg["enabled"] = body.enabled
+        if body.enabled and not p.is_token(cfg["token"]):
+            cfg["token"] = p.new_token()
+    if cfg["enabled"] and not (cfg["relay_url"] or settings.remote_relay_url):
+        raise HTTPException(422, "Add the address of the OC Manager website first.")
+    remote.save(db, cipher, cfg)
+    await _apply(request, settings, cfg)
+    return _view(request, settings, cfg)
+
+
+@router.get("/token")
+def get_token(db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher)):
+    token = remote.load(db, cipher)["token"]
+    if not p.is_token(token):
+        raise HTTPException(404, "No token yet: turn remote access on.")
+    return {"token": token}
+
+
+@router.post("/token")
+async def new_token(request: Request, db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher),
+                    settings: Settings = Depends(get_app_settings)):
+    """A new token: the old one stops working, and browsers connected with it are signed out of the website."""
+    cfg = remote.load(db, cipher)
+    cfg["token"] = p.new_token()
+    remote.save(db, cipher, cfg)
+    await _apply(request, settings, cfg)
+    return {"token": cfg["token"], **_view(request, settings, cfg)}
