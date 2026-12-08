@@ -1,6 +1,7 @@
 """Remote access: the protocol, the agent against a stand-in relay, and the Remote page's API."""
 import asyncio
 import json
+from datetime import datetime
 
 import httpx
 import pytest
@@ -133,6 +134,7 @@ async def test_agent_answers_requests_through_the_relay():
         await agent.apply(True, f"http://127.0.0.1:{port}", TOKEN, "the-key")
         ws = await asyncio.wait_for(relay.socket, 5)
         await until(lambda: agent.status()["state"] == "online")
+        assert datetime.fromisoformat(agent.status()["since"]).tzinfo is not None   # the page shows "connected 5m ago"
         assert relay.headers["authorization"] == f"Bearer {TOKEN}" and relay.headers["x-ocm-key"] == "the-key"
 
         await ws.send(json.dumps({"t": "req", "id": 1, "enc": "none", "method": "POST", "url": "/api/echo?q=1",

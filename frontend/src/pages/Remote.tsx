@@ -28,6 +28,9 @@ export function RemoteState({ view }: { view: RemoteView }) {
   )
 }
 
+/** The website as your browser reaches it: the dashboard's container calls this computer host.docker.internal. */
+export const browserUrl = (site: string) => site.replace('://host.docker.internal', '://localhost')
+
 export default function Remote() {
   const [fast, setFast] = useState(false)
   const { data, error, reload } = useLoad<RemoteView>('/remote', fast ? 2000 : 10000)
@@ -124,7 +127,7 @@ export default function Remote() {
                   onFocus={(e) => e.currentTarget.select()} />
                 <button className="btn" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
                 <button className="btn btn-primary" disabled={!token} onClick={() => void copy()}><Icon name="copy" size={14} />Copy</button>
-                <a className="btn" href={site} target="_blank" rel="noreferrer"><Icon name="forward" size={14} />Open the website</a>
+                <a className="btn" href={browserUrl(site)} target="_blank" rel="noreferrer"><Icon name="forward" size={14} />Open the website</a>
               </div>
               <button className="btn mt-3" disabled={busy} onClick={() => void renew()}><Icon name="refresh" size={14} />New token</button>
             </Card>

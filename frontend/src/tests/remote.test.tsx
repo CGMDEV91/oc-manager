@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Remote, { RemoteState, type RemoteView } from '../pages/Remote'
+import Remote, { RemoteState, browserUrl, type RemoteView } from '../pages/Remote'
 
 const TOKEN = 'a'.repeat(43)
 const OFF: RemoteView = {
@@ -85,6 +85,13 @@ describe('the Remote page', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ relay_url: 'http://host.docker.internal:8798' }))
     await waitFor(() => expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(false))
     expect(screen.queryByText(/where is the OC Manager website/)).toBeNull()
+  })
+})
+
+describe('the website link', () => {
+  it('opens the local test website on localhost, where the browser can reach it', () => {
+    expect(browserUrl('http://host.docker.internal:8798')).toBe('http://localhost:8798')
+    expect(browserUrl('https://oc-manager.me.workers.dev')).toBe('https://oc-manager.me.workers.dev')
   })
 })
 

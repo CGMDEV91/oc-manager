@@ -8,6 +8,7 @@ import json
 import logging
 import random
 import time
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -146,7 +147,7 @@ class RemoteAgent:
                 async with connect(agent_url(relay), additional_headers=headers, open_timeout=15, ping_interval=None,
                                    max_size=2 * 1024 * 1024, close_timeout=2) as ws:
                     attempt = 0
-                    self.state, self.error, self.since = "online", None, time.time()
+                    self.state, self.error, self.since = "online", None, datetime.now(timezone.utc).isoformat()
                     log(logger, logging.INFO, "remote_connected", relay=relay)
                     await self._session(ws)
                 self.error = "The website closed the connection."
