@@ -8,44 +8,40 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 let stored: Record<string, boolean>
 let puts: unknown[]
 beforeEach(() => {
-  stored = { auto_switch_free: false, auto_switch_other_models: true }
+  stored = { auto_switch_free: false }
   puts = []
   vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
     if (init.method === 'PUT') { const v = JSON.parse(init.body ?? '{}'); puts.push(v); stored = { ...stored, ...v }; return Response.json(stored) }
+    if (String(url).endsWith('/claude/launcher')) return Response.json({ dir: '/opt/ocm', node: '/usr/bin/node', distro: 'Ubuntu' })
     return Response.json(stored)
   })
 })
 
-describe('jump between free accounts', () => {
-  it('is off until the person turns it on, and says what it does not do', async () => {
+describe('OC Manager Autoswitch', () => {
+  it('is off until the person turns it on, and says what happens meanwhile', async () => {
     render(<AutoSwitch />)
-    const sw = await screen.findByRole('switch', { name: /another free account/ })
+    const sw = await screen.findByRole('switch', { name: 'OC Manager Autoswitch' })
     expect(sw.getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByText(/each model uses only its own account/)).toBeTruthy()
+    expect(screen.getByText(/answers with an error that says it is off/)).toBeTruthy()
+    expect(screen.queryByText(/oc-manager claude/)).toBeNull()
     fireEvent.click(sw)
     await waitFor(() => expect(puts).toEqual([{ auto_switch_free: true }]))
-    expect(await screen.findByText(/never goes to, or leaves, a paid account/)).toBeTruthy()
+    expect(await screen.findByText(/It never uses a paid account/)).toBeTruthy()
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
   })
 
-  it('lets a different free model be allowed or not, only while it is on', async () => {
+  it('when on, gives the command for Claude Code and a script to download', async () => {
     stored.auto_switch_free = true
     render(<AutoSwitch />)
-    const box = (await screen.findByRole('checkbox')) as HTMLInputElement
-    expect(box.checked).toBe(true)
-    fireEvent.click(box)
-    await waitFor(() => expect(puts).toEqual([{ auto_switch_other_models: false }]))
-    cleanup()
-    stored.auto_switch_free = false
-    render(<AutoSwitch />)
-    await screen.findByRole('switch')
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(await screen.findByText('oc-manager claude --model ocm-autoswitch')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Download script/ })).toBeTruthy()
+    expect(screen.getByText(/pick/i)).toBeTruthy()
   })
 
-  it('the compact one (Overview) has the switch but not the options', async () => {
+  it('the compact one (Overview) has the switch but not the commands', async () => {
     stored.auto_switch_free = true
     render(<AutoSwitch compact />)
     await screen.findByRole('switch')
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByText(/oc-manager claude/)).toBeNull()
   })
 })

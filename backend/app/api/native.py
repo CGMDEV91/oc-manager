@@ -5,12 +5,14 @@ from fastapi import APIRouter, Depends, Request
 
 from app.security.auth import require_proxy_token
 from app.services import anthropic_bridge, clients
+from app.services.autoswitch import AUTOSWITCH_ID, OFF_MESSAGE
 from app.services.errors import openai_error
 from app.services.passthrough import anthropic_error
 
 anthropic_router = APIRouter(prefix="/anthropic/v1", tags=["anthropic"], dependencies=[Depends(require_proxy_token)])
 openai_router = APIRouter(prefix="/openai/v1", tags=["openai-native"], dependencies=[Depends(require_proxy_token)])
 openrouter_router = APIRouter(prefix="/openrouter/v1", tags=["openrouter"], dependencies=[Depends(require_proxy_token)])
+autoswitch_router = APIRouter(prefix="/autoswitch/v1", tags=["autoswitch"], dependencies=[Depends(require_proxy_token)])
 compat_router = APIRouter(prefix="/p/{provider}/v1", tags=["free-providers"], dependencies=[Depends(require_proxy_token)])
 
 
@@ -40,6 +42,8 @@ async def messages(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
+    if body["model"] == AUTOSWITCH_ID:
+        return await request.app.state.autoswitch.messages(body, clients.detect(request.headers))
     provider, refused = _bridged(request, body["model"])
     if refused:
         return refused
@@ -55,6 +59,10 @@ async def count_tokens(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
+    if body["model"] == AUTOSWITCH_ID:
+        if not request.app.state.settings.auto_switch_free:
+            return anthropic_error(403, OFF_MESSAGE, "permission_error", "autoswitch_disabled")
+        return {"input_tokens": anthropic_bridge.estimate_tokens(body)}
     provider, refused = _bridged(request, body["model"])
     if refused:
         return refused
@@ -97,3 +105,13 @@ async def compat_chat(provider: str, request: Request):
     if body is None or not isinstance(body.get("messages"), list):
         return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
     return await request.app.state.passthrough.handle(provider, "chat", body, {}, clients.detect(request.headers))
+
+
+@autoswitch_router.post("/chat/completions")
+async def autoswitch_chat(request: Request):
+    body = await _json(request)
+    if body is None or not isinstance(body.get("messages"), list):
+        return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
+    if body["model"] != AUTOSWITCH_ID:
+        return openai_error(400, f"This section only has the model '{AUTOSWITCH_ID}'.", "invalid_request_error", "wrong_section")
+    return await request.app.state.autoswitch.chat(body, clients.detect(request.headers))

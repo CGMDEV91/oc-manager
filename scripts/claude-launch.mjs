@@ -19,7 +19,14 @@ export function parseArgs(args) {
 }
 
 /** Chooses one account and its models. It never picks between accounts on its own (rule 1). */
-export function choose(aliases, { account = null, model = null, bridge = false } = {}) {
+export const AUTOSWITCH = 'ocm-autoswitch'
+
+export function choose(aliases, { account = null, model = null, bridge = false, autoswitch = false } = {}) {
+  if (model === AUTOSWITCH) {   // the virtual model that uses the free accounts one after another (backend/services/autoswitch.py)
+    if (!autoswitch) return { error: 'OC Manager Autoswitch is turned off. Turn it on in the dashboard (Settings > Free accounts), or choose a model of one account.' }
+    const main = { alias_id: AUTOSWITCH, display_name: 'OC Manager Autoswitch', context_limit: 128000 }
+    return { account: 'free accounts (Autoswitch)', main, families: Object.fromEntries(FAMILIES.map((f) => [f, AUTOSWITCH])), bridged: true }
+  }
   // A model of another provider is only used when it is named and the translation is on: one model for everything.
   const other = model === null ? null : aliases.find((a) => a.alias_id === model && a.enabled && a.section !== SECTION)
   if (other) {

@@ -28,6 +28,7 @@ from app.services import opencode_sync, background, notification_service, remote
 from app.services.notification_service import WebhookNotifier
 from app.services.office_hub import OfficeHub
 from app.services.anthropic_bridge import Bridge
+from app.services.autoswitch import AutoSwitch
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
 
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.proxy = Proxy(settings, app.state.cipher, app.state.http)
         app.state.passthrough = PassThrough(app.state.proxy)
         app.state.bridge = Bridge(app.state.proxy)
+        app.state.autoswitch = AutoSwitch(settings, app.state.proxy, app.state.passthrough, app.state.bridge)
         notification_service.configure([WebhookNotifier(settings.webhook_url, settings.webhook_enabled)])
         # The OpenCode file must match the database after an update (a migration may have renamed models).
         with session_scope() as s:
@@ -136,7 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    "authentication_error")
         return proxy_auth_response()
 
-    for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, native.compat_router, accounts.router, models.router, usage.router, notifications.router,
+    for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, native.compat_router, native.autoswitch_router, accounts.router, models.router, usage.router, notifications.router,
               settings_api.router, auth.router, stats.router,
               office.ingest_router, office.router, store.router, bundles.router, remote_api.router):
         app.include_router(r)

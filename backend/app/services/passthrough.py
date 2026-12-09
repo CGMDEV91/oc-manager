@@ -37,8 +37,10 @@ def to_anthropic(resp: JSONResponse) -> JSONResponse:
     err = json.loads(resp.body).get("error", {})
     headers = {k: v for k, v in resp.headers.items() if k.lower() == "retry-after"}
     extra = {k: v for k, v in err.items() if k not in ("message", "type", "code", "param")}
-    return anthropic_error(resp.status_code, err.get("message", ""), err.get("type", "api_error"), err.get("code"),
-                           headers=headers or None, **extra)
+    out = anthropic_error(resp.status_code, err.get("message", ""), err.get("type", "api_error"), err.get("code"),
+                          headers=headers or None, **extra)
+    out.ocm_retry = getattr(resp, "ocm_retry", False)   # Autoswitch reads it to try the next free account
+    return out
 
 
 # ------------------------------------------------------------------ usage readers
@@ -131,10 +133,7 @@ class PassThrough:
 
     async def handle(self, provider: str, api: str, body: dict, client_headers: dict, app: str | None = None) -> Response:
         """provider: 'anthropic' | 'openai' | 'openrouter'; api: 'messages' | 'responses' | 'chat'."""
-        if provider == "anthropic":   # Claude accounts are paid: nothing to switch to
-            return await self._handle_once(provider, api, body, client_headers, app)
-        return await self.proxy.failover(lambda b: self._handle_once(provider, api, b, client_headers, app), body,
-                                         _needs_tools(body), _has_images(api, body))
+        return await self._handle_once(provider, api, body, client_headers, app)
 
     async def _handle_once(self, provider: str, api: str, body: dict, client_headers: dict, app: str | None = None) -> Response:
         native = to_anthropic if provider == "anthropic" else (lambda r: r)

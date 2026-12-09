@@ -16,7 +16,7 @@ from app.config import Settings
 from app.database import session_scope
 from app.logging_setup import log
 from app.models import Account, ModelAlias, QuotaState, UsageEvent
-from app.models.provider import AccountStatus, ErrorClass, QuotaDimension, Tier
+from app.models.provider import AccountStatus, ErrorClass, QuotaDimension
 from app.providers.registry import get_adapter
 from app.security.crypto import CredentialCipher
 from app.services import model_registry, quota_manager, sections, usage_tracker
@@ -32,7 +32,6 @@ logger = logging.getLogger("ocm.proxy")
 # would fail the same way anywhere.
 SWITCH_ON = {ErrorClass.rate_limit_minute, ErrorClass.daily_limit, ErrorClass.monthly_limit, ErrorClass.quota_exhausted,
              ErrorClass.auth_error, ErrorClass.model_unavailable, ErrorClass.network_error, ErrorClass.upstream_error}
-MAX_HOPS = 4
 
 
 def retryable(resp, yes: bool = True):
@@ -209,44 +208,8 @@ class Proxy:
                             acc.provider.value, self.cipher.decrypt(acc.encrypted_key), alias.cap_tools, alias.cap_vision)
         return target, base
 
-    async def failover(self, run, body: dict, needs_tools: bool, has_images: bool) -> Response:
-        """Runs `run(body)`. If the person turned on switching and a FREE account was limited, rejected or down, the same
-        request goes to the next free account (never a paid one) until one answers or there are no more. Only before
-        anything has been sent: once a stream has started it is never moved."""
-        resp = await run(body)
-        if not self.settings.auto_switch_free or not getattr(resp, "ocm_retry", False):
-            return resp
-        first_id = body.get("model")
-        with session_scope() as s:
-            first = model_registry.resolve(s, first_id) if isinstance(first_id, str) else None
-            if first is None or first.account.tier != Tier.free:
-                return resp
-            tried_accounts, tried_scopes = {first.account_id}, {first.account.quota_scope}
-            origin = first.account.display_name
-        for _ in range(MAX_HOPS):
-            with session_scope() as s:
-                orig = model_registry.resolve(s, first_id)
-                found = model_registry.free_candidates(s, orig, needs_tools, has_images, tried_accounts, tried_scopes,
-                                                       self.settings.auto_switch_other_models)
-                if not found:
-                    break
-                nxt = found[0]
-                alias_id, label, acc_id, scope = nxt.alias_id, f"{nxt.account.display_name} / {nxt.display_name}", nxt.account_id, nxt.account.quota_scope
-            tried_accounts.add(acc_id)
-            tried_scopes.add(scope)
-            log(logger, logging.INFO, "auto_switched", alias=first_id, to=alias_id, account_id=acc_id)
-            resp = await run({**body, "model": alias_id})
-            if resp.status_code == 200:
-                resp.headers["x-ocm-switched-from"] = _header_text(origin)
-                resp.headers["x-ocm-routed-via"] = _header_text(label)
-                return resp
-            if not getattr(resp, "ocm_retry", False):
-                return resp
-        return resp
-
     async def chat(self, body: dict, client: str | None = None) -> Response:
-        return await self.failover(lambda b: self._chat_once(b, client), body, bool(body.get("tools")),
-                                   _has_images(body.get("messages")))
+        return await self._chat_once(body, client)
 
     async def _chat_once(self, body: dict, client: str | None = None) -> Response:
         needs_tools = bool(body.get("tools"))

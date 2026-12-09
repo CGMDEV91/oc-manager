@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { HELP } from '../components/help'
+import { Command } from '../components/Command'
 import { Icon } from '../components/icons'
 import { ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
@@ -7,20 +8,6 @@ import { api, type Alias } from '../services/api'
 import { claudeCommand, save, shellLauncher, shortcutCommand, type AppInfo } from '../services/launchers'
 
 const APP = 'node scripts/oc-manager.mjs claude'
-
-/** A command inside a sentence: shown apart, with a button that copies only the command. */
-function Command({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {})
-  return (
-    <span className="cmd">
-      <code>{text}</code>
-      <button type="button" className="cmd-copy" aria-label={`Copy ${text}`} title={copied ? 'Copied' : 'Copy command'} onClick={() => void copy()}>
-        <Icon name={copied ? 'check' : 'copy'} size={13} />
-      </button>
-    </span>
-  )
-}
 
 const STATE = { ready: 'Enabled', off: 'Not enabled', unsupported: 'Not supported', disabled: 'Model disabled', key_rejected: 'Key rejected' } as const
 

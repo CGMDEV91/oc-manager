@@ -2,13 +2,19 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.14.0 - OC Manager Autoswitch
+
+- The jump between free accounts is now a model of its own: **OC Manager Autoswitch** (`ocm-autoswitch`). It shows in OpenCode's `/models` in its own section and works from Claude Code. Your other models never switch accounts, so you choose each time between the pool and one account.
+- It is available only while the switch in Settings > Free accounts is on; off, it answers with an error that says to turn it on. It uses free accounts across providers, oldest first, stays on one until it is limited, and never uses a paid account.
+- With it on, Settings shows the command to start Claude Code with it (`oc-manager claude --model ocm-autoswitch`) and a script to download. Removed: the option to allow different models.
+
 ## 0.13.0 - Groq, Cerebras, Mistral and NVIDIA
 
 - Four more providers with a free tier, using the OpenAI-compatible API: Groq, Cerebras, Mistral and NVIDIA NIM. Add a key in Accounts, load its models and they appear in OpenCode in their own section. Adding another is one catalog entry.
 - Guides has a card for each, with the sign-up and key pages, a link to the provider's current free limits and its terms. No free limit is stated by this app: they change, so limits come from the provider's headers or from you.
 - Each key is its own account (these providers do not say whose quota it is), so a free account asks you to confirm it has its own legitimate owner. The jump to another free account (0.12.0) works between accounts of the same one of these providers too.
 
-## 0.12.0 - Jump to another free account (opt-in)
+## 0.12.0 - Jump to another free account (opt-in; replaced in 0.14.0 by the Autoswitch model)
 
 - New switch in Settings → Free accounts (and on the Overview): when a free account hits a limit, is down or has its key rejected, the same request goes to the next free account of the same provider that is usable, before OpenCode sees an error. It never goes to, or leaves, a paid account, and it is off until you turn it on.
 - Same model on another free account first, then the same family, then (optional) a different free model that can do what the request needs.

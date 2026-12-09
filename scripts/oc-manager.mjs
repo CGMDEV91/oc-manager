@@ -370,7 +370,8 @@ async function claude() {
   }
   const forLauncher = rest[0] === 'env'   // read by the Windows launcher, which starts its own claude.exe
   const own = parseArgs(forLauncher ? rest.slice(1) : rest)
-  const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: (await api('GET', '/api/settings')).claude_bridge })
+  const live = await api('GET', '/api/settings')
+  const choice = choose(await api('GET', '/api/aliases'), { ...own, bridge: live.claude_bridge, autoswitch: live.auto_switch_free === true })
   if (choice.error) { fail(choice.error); return 2 }
   if (forLauncher) {
     const wanted = { ...claudeEnv({}, { url: PROXY_FOR_CLAUDE, token: env.OCM_API_TOKEN, choice }), ...(await windowsOfficeEnv()) }
@@ -382,7 +383,7 @@ async function claude() {
     return 0
   }
   if (own.dir && !fs.statSync(own.dir, { throwIfNoEntry: false })?.isDirectory()) { fail(`Folder not found: ${own.dir}`); return 2 }
-  console.log(dim(`Claude Code with account '${choice.account}', model ${choice.main.alias_id}, through OC Manager.`))
+  console.log(dim(`Claude Code with ${choice.main.alias_id === 'ocm-autoswitch' ? '' : 'account '}'${choice.account}', model ${choice.main.alias_id}, through OC Manager.`))
   if (choice.bridged) console.log(dim('This model is not Claude: requests are translated. Thinking and web search are not available.'))
   const bin = process.env.OCM_CLAUDE_BIN || process.env.FAM_CLAUDE_BIN || 'claude'
   const childEnv = claudeEnv(process.env, { url: PROXY_FOR_CLAUDE, token: env.OCM_API_TOKEN, choice })

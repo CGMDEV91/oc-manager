@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs, windowsOfficeSettings } from './claude-launch.mjs'
+import { AUTOSWITCH, choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, parseArgs, pluginArgs, windowsOfficeSettings } from './claude-launch.mjs'
 
 const alias = (alias_id, upstream_model, account_id = 1, extra = {}) =>
   ({ alias_id, upstream_model, account_id, account_name: `Account ${account_id}`, section: 'Claude', enabled: true, context_limit: 200000, ...extra })
@@ -84,4 +84,11 @@ test('the Windows hook runs inside WSL and refuses odd paths', () => {
   assert.equal(s.hooks.SubagentStart[0].hooks[0].command, `wsl.exe -d "Ubuntu" -- bash -c "exec '/usr/bin/node' '/opt/a b/claude-hook.mjs'"`)
   assert.equal(s.hooks.Stop[0].hooks[0].shell, 'powershell')
   assert.equal(windowsOfficeSettings('Ubuntu', '/usr/bin/node', '/opt/$(x)/claude-hook.mjs'), null)
+})
+
+test('Autoswitch is a model of its own: refused while it is off, one model for every family while it is on', () => {
+  assert.match(choose(ONE, { model: AUTOSWITCH }).error, /turned off/)
+  const c = choose(ONE, { model: AUTOSWITCH, autoswitch: true })
+  assert.equal(c.main.alias_id, 'ocm-autoswitch')
+  assert.deepEqual(new Set(Object.values(c.families)), new Set(['ocm-autoswitch']))
 })

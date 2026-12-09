@@ -6,7 +6,7 @@ from app.tests.conftest import ADMIN, KEY_PERSONAL, make_account, make_alias
 
 def test_sync_writes_own_file_v1_with_provider_union(client, settings, two_accounts):
     cfg = json.loads(settings.opencode_config_path.read_text())
-    assert cfg["enabled_providers"] == ["Example AI - Cloud", "free-accounts"]
+    assert cfg["enabled_providers"] == ["Example AI - Cloud", "free-accounts", "fam-autoswitch"]
     prov = cfg["provider"]["free-accounts"]
     assert prov["npm"] == "@ai-sdk/openai-compatible"
     assert prov["options"] == {"baseURL": "http://127.0.0.1:8787/v1", "apiKey": "{env:OCM_API_TOKEN}"}
@@ -69,7 +69,7 @@ def test_extra_copy_uses_its_own_provider_filters(client, settings, two_accounts
     r = client.post("/api/opencode/sync", headers=ADMIN).json()
     assert r["extra_error"] is None
     cfg = json.loads((tmp_path / "extra" / "opencode.json").read_text())
-    assert cfg["enabled_providers"] == ["windows-only", "free-accounts"]
+    assert cfg["enabled_providers"] == ["windows-only", "free-accounts", "fam-autoswitch"]
     assert "gemini-flash-work" in cfg["provider"]["free-accounts"]["models"]
 
 

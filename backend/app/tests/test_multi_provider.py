@@ -64,7 +64,7 @@ def test_opencode_sections(client, upstream, settings):
     create(client, "openai", "Codex", KEY_OPENAI, [{"model": "gpt-5-codex"}])
     cfg = json.loads(settings.opencode_config_path.read_text())
     prov = cfg["provider"]
-    assert set(prov) == {"free-accounts", "fam-claude", "fam-openai"}
+    assert set(prov) == {"free-accounts", "fam-claude", "fam-openai", "fam-autoswitch"}
     assert prov["fam-claude"]["npm"] == "@ai-sdk/anthropic"
     assert prov["fam-claude"]["options"]["baseURL"] == "http://127.0.0.1:8787/anthropic/v1"
     assert prov["fam-openai"]["npm"] == "@ai-sdk/openai"

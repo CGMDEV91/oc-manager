@@ -35,7 +35,7 @@ OpenCode normally uses one key per provider. OC Manager runs a small **local pro
 - 🧩 **Each account is a model.** `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`, `Team Claude - Claude Sonnet 5`… Pick one and go.
 - 📊 **Usage at a glance.** Requests, tokens and limits per account, per minute and per day.
 - 🚦 **Clear limits.** When an account runs out, OpenCode tells you which limit, when it refills and which of your other models still have quota.
-- ✋ **You stay in control.** It **never** switches accounts or rotates keys by itself. You pick the next model.
+- ✋ **You stay in control.** Your models never switch accounts by themselves. If you want a pool, you turn on **OC Manager Autoswitch**, a model of its own that you pick when you want it.
 - 🕹 **The Office.** Your OpenCode agents as pixel-art characters working live, with a pet that levels up as they work.
 - 🔒 **Private.** Runs only on `127.0.0.1`, keys are encrypted, prompts are never stored, your `opencode.json` is never edited.
 
@@ -325,11 +325,11 @@ A character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`
 |---|---|---|
 | ⏱ **Per minute** | A short wait while OpenCode retries the **same** model. | Nothing. |
 | 📅 **Per day / month** | Which limit, **when it refills**, and **your other models that still have quota**. | Pick one with `/models`. |
-| 🔀 **Jump is on** | Nothing: the request moved to another free account of yours. | Nothing. |
+| 🔀 **Autoswitch** | Nothing: the model *OC Manager Autoswitch* moved the request to another free account of yours. | Nothing. |
 | 🛑 **No free model left** | When the next refill is, in your time zone. | Use a paid model, or wait. |
 
 > [!IMPORTANT]
-> **Accounts are only switched if you turn it on.** By default the app tells you and you decide. In **Settings → Free accounts** you can let it jump to another **free** account of your own when one hits a limit: never to or from a paid one, and always shown in Usage. Keep to each provider's terms: every account must be yours.
+> **OC Manager Autoswitch is a model you choose, and only while you turn it on.** In **Settings → Free accounts** you switch it on; then pick **OC Manager Autoswitch** in OpenCode's `/models`, or start Claude Code with `oc-manager claude --model ocm-autoswitch` (the setting shows the command to copy and a script to download). It uses your **free** accounts, also across providers, and moves to the next one when one hits a limit: never a paid one, always shown in Usage. Off, it answers with an error that says so. Every other model uses only its own account. Keep to each provider's terms: every account must be yours.
 
 <details>
 <summary><b>When do quotas refill?</b></summary>
@@ -565,9 +565,9 @@ Yes, terminal and desktop. Install once; the installer configures every OpenCode
 </details>
 
 <details>
-<summary><b>Why doesn't it switch to the next free account automatically?</b></summary>
+<summary><b>Does it switch to the next free account by itself?</b></summary>
 
-Because that would be rotating accounts to get around a quota, which this project refuses to do. The message lists alternatives and when the quota refills; you pick.
+Not unless you choose it. Your models stay on their own account, and the message lists alternatives and when the quota refills. If you want a pool of your own free accounts, turn on **OC Manager Autoswitch** and pick that model: it is your choice each time, it never uses a paid account, and every account must be yours (it is not a way to open accounts to get around a limit).
 
 </details>
 

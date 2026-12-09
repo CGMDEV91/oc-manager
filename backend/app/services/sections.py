@@ -19,6 +19,10 @@ class Section:
     package: str     # OpenCode 2.x (V2) package, checked with OpenCode 2.4.5 (research §8)
 
 
+AUTOSWITCH = Section("fam-autoswitch", "OC Manager Autoswitch", "/autoswitch/v1", "@ai-sdk/openai-compatible",
+                     "@opencode/ai/providers/openai-compatible")
+
+
 def section_for(settings: Settings, provider: ProviderKind | str, upstream_model: str | None = None) -> Section:
     provider = ProviderKind(provider)
     if provider == ProviderKind.openrouter:

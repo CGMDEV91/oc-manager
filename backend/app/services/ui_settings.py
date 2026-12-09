@@ -27,14 +27,13 @@ def apply(settings: Settings, stored: dict, defaults: dict) -> None:
     settings.claude_bridge = stored.get("claude_bridge", defaults["claude_bridge"])
     settings.external_usage = stored.get("external_usage", defaults["external_usage"])
     settings.auto_switch_free = stored.get("auto_switch_free", defaults["auto_switch_free"])
-    settings.auto_switch_other_models = stored.get("auto_switch_other_models", defaults["auto_switch_other_models"])
 
 
 def defaults_from(settings: Settings) -> dict:
     return {"opencode_format": settings.opencode_format, "opencode_config_path": settings.opencode_config_path,
             "quota_thresholds": list(settings.quota_thresholds), "office_plugin": settings.office_plugin,
             "claude_bridge": settings.claude_bridge, "external_usage": settings.external_usage, "claude_models": list(settings.claude_models),
-            "auto_switch_free": settings.auto_switch_free, "auto_switch_other_models": settings.auto_switch_other_models}
+            "auto_switch_free": settings.auto_switch_free}
 
 
 def save(session: Session, values: dict) -> dict:

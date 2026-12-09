@@ -122,6 +122,12 @@ def build_config(settings: Settings, aliases: list, fmt: str, user_enabled: list
     for a in aliases:
         sec = sections.of_alias(settings, a)
         groups.setdefault(sec.provider_id, (sec, []))[1].append(a)
+    from types import SimpleNamespace
+    from app.services.autoswitch import AUTOSWITCH_ID, AUTOSWITCH_NAME
+    # The virtual model is always written: while it is off in the dashboard it answers with an error that says so.
+    groups[sections.AUTOSWITCH.provider_id] = (sections.AUTOSWITCH, [SimpleNamespace(
+        alias_id=AUTOSWITCH_ID, display_name=AUTOSWITCH_NAME, cap_tools=True, cap_vision=False, cap_reasoning=False,
+        context_limit=128000, output_limit=8192)])
     ids = list(groups)
     cfg: dict = {"$schema": SCHEMA_URL}
     if user_enabled is not None:  # arrays replace on merge: keep the user's list + ours

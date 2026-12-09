@@ -68,7 +68,6 @@ class Settings(BaseSettings):
     external_usage: bool | None = None
     # Switch to another FREE account when a free one hits a limit (opt-in, never to or from a paid one).
     auto_switch_free: bool = False
-    auto_switch_other_models: bool = True   # when no other free account has the same model, a different free model is used
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"
