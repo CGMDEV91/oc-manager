@@ -87,7 +87,7 @@ describe('dashboard', () => {
 
   it.each([
     ['summary', 'Personal'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
-    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'], ['guides', 'aistudio.google.com/apikey'],
+    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'], ['guides', 'Google Gemini'],
   ])('renders the %s page', async (page, text) => {
     go(page)
     await waitFor(() => expect(screen.getAllByText(text, { exact: false }).length).toBeGreaterThan(0))
