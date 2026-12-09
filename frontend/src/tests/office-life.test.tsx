@@ -27,7 +27,7 @@ describe('office life', () => {
       const said: string[] = []
       const { w, send } = office(scene, seed, said)
       const apart = () => {
-        const at = [...w.chars.values()].map((c) => `${c.pos.x},${c.pos.y}`)
+        const at = [...w.chars.values()].filter((c) => !c.next && c.job?.stage !== 'walk').map((c) => `${c.pos.x},${c.pos.y}`)
         if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two characters on one tile`)
       }
       run(w, 8000 + seed * 200, apart)

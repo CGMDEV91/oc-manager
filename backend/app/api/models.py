@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import Account, ModelAlias, NotificationKind, Severity
 from app.models.provider import AccountStatus
 from app.security.auth import require_admin
-from app.services import ui_settings, account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, sections
+from app.services import ui_settings, account_manager, model_catalog, model_names, model_registry, notification_service, opencode_sync, openrouter_limits, sections
 from app.services.account_manager import slugify
 from app.services.model_registry import ALIAS_RE, KNOWN_MODEL_LIMITS
 
@@ -67,6 +67,7 @@ def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> 
     db.add(a)
     db.flush()
     db.refresh(a)
+    openrouter_limits.apply(db, acc)   # a free OpenRouter model gets its documented limits
     notification_service.emit(
         db, NotificationKind.model_created, Severity.info, f"New model: {a.display_name}",
         f"{sections.qualified(settings, a)} -> {a.upstream_model} on {acc.display_name}. Restart OpenCode to see it.",

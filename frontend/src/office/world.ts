@@ -13,7 +13,6 @@ export const T = {
 }
 
 export type Intent = 'leave' | 'wait' | 'skill' | 'work' | 'sleep' | 'leisure' | 'wander'
-const DETOUR = 4
 const PRIO: Record<Intent, number> = { leave: 6, wait: 5, skill: 3, work: 2, sleep: 1.5, leisure: 1, wander: 0 }
 
 export type Pose = 'stand' | 'walk' | 'sit-type' | 'sit-read' | 'sit-run' | 'sit-idle' | 'sleep' | 'sofa' | 'search' | 'coffee-prep' | 'drink' | 'water' | 'chat'
@@ -329,8 +328,8 @@ export class World {
     for (const c of this.chars.values()) this.tickChar(c, dt)
     for (const [id, c] of this.chars) if (c.removed) {
       this.release(c)
-      this.occ.delete(key(c.pos))
-      if (c.next) this.occ.delete(key(c.next))
+      this.free(c, c.pos)
+      if (c.next) this.free(c, c.next)
       this.chars.delete(id)
     }
   }
@@ -344,13 +343,26 @@ export class World {
       this.moving.set(c.id, (this.moving.get(c.id) ?? 0) + 1)
       c.stepT += dt / T.step
       if (c.stepT < 1) return  // finish the tile before anything else: interruptions wait for this safe point
-      this.occ.delete(key(c.pos))
+      this.free(c, c.pos)
       c.pos = c.next
       c.next = null
       c.stepT = 0
     }
     this.decide(c)
     if (c.job) this.run(c, c.job, dt)
+    if (!c.next && !c.removed && c.job?.stage !== 'walk') this.settle(c)
+  }
+
+  /** Someone who stops where it was passing by (a question came up on the way) takes that tile, or steps off it
+   *  when another one stands there. */
+  private settle(c: Character) {
+    const holder = this.occ.get(key(c.pos))
+    if (!holder) this.occ.set(key(c.pos), c.id)
+    else if (holder !== c.id && this.now >= c.holdUntil) {
+      const other = this.chars.get(holder)
+      if (other) this.sidestep(c, other)
+      else this.occ.set(key(c.pos), c.id)
+    }
   }
 
   private updateBubble(c: Character) {
@@ -586,7 +598,7 @@ export class World {
     if (this.reducedMotion) {
       // No walking animation: fade out here, appear there.
       if (this.occ.has(key(target)) && this.occ.get(key(target)) !== c.id) return this.stuck(c, j, dt)
-      this.occ.delete(key(c.pos))
+      this.free(c, c.pos)
       c.pos = target
       this.occ.set(key(target), c.id)
       c.alpha = 0
@@ -594,33 +606,27 @@ export class World {
     }
     if (this.now < c.holdUntil) return
     if (!c.path || !c.path.length) {
-      const direct = this.grid.path(c.pos, target)
-      if (!direct) return this.stuck(c, j, dt)
-      const around = this.grid.path(c.pos, target, (p) => this.occ.has(key(p)) && this.occ.get(key(p)) !== c.id && !same(p, target))
-      c.path = around && (around.length <= direct.length + DETOUR || this.takesTheLongWay(c, direct)) ? around : direct
+      c.path = this.grid.path(c.pos, target)
+      if (!c.path) return this.stuck(c, j, dt)
     }
     const next = c.path[0]
+    // People only passing by walk past each other (one is drawn in front of the other). Only the place itself is
+    // taken: two never share a desk, a sofa seat or the coffee machine; the second one waits for the first.
+    const last = same(next, target)
     const who = this.occ.get(key(next))
-    if (who && who !== c.id) return this.blocked(c, j, dt, who)
+    if (last && who && who !== c.id) return this.blocked(c, j, dt, who)
     c.path.shift()
     c.blockedFor = 0
     c.blockedTries = 0
     c.dir = dirTo(c.pos, next)
     c.next = next
     c.stepT = 0
-    this.occ.set(key(next), c.id)
+    if (last) this.occ.set(key(next), c.id)
   }
 
-  /** A long detour is for walking around someone who stays put. When the other one is walking too, only the lower
-   *  priority of the two takes it: if both did, they would meet again on the other side and circle forever. */
-  private takesTheLongWay(c: Character, direct: Pt[]) {
-    for (const p of direct) {
-      const id = this.occ.get(key(p))
-      const other = id && id !== c.id ? this.chars.get(id) : undefined
-      if (!other) continue
-      return other.job?.stage !== 'walk' || this.yieldsTo(c, other)
-    }
-    return false
+  /** Lets go of a tile, only if this character holds it (someone passing by never holds the tile it crosses). */
+  private free(c: Character, p: Pt) {
+    if (this.occ.get(key(p)) === c.id) this.occ.delete(key(p))
   }
 
   private yieldsTo(c: Character, other: Character) {

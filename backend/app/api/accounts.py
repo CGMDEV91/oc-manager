@@ -17,7 +17,7 @@ from app.models.usage_event import UsageEvent
 from app.providers.registry import get_adapter
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
-from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, quota_manager
+from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, openrouter_limits, quota_manager
 from app.utils import utcnow
 from app.services.account_manager import LEGAL_NOTICE_TEXT, LEGAL_NOTICE_VERSION, AccountError
 
@@ -69,21 +69,22 @@ def list_accounts(include_deleted: bool = False, db: Session = Depends(get_db)):
     return [to_out(db, a) for a in q.order_by(Account.id)]
 
 
-async def _openrouter_owner(request: Request, api_key: str) -> str | None:
-    """The user who owns an OpenRouter key. Limits are per user, so this is the quota scope, read from OpenRouter
-    rather than trusted from the form."""
+async def _openrouter_key(request: Request, api_key: str) -> dict:
+    """What OpenRouter says of a key: its owner (limits are per user, so this is the quota scope, read from OpenRouter
+    rather than trusted from the form) and whether it is on the free tier (50 or 1000 free requests a day)."""
     try:
-        return (await get_adapter("openrouter").key_info(request.app.state.http, api_key)).get("creator_user_id")
+        return await get_adapter("openrouter").key_info(request.app.state.http, api_key)
     except httpx.HTTPError:
-        return None
+        return {}
 
 
 @router.post("", status_code=201)
 async def create_account(payload: AccountCreate, request: Request, db: Session = Depends(get_db),
                          cipher: CredentialCipher = Depends(get_cipher), settings: Settings = Depends(get_app_settings)):
-    project_id = payload.project_id
+    project_id, key_info = payload.project_id, {}
     if payload.provider.value == "openrouter":
-        project_id = await _openrouter_owner(request, payload.api_key.get_secret_value()) or project_id
+        key_info = await _openrouter_key(request, payload.api_key.get_secret_value())
+        project_id = key_info.get("creator_user_id") or project_id
     try:
         acc = account_manager.create_account(
             db, cipher, provider=payload.provider, display_name=payload.display_name,
@@ -101,6 +102,8 @@ async def create_account(payload: AccountCreate, request: Request, db: Session =
         choices.insert(0, ModelChoice(model=payload.model, display_name=payload.model_display_name))
     # An error here rolls back the whole request, so no account is left half created.
     aliases = [add_alias(db, settings, acc, alias_request(acc, c)) for c in choices]
+    tier = key_info.get("is_free_tier")
+    openrouter_limits.apply(db, acc, tier if isinstance(tier, bool) else None)
     return {"account": to_out(db, acc), "model": aliases[0].alias_id if aliases else None,
             "models": [a.alias_id for a in aliases], "opencode_sync": opencode_sync.sync(db, settings).as_dict()}
 
@@ -132,7 +135,7 @@ async def update_account(account_id: int, payload: AccountUpdate, request: Reque
     if payload.api_key is not None:
         changes["api_key"] = payload.api_key.get_secret_value()
         if acc.provider.value == "openrouter":
-            owner = await _openrouter_owner(request, changes["api_key"])
+            owner = (await _openrouter_key(request, changes["api_key"])).get("creator_user_id")
             if owner:
                 changes["project_id"] = owner
     try:
@@ -204,7 +207,7 @@ async def _model_infos(request: Request, provider, api_key: str) -> dict:
     if getattr(provider, "value", provider) == "openrouter":
         # Prices come with the list; the key's owner is the quota scope (limits are per user, not per key).
         pricing_checked = True
-        owner = await _openrouter_owner(request, api_key)
+        owner = (await _openrouter_key(request, api_key)).get("creator_user_id")
     return {"models": models, "pricing_checked": pricing_checked, "owner": owner,
             "note": "A listed model is not necessarily usable: use 'test'."}
 

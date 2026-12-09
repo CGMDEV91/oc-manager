@@ -71,21 +71,22 @@ const TORSO_LEFT = [
   '....opppppo.....',
   '....opppPpo.....',
 ]
-/** Seen from behind with the arms forward (typing, searching). Two frames: the hands take turns, one elbow comes in
- *  while the other goes out, so both arms move. */
+/** Seen from behind with the arms forward on the desk (typing, reading, searching). The body stays still: only a
+ *  hand moves, one pixel up, as it presses a key (type-b left, type-c right); type-a is both hands resting. */
 const TORSO_TYPE = [
   '...otttttttto...',
   '..otttttttttto..',
   '.otTttttttttTto.',
   '.otTttttttttTto.',
-  '..otttttttttto..',
+  '.oSttttttttttSo.',
   '..otttttttttto..',
   '...oppppppppo...',
   '...opppPPpppo...',
 ]
-const elbows = (arms: string) => TORSO_TYPE.map((r, i) => (i === 2 || i === 3 ? arms : r))
-const TORSO_TYPE_A = elbows('..otTtttttttTto.')   // left hand down
-const TORSO_TYPE_B = elbows('.otTtttttttTto..')   // right hand down
+const hands = (r3: string, r4: string) => TORSO_TYPE.map((r, i) => (i === 3 ? r3 : i === 4 ? r4 : r))
+const TORSO_TYPE_A = TORSO_TYPE
+const TORSO_TYPE_B = hands('.oSTttttttttTto.', '.otttttttttttSo.')   // left hand up, on a key
+const TORSO_TYPE_C = hands('.otTttttttttTSo.', '.oSttttttttttto.')   // right hand up
 const LEGS_FRONT = [
   '...opppoopppo...',
   '...oppPooPppo...',
@@ -146,6 +147,7 @@ export const FRAMES: Record<string, string[]> = {
   'walk-left-1': [...HEAD_LEFT, ...TORSO_LEFT, ...LEGS_LEFT],
   'type-a': [...HEAD_UP, ...TORSO_TYPE_A, ...EMPTY6],
   'type-b': [...HEAD_UP, ...TORSO_TYPE_B, ...EMPTY6],
+  'type-c': [...HEAD_UP, ...TORSO_TYPE_C, ...EMPTY6],
   'sit-front': [...HEAD_DOWN, ...TORSO_FRONT.slice(0, 6), ...LEGS_SIT],
   'sit-front-blink': [...HEAD_DOWN_BLINK, ...TORSO_FRONT.slice(0, 6), ...LEGS_SIT],
 }

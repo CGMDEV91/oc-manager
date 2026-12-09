@@ -21,6 +21,8 @@ function invariants(w: World) {
   for (const c of w.chars.values()) {
     for (const p of c.next ? [c.pos, c.next] : [c.pos]) {
       if (w.grid.isBlocked(p)) throw new Error(`${c.id} on a blocked tile ${key(p)}`)
+      // Walking past someone is fine (one is drawn in front); standing on the same tile is not.
+      if (c.next || c.job?.stage === 'walk') continue
       const k = key(p)
       const other = tiles.get(k)
       if (other !== undefined && other !== c.id) throw new Error(`${c.id} and ${other} share ${k}`)
@@ -230,7 +232,7 @@ describe('office characters', () => {
 describe('office art and dialog', () => {
   it('every sprite frame is 16x24 and uses only known palette slots', () => {
     expect(validateSheet()).toEqual([])
-    const used = ['stand-down', 'blink-down', 'stand-up', 'stand-left', 'type-a', 'type-b', 'sit-front', 'sit-front-blink']
+    const used = ['stand-down', 'blink-down', 'stand-up', 'stand-left', 'type-a', 'type-b', 'type-c', 'sit-front', 'sit-front-blink']
     for (const side of ['down', 'up', 'left']) for (const n of [0, 1]) used.push(`walk-${side}-${n}`)
     for (const name of used) expect(FRAMES).toHaveProperty(name)
   })

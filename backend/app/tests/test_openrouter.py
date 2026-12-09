@@ -32,7 +32,9 @@ def upstream():
         mock.get(CATALOG).mock(return_value=httpx.Response(200, json={}))
         mock.get(f"{OPENROUTER}/models/user").mock(return_value=httpx.Response(200, json=MODELS))
         mock.get(f"{OPENROUTER}/key").mock(side_effect=lambda req: httpx.Response(200, json={"data": {
-            "creator_user_id": "user_b" if KEY_B in req.headers["authorization"] else "user_a"}}))
+            "creator_user_id": "user_b" if KEY_B in req.headers["authorization"] else "user_a",
+            # user_a never bought credits (50 free requests a day); user_b did (1000).
+            "is_free_tier": KEY_B not in req.headers["authorization"]}}))
         yield mock
 
 
@@ -135,3 +137,39 @@ def test_per_minute_limit_and_no_credits(client, upstream, free_alias):
     from app.providers.openrouter import OpenRouterAdapter
     ce = OpenRouterAdapter(OPENROUTER).classify_error(402, {"error": {"code": 402, "message": "Insufficient credits"}})
     assert ce.error_class.value == "quota_exhausted"
+
+
+def _limits(client, acc_id):
+    rows = client.get(f"/api/accounts/{acc_id}/limits", headers=ADMIN).json()["limits"]
+    return {(r["model"], r["dimension"]): r["limit"] for r in rows if r["limit"]}
+
+
+def test_free_models_get_their_documented_limits_so_the_account_shows_a_bar(client, upstream):
+    a = create(client, "Personal", KEY_A, "user_a", tier="paid", models=[
+        {"model": FREE, "context_limit": 262144, "output_limit": 32000}, {"model": PAID, "context_limit": 262144, "output_limit": 32000}]).json()
+    assert _limits(client, a["account"]["id"]) == {(FREE, "rpd"): 50, (FREE, "rpm"): 20}   # the paid model has none
+    b = create(client, "Work", KEY_B, "user_b").json()
+    assert _limits(client, b["account"]["id"])[(FREE, "rpd")] == 1000                     # credits bought
+
+
+def test_a_limit_set_by_hand_wins(client, upstream):
+    acc = create(client, "Personal", KEY_A, "user_a").json()["account"]
+    client.put(f"/api/accounts/{acc['id']}/limits", headers=ADMIN, json={"model": FREE, "dimension": "rpd", "limit": 200})
+    assert _limits(client, acc["id"])[(FREE, "rpd")] == 200
+
+
+def test_free_requests_count_together_and_the_day_is_utc(client, upstream):
+    from datetime import datetime, timedelta, timezone
+    from app.models import Account
+    from app.models.provider import QuotaDimension
+    from app.services import quota_manager
+    acc = create(client, "Personal", KEY_A, "user_a").json()["account"]
+    now = datetime(2026, 12, 9, 6, 0, tzinfo=timezone.utc)   # 22:00 the day before in California
+    with session_scope() as s:
+        for model, age in ((FREE, 1), ("other/model:free", 2), (PAID, 1), (FREE, 7)):   # 7 h ago is yesterday in UTC
+            s.add(UsageEvent(account_id=acc["id"], alias_id="x", upstream_model=model, http_status=200, ts=now - timedelta(hours=age)))
+    with session_scope() as s:
+        used, resets = quota_manager.live_used(s, acc["id"], FREE, QuotaDimension.rpd, now)
+        assert used == 2                                   # both free models, not the paid one, not yesterday
+        assert resets == datetime(2026, 12, 10, tzinfo=timezone.utc)
+        assert quota_manager.day_zone(s.get(Account, acc["id"])).key == "UTC"

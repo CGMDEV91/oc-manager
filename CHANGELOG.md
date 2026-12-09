@@ -2,6 +2,14 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.10.3 - Free OpenRouter bars, lit screens
+
+- OpenRouter free models (`:free`) now show a usage bar: OC Manager asks OpenRouter whether your key is still on the free tier and sets the documented limits, 50 requests a day (1000 once you have bought 10 credits) and 20 a minute. It checks again from time to time, so buying credits updates the bar. The day resets at midnight UTC, and all your free models share the count, as on OpenRouter. A limit you set by hand still wins.
+- Office: typing looks like typing. The body and head stay still and only the hands tap, in an uneven rhythm with short pauses.
+- Office: a working screen lights up with scrolling code and throws a soft stepped light on the agent, pulsing slowly: blue reading, green editing, amber running a command, red on a 429 or another error. Still when your system asks for reduced motion.
+- Office: agents walk past each other instead of stopping or making detours; only a desk, a sofa seat or the coffee machine is taken, and the second one waits for it.
+- Decorate room: you can put things along the walls and beside the desks. A spot is only refused when it would cut off part of the room or stand right next to a chair, the sofa or another place agents use.
+
 ## 0.10.2 - Choose your dashboard user
 
 - The installer asks for the dashboard user name, with `[admin]` shown as the default (press Enter to keep it), then the password twice. It says plainly that no strength rule is forced: protecting your local environment is up to you.

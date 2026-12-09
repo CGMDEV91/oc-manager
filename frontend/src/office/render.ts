@@ -446,23 +446,19 @@ function shadow(ctx: Ctx, f: Furniture) {
 }
 
 // ------------------------------------------------------------------ dynamic parts
-function drawProps(ctx: Ctx, w: World, t: number) {
+function drawProps(ctx: Ctx, w: World, t: number, still: boolean) {
   for (const p of w.scene.points) {
     const holder = w.holderOf(p.id)
     const user = holder ? w.chars.get(holder) : [...w.chars.values()].find((c) => c.desk === p.id)
     const using = !!user && user.job?.point === p.id && user.job.stage === 'act'
     if (p.kind === 'pc') {
       const sx = p.at.x * TILE + 3, sy = (p.at.y - 1) * TILE + 2
-      const pose = user ? w.pose(user) : 'stand'
-      const on = using && pose.startsWith('sit') && pose !== 'sit-idle'
-      ctx.fillStyle = on ? '#5fd0c4' : user && !user.act.ended ? '#3a4a6a' : '#262c3e'
-      ctx.fillRect(sx, sy, 10, 7)
-      if (on) {
-        ctx.fillStyle = '#d9fff9'
-        const lines = pose === 'sit-read' ? 3 : 2 + (Math.floor(t / 150) % 3)
-        for (let i = 0; i < lines; i++) ctx.fillRect(sx + 1, sy + 1 + i * 2, 3 + ((i * 5 + Math.floor(t / 400)) % 6), 1)
+      const lit = screenLight(w, p.id, user)
+      if (lit) drawCode(ctx, sx, sy, lit, t, still)
+      else {
+        ctx.fillStyle = user && !user.act.ended ? '#3a4a6a' : '#262c3e'
+        ctx.fillRect(sx, sy, 10, 7)
       }
-      if (user?.act.error && !on) { ctx.fillStyle = '#e5484d'; ctx.fillRect(sx + 4, sy + 3, 2, 1) }
     }
     if (!using) continue
     if (p.kind === 'drawer') {
@@ -477,6 +473,15 @@ function drawProps(ctx: Ctx, w: World, t: number) {
   }
 }
 
+/** Typing as people do: the body still, a hand pressing a key now and then in an uneven rhythm, and a short pause
+ *  every couple of seconds (reading what was written). */
+const KEYS = ['type-b', 'type-a', 'type-c', 'type-b', 'type-a', 'type-a', 'type-c', 'type-a', 'type-b', 'type-c', 'type-a', 'type-c']
+function typing(c: Character, ms: number) {
+  const beat = Math.floor(c.animT / ms) + c.id.length * 7
+  if (beat % 30 >= 24) return 'type-a'
+  return KEYS[beat % KEYS.length]
+}
+
 function frameFor(w: World, c: Character, t: number): { frame: string; flip: boolean; dy: number; dx: number; seated: boolean } {
   const pose = w.pose(c)
   const flip = c.dir === 'right'
@@ -485,8 +490,8 @@ function frameFor(w: World, c: Character, t: number): { frame: string; flip: boo
   const anim = (ms: number) => Math.floor(c.animT / ms) % 2
   switch (pose) {
     case 'walk': return { frame: `walk-${side}-${anim(150)}`, flip, dy: 0, dx: 0, seated: false }
-    case 'sit-type': return { frame: anim(140) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
-    case 'sit-run': return { frame: anim(90) ? 'type-a' : 'type-b', flip: false, dy: 3, dx: 0, seated: true }
+    case 'sit-type': return { frame: typing(c, 130), flip: false, dy: 3, dx: 0, seated: true }
+    case 'sit-run': return { frame: typing(c, 90), flip: false, dy: 3, dx: 0, seated: true }
     case 'sit-read': return { frame: 'type-a', flip: false, dy: 3 - (Math.floor(c.animT / 900) % 2), dx: 0, seated: true }
     case 'sit-idle': return { frame: 'type-a', flip: false, dy: 3, dx: 0, seated: true }
     // Slumped over the desk, breathing slowly. Without a desk it dozes on its feet.
@@ -720,10 +725,71 @@ function screenOf(w: World, c: Character) {
   return desk ? { x: desk.at.x * TILE + 3, y: (desk.at.y - 1) * TILE + 2 } : null
 }
 
-/** Screens somebody is working at. */
-function litScreens(w: World) {
-  return w.scene.points.filter((p) => p.kind === 'pc' && [...w.chars.values()].some((c) => c.job?.point === p.id && c.job.stage === 'act' && w.pose(c).startsWith('sit')))
-    .map((p) => ({ x: p.at.x * TILE + 8, y: (p.at.y - 1) * TILE + 6 }))
+/** A monitor someone is working at: the colour says what they do. Blue reading, green editing, amber running a
+ *  command, teal thinking, red when the provider said no (a 429 or another error while still at the desk). */
+type Lit = { color: string; rgb: string; kind: 'read' | 'write' | 'run' | 'think' | 'error' }
+const LIGHTS: Record<Lit['kind'], [string, string]> = {
+  read: ['#7fb2ff', '127,178,255'], write: ['#7be495', '123,228,149'], run: ['#ffbe5c', '255,190,92'],
+  think: ['#5fd0c4', '95,208,196'], error: ['#ff6b6b', '255,107,107'],
+}
+function screenLight(w: World, pointId: string, user: Character | undefined): Lit | null {
+  if (!user || user.act.ended || user.desk !== pointId && user.job?.point !== pointId) return null
+  const pose = w.pose(user)
+  if (!pose.startsWith('sit') || pose === 'sleep') return null
+  const working = user.job?.point === pointId && user.job.stage === 'act' && pose !== 'sit-idle'
+  const kind: Lit['kind'] | null = user.act.error ? 'error' : !working ? null
+    : user.act.work === 'reading' ? 'read' : user.act.work === 'writing' ? 'write' : user.act.work === 'running' ? 'run' : 'think'
+  if (!kind) return null
+  const [color, rgb] = LIGHTS[kind]
+  return { color, rgb, kind }
+}
+
+/** The screen itself: dark glass with lines of code in the activity colour. Writing adds a line every beat and
+ *  scrolls; reading scrolls a page slowly; a terminal prints fast; an error blinks one red line. */
+function drawCode(ctx: Ctx, sx: number, sy: number, lit: Lit, t: number, still: boolean) {
+  ctx.fillStyle = '#10161f'; ctx.fillRect(sx, sy, 10, 7)
+  ctx.fillStyle = `rgba(${lit.rgb},0.18)`; ctx.fillRect(sx, sy, 10, 7)
+  const speed = { read: 900, write: 320, run: 120, think: 600, error: 0 }[lit.kind]
+  const tick = still || !speed ? 0 : Math.floor(t / speed)
+  ctx.fillStyle = lit.color
+  if (lit.kind === 'error') {
+    if (still || Math.floor(t / 500) % 2) ctx.fillRect(sx + 2, sy + 3, 6, 1)
+    return
+  }
+  for (let row = 0; row < 3; row++) {
+    const n = tick + row
+    const indent = (n * 7) % 3, len = 2 + ((n * 5) % 6)
+    ctx.fillRect(sx + 1 + indent, sy + 1 + row * 2, Math.min(len, 8 - indent), 1)
+  }
+  // The cursor blinks at the end of the last line.
+  if (!still && lit.kind !== 'read' && Math.floor(t / 400) % 2) { ctx.fillStyle = '#f4f1e8'; ctx.fillRect(sx + 8, sy + 5, 1, 1) }
+}
+
+/** The light a working screen throws on the person in front of it: three stepped rings, like an old game, that
+ *  breathe slowly (a 2.6 s pulse, never a flicker). An error pulses red. Still when motion is reduced; brighter at
+ *  night. */
+function drawScreenGlow(ctx: Ctx, w: World, t: number, still: boolean, night: number) {
+  for (const p of w.scene.points) {
+    if (p.kind !== 'pc') continue
+    const holder = w.holderOf(p.id)
+    const user = holder ? w.chars.get(holder) : [...w.chars.values()].find((c) => c.desk === p.id)
+    const lit = screenLight(w, p.id, user)
+    if (!lit) continue
+    const period = lit.kind === 'error' ? 1400 : 2600
+    // Three steps of brightness, not a smooth fade: it stays pixel art.
+    const step = still ? 1 : Math.round((Math.sin((t / period) * Math.PI * 2) + 1))   // 0, 1 or 2
+    const base = (lit.kind === 'error' ? 0.06 : 0.045) * (1 + night) + step * 0.012
+    const cx = p.at.x * TILE + 8, cy = (p.at.y - 1) * TILE + 9
+    for (let ring = 3; ring >= 1; ring--) {
+      const r = 6 + ring * 5
+      ctx.fillStyle = `rgba(${lit.rgb},${base.toFixed(3)})`
+      for (let dy = -r; dy <= r; dy += 2) {
+        if (dy < -4) continue   // the light falls forwards, onto the desk and the person, not up the wall
+        const half = Math.round(Math.sqrt(r * r - dy * dy))
+        ctx.fillRect(cx - half, cy + dy, half * 2, 2)
+      }
+    }
+  }
 }
 
 /** A short word over a working character, from its state and tool name only. Left out where there is no room. */
@@ -745,7 +811,7 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(room, 0, 0, SCREEN_W, SCREEN_H)
   if (o.light) { drawSky(ctx, w.scene, o.light); drawShafts(ctx, w.scene, o.light) }
-  drawProps(ctx, w, t)
+  drawProps(ctx, w, t, !!o.reducedMotion)
   const chars = [...w.chars.values()].sort((a, b) => w.pixel(a).y - w.pixel(b).y)
   // The pet goes behind whoever stands further down the room.
   let petDue = !!o.pet
@@ -757,7 +823,8 @@ export function render(ctx: Ctx, room: CanvasImageSource, w: World, t: number, o
   for (const c of chars) drawCup(ctx, w, c)
   // Over the room and its people, under the labels and the dialog, which must stay readable.
   if (o.light?.tint) { ctx.fillStyle = o.light.tint; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H) }
-  if (o.light) drawGlow(ctx, w.scene, o.light, litScreens(w), t)
+  if (o.light) drawGlow(ctx, w.scene, o.light, [], t)
+  drawScreenGlow(ctx, w, t, !!o.reducedMotion, o.light?.glow ?? 0)
   if (o.antics) for (const c of chars) {
     const screen = screenOf(w, c)
     if (screen) drawDeskAntics(ctx, o.antics.of(c.id), screen, t, !!o.reducedMotion)

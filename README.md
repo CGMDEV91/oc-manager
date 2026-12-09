@@ -246,7 +246,7 @@ Successful requests and token usage are always kept: they are your usage history
 
 ## 🕹 The Office
 
-A live pixel-art office where **each OpenCode session is a character**. Agents walk to their desk, read, edit, run commands, wait for your permission (yellow **!**) or show an error code, and fall asleep with **Zzz** when their account runs out of quota. A small bar under each one shows the quota left.
+A live pixel-art office where **each OpenCode session is a character**. Agents walk to their desk (passing each other on the way), read, edit, run commands under a screen light that tells which (blue reading, green editing, amber terminal, red on a limit), wait for your permission (yellow **!**) or show an error code, and fall asleep with **Zzz** when their account runs out of quota. A small bar under each one shows the quota left.
 
 You choose the room (office, night shift, rooftop garden, beach, space station, snow cabin, forest camp, and more as you level up), decorate it, and dress each agent. An **office pet** (leaf critter, cat, dog or little robot) lives in the same room: it sleeps, wakes, climbs on desks, and **levels up while your agents work**. Open **Look after it** to pet it, feed it, play minigames and dress it up with stars earned from levels.
 
@@ -284,7 +284,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Agents:** *Activity words* (READING, EDITING, RUNNING… over each agent) and *Calm mode* (no funny moments: no fires, grumbles or coffee breaks).
 - **Office:** the *Scene*, the *Light* (follow the clock of the time zone in Settings, or a fixed part of the day) and *Sounds* (a chime when an agent asks for permission or an answer, or a session finishes; the page must be open).
 - **Pet:** choose, rename or switch the pet, and **Look after it**.
-- **Customize agents:** a character creator per agent name: a large preview you can turn and walk, tabs for body, hair, outfit and accessories, picture tiles, colour swatches (or any colour), **Random look** and **Reset**. **Decorate room:** add up to 12 things per room and remove what agents don't need; nothing changes until **Apply**.
+- **Customize agents:** a character creator per agent name: a large preview you can turn and walk, tabs for body, hair, outfit and accessories, picture tiles, colour swatches (or any colour), **Random look** and **Reset**. **Decorate room:** add up to 12 things per room, along the walls or beside the desks, and remove what agents don't need; a spot is only refused when it would cut off part of the room or crowd a chair, the sofa or the coffee. Nothing changes until **Apply**.
 
 <table>
 <tr>
@@ -331,7 +331,7 @@ A character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`
 <details>
 <summary><b>When do quotas refill?</b></summary>
 
-Gemini limits are **per project and per model**, in requests and tokens **per minute** and **per day**. The daily quota refills at **midnight Pacific time** (shown in your time zone, e.g. 09:00 in Madrid). OpenRouter free models allow 20 requests per minute and 50 a day (1000 once you have bought 10 credits), reset at midnight UTC.
+Gemini limits are **per project and per model**, in requests and tokens **per minute** and **per day**. The daily quota refills at **midnight Pacific time** (shown in your time zone, e.g. 09:00 in Madrid). OpenRouter free models allow 20 requests per minute and 50 a day (1000 once you have bought 10 credits), reset at midnight UTC. OC Manager reads which of the two applies from your key, so free OpenRouter models show a bar; all your free models share that count.
 
 </details>
 

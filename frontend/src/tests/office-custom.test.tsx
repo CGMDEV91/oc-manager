@@ -47,8 +47,9 @@ describe('office scenes under load', () => {
       const run = (ms: number) => {
         for (let t = 0; t < ms; t += 1000 / 60) {
           w.tick(1000 / 60)
-          const at = [...w.chars.values()].map((c) => `${c.pos.x},${c.pos.y}`)
-          if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two characters on one tile`)
+          // People walking pass by others; nobody stops on a tile someone else stands on.
+          const at = [...w.chars.values()].filter((c) => !c.next && c.job?.stage !== 'walk').map((c) => `${c.pos.x},${c.pos.y}`)
+          if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two characters on one tile `)
         }
       }
       ids.forEach((id) => send('session.start', id))

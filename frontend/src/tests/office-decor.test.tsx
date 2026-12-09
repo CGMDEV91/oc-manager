@@ -27,6 +27,16 @@ function changed(scene: Scene, seed: number) {
 }
 
 describe('office decoration', () => {
+  it('offers the floor by the walls and beside the desks, but keeps the way to every chair', () => {
+    const scene = SCENES.find((s) => s.id === 'office')!
+    const plant = DECOR_ITEMS.find((i) => i.kind === 'plant' && i.w === 1 && i.h === 1)!
+    const spots = spotsFor(scene, plant)
+    const desks = scene.furniture.filter((f) => f.kind === 'desk')
+    expect(desks.every((d) => spots.some((p) => p.y >= d.y && p.y < d.y + d.h && (p.x === d.x - 1 || p.x === d.x + d.w)))).toBe(true)
+    const near = scene.points.flatMap((p) => [p.at, { x: p.at.x + 1, y: p.at.y }, { x: p.at.x - 1, y: p.at.y }, { x: p.at.x, y: p.at.y + 1 }, { x: p.at.x, y: p.at.y - 1 }])
+    expect(spots.some((s) => near.some((n) => n.x === s.x && n.y === s.y))).toBe(false)
+  })
+
   it.each(SCENES.map((s) => [s.id, s] as const))('%s: has room for things, and a changed room blocks nobody', (_, scene) => {
     expect(spotsFor(scene, itemOf('pine')!).length).toBeGreaterThanOrEqual(6)
     expect(spotsFor(scene, itemOf('clock')!).length).toBeGreaterThan(0)

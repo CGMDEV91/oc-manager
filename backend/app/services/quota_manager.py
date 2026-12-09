@@ -14,7 +14,8 @@ from app.models import Account, NotificationKind, QuotaState, Severity, UsageEve
 from app.models.provider import AccountStatus, ErrorClass, QuotaDimension, QuotaSource
 from app.services import notification_service
 from app.services.error_classifier import LONG_LIMITS, ClassifiedError
-from app.services.windows import MINUTE_DIMS, TOKEN_DIMS, window_bounds, window_key
+from app.providers.openrouter import FREE_IDS, is_free_model
+from app.services.windows import MINUTE_DIMS, PACIFIC, TOKEN_DIMS, UTC, window_bounds, window_key
 from app.utils import as_utc, utcnow
 
 _DIM_BY_CLASS = {
@@ -61,18 +62,34 @@ def refresh_account_status(session: Session, acc: Account, now: datetime | None 
 
 
 # --------------------------------------------------------------------------- consumption
+def day_zone(acc: Account | None):
+    """Where the provider's day starts: OpenRouter counts in UTC, Gemini (and the rest, by default) in Pacific."""
+    return UTC if acc is not None and acc.provider.value == "openrouter" else PACIFIC
+
+
+def _shared_free(acc: Account | None, model: str) -> bool:
+    """OpenRouter's free limits belong to the user: every free model of every key of that user counts together."""
+    return acc is not None and acc.provider.value == "openrouter" and is_free_model(model)
+
+
 def _consumed(session: Session, account_id: int, model: str, dim: QuotaDimension, start: datetime) -> int:
     """Requests that reached the provider and succeeded (or input tokens for token dimensions)."""
     col = func.coalesce(func.sum(UsageEvent.input_tokens), 0) if dim in TOKEN_DIMS else func.count(UsageEvent.id)
+    acc = session.get(Account, account_id)
+    if _shared_free(acc, model):
+        same_user = select(Account.id).where(Account.provider == acc.provider, Account.quota_scope == acc.quota_scope)
+        where = [UsageEvent.account_id.in_(same_user),
+                 UsageEvent.upstream_model.like("%:free") | UsageEvent.upstream_model.in_(FREE_IDS)]
+    else:
+        where = [UsageEvent.account_id == account_id, UsageEvent.upstream_model == model]
     return int(session.scalar(select(col).where(
-        UsageEvent.account_id == account_id, UsageEvent.upstream_model == model, UsageEvent.ts >= start,
-        UsageEvent.served_from_state.is_(False), UsageEvent.http_status == 200)) or 0)
+        *where, UsageEvent.ts >= start, UsageEvent.served_from_state.is_(False), UsageEvent.http_status == 200)) or 0)
 
 
 def live_used(session: Session, account_id: int, model: str, dim: QuotaDimension,
               now: datetime | None = None) -> tuple[int, datetime]:
     """Consumption in the window that contains `now` (never a stale stored value) and when it resets."""
-    start, resets = window_bounds(dim, now or utcnow())
+    start, resets = window_bounds(dim, now or utcnow(), day_zone(session.get(Account, account_id)))
     return _consumed(session, account_id, model, dim, start), resets
 
 
@@ -95,7 +112,7 @@ def record_usage(session: Session, acc: Account, model: str, thresholds: list[in
         select(QuotaState).where(QuotaState.account_id == acc.id, QuotaState.model == model))}
     for dim in dims:
         qs = get_or_create(session, acc.id, model, dim)
-        start, resets = window_bounds(dim, now)
+        start, resets = window_bounds(dim, now, day_zone(acc))
         qs.window_start, qs.used = start, _consumed(session, acc.id, model, dim, start)
         if not qs.blocked_until:
             qs.resets_at = resets
@@ -121,7 +138,7 @@ def _check_thresholds(session: Session, acc: Account, qs: QuotaState, thresholds
         f"limit {qs.source.value}, consumption is a local estimate).",
         account_id=acc.id, data={"model": qs.model, "dimension": qs.dimension.value, "used": qs.used, "limit": limit,
                                  "limit_source": qs.source.value, "threshold": t},
-        dedup_key=f"quota:{acc.id}:{qs.model}:{qs.dimension.value}:{t}:{window_key(qs.dimension, now)}")
+        dedup_key=f"quota:{acc.id}:{qs.model}:{qs.dimension.value}:{t}:{window_key(qs.dimension, now, day_zone(acc))}")
 
 
 # --------------------------------------------------------------------------- errors

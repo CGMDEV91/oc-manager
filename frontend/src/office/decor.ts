@@ -111,39 +111,17 @@ export function canPlace(room: Scene, it: DecorItem, at: Pt): boolean {
   }
   const free = (p: Pt) => !grid.isBlocked(p) && !same(p, room.door) && !room.furniture.some((f) => !WALL.has(f.kind) && covers(f, p))
   if (it.place === 'flat') return where.every(free)
-  const used = new Set(room.points.map((p) => key(p.at)))
+  // The places agents use, and the tiles right next to them, so that getting to a chair or the coffee stays easy.
+  const used = new Set(room.points.flatMap((p) => [p.at, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: p.at.x + dx, y: p.at.y + dy }))]).map(key))
   if (!where.every((p) => grid.isFloor(p) && free(p) && !used.has(key(p)))) return false
   return keepsTheWay(room, grid, at, it, where)
 }
 
-/** Blocking `where` leaves a way round it, no passage narrower than it was, and everything reachable that was. */
-function keepsTheWay(room: Scene, grid: Grid, at: Pt, it: DecorItem, where: Pt[]) {
+/** Blocking `where` keeps everything reachable that was: floor, seats and every place agents use. Narrow passages
+ *  are fine: people walking past each other do not collide, only a desk, a seat or the coffee machine is taken. */
+function keepsTheWay(room: Scene, grid: Grid, _at: Pt, _it: DecorItem, where: Pt[]) {
   const taken = new Set(where.map(key))
   const floor = (p: Pt, after: boolean) => grid.isFloor(p) && !(after && taken.has(key(p)))
-  // A way round: going about the thing, its open sides make a single unbroken stretch.
-  const ring: { p: Pt; side: boolean }[] = []
-  const x0 = at.x - 1, y0 = at.y - 1, x1 = at.x + it.w, y1 = at.y + it.h
-  for (let x = x0; x < x1; x++) ring.push({ p: { x, y: y0 }, side: x !== x0 })
-  for (let y = y0; y < y1; y++) ring.push({ p: { x: x1, y }, side: y !== y0 })
-  for (let x = x1; x > x0; x--) ring.push({ p: { x, y: y1 }, side: x !== x1 })
-  for (let y = y1; y > y0; y--) ring.push({ p: { x: x0, y }, side: y !== y1 })
-  const open = ring.map((r) => floor(r.p, false))
-  const gap = open.indexOf(false)
-  if (gap >= 0) {
-    let stretches = 0, side = false
-    for (let k = 1; k <= ring.length; k++) {
-      const i = (gap + k) % ring.length
-      if (open[i]) side ||= ring[i].side
-      else { if (side) stretches++; side = false }
-    }
-    if (stretches > 1) return false
-  }
-  const roomy = (p: Pt, after: boolean) => [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([ox, oy]) =>
-    [[0, 0], [1, 0], [0, 1], [1, 1]].every(([cx, cy]) => floor({ x: p.x + ox + cx, y: p.y + oy + cy }, after)))
-  for (const t of where) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-    const n = { x: t.x + dx, y: t.y + dy }
-    if (floor(n, true) && roomy(n, false) && !roomy(n, true)) return false
-  }
   // What could be reached from the door still can: floor, seats and every place agents use.
   const reach = (after: boolean) => {
     const seen = new Set([key(room.door)])

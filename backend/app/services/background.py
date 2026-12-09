@@ -14,7 +14,7 @@ from app.models import Account, AppSetting, NotificationKind, QuotaState, Severi
 from app.models.provider import AccountStatus
 from app.providers.registry import get_adapter
 from app.security.crypto import CredentialCipher
-from app.services import notification_service, quota_manager, retention
+from app.services import notification_service, openrouter_limits, quota_manager, retention
 from app.utils import as_utc, utcnow
 
 logger = logging.getLogger("ocm.background")
@@ -129,5 +129,10 @@ def start(settings: Settings, cipher: CredentialCipher, client: httpx.AsyncClien
         tasks.append(asyncio.create_task(_loop(settings.model_discovery_interval_s,
                                                lambda: run_discovery_once(cipher, client), "discovery",
                                                initial_delay_s=30)))
+    if settings.model_discovery_interval_s > 0:
+        # OpenRouter free models: read whether each key is on the free tier (50 or 1000 requests a day).
+        tasks.append(asyncio.create_task(_loop(settings.model_discovery_interval_s,
+                                               lambda: openrouter_limits.refresh_all(cipher, client), "openrouter_limits",
+                                               initial_delay_s=20)))
     tasks.append(asyncio.create_task(_loop(3600, run_prune_once, "log_retention")))
     return tasks
