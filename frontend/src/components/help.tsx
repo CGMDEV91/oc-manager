@@ -166,7 +166,7 @@ export const HELP = {
         <li><b>Turn on remote access</b>: this dashboard connects out to the OpenCode Harbor website and makes a <b>token</b>.</li>
         <li>On the website, paste the token and click <b>Connect</b>. You then see this dashboard's sign-in page, and your password is still needed.</li>
         <li><b>New token</b>, <b>Turn off</b> or changing the website address signs out everyone connected from outside, and their browser goes back to the website. Your session here stays.</li>
-        <li>Opened from outside, the dashboard has no Remote page: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
+        <li>Opened from outside, the dashboard has no Remote tab in Settings: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
         <li>The connection is encrypted between your browser and the website, and between the website and this computer. The website (Cloudflare) passes your pages along without keeping them.</li>
         <li>Only the dashboard is reachable. The model proxy that OpenCode and Claude Code use stays on this computer.</li>
       </ul>

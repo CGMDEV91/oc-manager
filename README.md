@@ -6,7 +6,7 @@
 
 **Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral and NVIDIA API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
-<sub>OpenCode Harbor is an independent project. It is not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI or OpenRouter.</sub>
+<sub>Independent project. Not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI, OpenRouter or the OpenCode Manager project at opencodemanager.app.</sub>
 
 <p>
   <img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-1.x%20%7C%202.x-7c3aed?style=for-the-badge">
@@ -32,10 +32,12 @@
 
 OpenCode normally uses one key per provider. OpenCode Harbor runs a small **local proxy** on your computer, so every key you own becomes its own model:
 
+- 🌐 **Eight providers.** Google Gemini, Claude, OpenAI (Codex), OpenRouter, and the free tiers of **Groq**, **Cerebras**, **Mistral** and **NVIDIA NIM**, each with a step-by-step guide.
 - 🧩 **Each account is a model.** `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`, `Team Claude - Claude Sonnet 5`… Pick one and go.
 - 📊 **Usage at a glance.** Requests, tokens and limits per account, per minute and per day.
 - 🚦 **Clear limits.** When an account runs out, OpenCode tells you which limit, when it refills and which of your other models still have quota.
-- ✋ **You stay in control.** Your models never switch accounts by themselves. If you want a pool, you turn on **OpenCode Harbor Autoswitch**, a model of its own that you pick when you want it.
+- 🔀 **Autoswitch, only if you want it.** **OpenCode Harbor Autoswitch** is a model of its own that uses your free accounts one after another, in the order you drag them into, and never a paid one. Your other models never switch accounts by themselves.
+- 🤝 **Claude Code and Codex too.** Start Claude Code through your accounts, or let your own Claude and Codex plans show their sessions and limits in the Office and Usage.
 - 🕹 **The Office.** Your OpenCode agents as pixel-art characters working live, with a pet that levels up as they work.
 - 🔒 **Private.** Runs only on `127.0.0.1`, keys are encrypted, prompts are never stored, your `opencode.json` is never edited.
 
@@ -190,7 +192,8 @@ A clickable breadcrumb in the header shows where you are (`Overview › Accounts
 <details>
 <summary><b>More screenshots</b> (accounts, failed requests, account detail, light mode)</summary>
 
-<img src="docs/images/accounts.png" alt="Accounts page with Gemini and Claude demo accounts and their models" width="900">
+<img src="docs/images/accounts.png" alt="Accounts page with demo Gemini, OpenRouter, Groq, Cerebras, Mistral, NVIDIA and Claude accounts and their models" width="900">
+<img src="docs/images/guides.png" alt="Guides: Gemini, OpenRouter, Groq, Cerebras, Mistral and NVIDIA NIM, each with the steps to start for free" width="900">
 <img src="docs/images/errors.png" alt="Failed requests grouped by model, with level and period filters" width="900">
 <img src="docs/images/usage-detail.png" alt="Usage details of one demo account: limits, latest messages and daily charts" width="900">
 <img src="docs/images/usage-light.png" alt="Usage page in light mode" width="900">
@@ -331,6 +334,8 @@ A character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`
 > [!IMPORTANT]
 > **OpenCode Harbor Autoswitch is a model you choose, and only while you turn it on.** In **Settings → Free accounts** you switch it on; then pick **OpenCode Harbor Autoswitch** in OpenCode's `/models`, or start Claude Code with `och claude --model och-autoswitch` (the setting shows the command to copy and a script to download). It uses your **free** accounts, also across providers, and moves to the next one when one hits a limit: never a paid one, always shown in Usage. Off, it answers with an error that says so. Every other model uses only its own account. Keep to each provider's terms: every account must be yours.
 
+<img src="docs/images/autoswitch.png" alt="Settings, Free accounts: the Autoswitch switch and the Account priority list, drag to reorder, with each account's models" width="900">
+
 <details>
 <summary><b>When do quotas refill?</b></summary>
 
@@ -344,7 +349,7 @@ Gemini limits are **per project and per model**, in requests and tokens **per mi
 
 Open your dashboard from another computer or your phone, without commands and without opening ports.
 
-1. In the dashboard, go to **Remote** and click **Turn on remote access**. If the address of the OpenCode Harbor website is not filled in yet, paste it first (and the access key, if the website gave you one).
+1. In the dashboard, go to **Settings → Remote** and click **Turn on**. The website is always `opencodeharbor.dev`: there is no address to type.
 2. Copy the **token**.
 3. On the OpenCode Harbor website, paste the token and click **Connect**. You see your dashboard's sign-in page at `/dashboard/`; sign in as usual. The website's home page stays where it was, with **Open my dashboard** and **Disconnect** while you are connected.
 
@@ -352,7 +357,7 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 
 - **Two locks:** the token (32 random bytes) and then your dashboard password. Use a strong password.
 - **New token**, **Turn off** or another website address sign out every browser connected from outside, which goes back to the website with a notice. Your session on the computer stays.
-- From outside the dashboard has **no Remote page** (the backend refuses it too): remote access is managed only on the computer. Signing out there also closes the website's session.
+- From outside the dashboard has **no Remote tab** (the backend refuses it too): remote access is managed only on the computer. Signing out there also closes the website's session.
 - **TLS ends at Cloudflare.** Traffic is encrypted on the way, but Cloudflare passes it along in clear, including your password and what the dashboard shows. If that is not acceptable, leave Remote off.
 - Requests up to 10 MB, 32 at a time. The live Office works; WebSockets are not passed along (the dashboard does not use them).
 
@@ -387,6 +392,8 @@ A plain `claude` keeps working as before: only that process gets the settings.
 ## 🧩 Codex on your ChatGPT plan
 
 Your own **Codex** (the ChatGPT coding agent, signed in with ChatGPT) talks to OpenAI directly, so it never goes through OpenCode Harbor. Like Claude Code, it can still show up here:
+
+<img src="docs/images/codex.png" alt="Claude & Codex, Codex tab: connection steps, your ChatGPT plan limits and the tokens Codex spent" width="900">
 
 ```bash
 och codex office install
@@ -660,6 +667,3 @@ Configuration variables are in [`.env.example`](.env.example). More: [OpenCode s
 <sub>Not affiliated with Google, Anthropic, OpenAI, OpenRouter or OpenCode. Use it with accounts you own and respect each provider's terms.</sub>
 </div>
 
----
-
-Independent project. Not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI, OpenRouter or the OpenCode Manager project at opencodemanager.app.

@@ -124,7 +124,7 @@ export default function Guides() {
         <ul className="muted list-disc space-y-1 pl-5 text-sm">
           <li>Each provider has its own free tier, with its own sign-up. Check what it asks for (an email, a Google account, sometimes a phone number).</li>
           <li>On free tiers the provider may use what you send to improve its models. Check its terms, and keep secrets out of what you ask.</li>
-          <li>Free tiers have limits per day and per minute. The Overview shows how much is left, and OpenCode moves on when one is used up.</li>
+          <li>Free tiers have limits per day and per minute. The Overview shows how much is left, and with Autoswitch on the next free account takes over when one is used up.</li>
           <li>Each account must have its own legitimate owner or purpose. Do not create extra accounts to get around a limit.</li>
         </ul>
       </Card>
