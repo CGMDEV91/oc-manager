@@ -80,7 +80,7 @@ def test_its_own_section_and_route_in_the_opencode_config(cclient):
     alias(cclient, a, "groq-a-llama")
     preview = cclient.get("/api/opencode/preview", headers=ADMIN).json()["config"]
     provider = next(p for k, p in preview["provider"].items() if k == "fam-groq")
-    assert provider["name"] == "Groq" and provider["options"]["baseURL"].endswith("/p/groq/v1")
+    assert provider["name"] == "OCH - Groq" and provider["options"]["baseURL"].endswith("/p/groq/v1")
     assert "groq-a-llama" in provider["models"]
 
 

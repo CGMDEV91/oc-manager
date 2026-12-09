@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"
-    opencode_provider_name: str = "Free Accounts"
+    opencode_provider_name: str = "OCH - Gemini"
     # Variable the generated config reads the proxy token from. `och start` sets it to the old name when it
     # could not give OpenCode's environment the new one (0.4.0 rename).
     opencode_token_env: str = "OCH_API_TOKEN"

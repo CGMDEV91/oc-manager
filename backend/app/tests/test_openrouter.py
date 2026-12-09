@@ -83,7 +83,7 @@ def test_free_and_paid_models_in_their_own_sections(client, upstream, settings):
     create(client, "Personal", KEY_A, "user_a", tier="paid", models=[
         {"model": FREE, "context_limit": 262144, "output_limit": 32000}, {"model": PAID, "context_limit": 262144, "output_limit": 32000}])
     prov = json.loads(settings.opencode_config_path.read_text())["provider"]
-    assert prov["fam-openrouter-free"]["name"] == "OpenRouter Free" and prov["fam-openrouter"]["name"] == "OpenRouter"
+    assert prov["fam-openrouter-free"]["name"] == "OCH - OpenRouter Free" and prov["fam-openrouter"]["name"] == "OCH - OpenRouter"
     assert prov["fam-openrouter"]["options"]["baseURL"] == "http://127.0.0.1:8787/openrouter/v1"
     assert len(prov["fam-openrouter-free"]["models"]) == 1 and len(prov["fam-openrouter"]["models"]) == 1
     names = [a["display_name"] for a in client.get("/api/aliases", headers=ADMIN).json()]

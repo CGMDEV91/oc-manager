@@ -112,7 +112,7 @@ def test_claude_code_uses_it_through_the_messages_route(client, two_accounts, ge
 def test_opencode_gets_its_own_section_with_the_virtual_model(client, two_accounts):
     cfg = client.get("/api/opencode/preview", headers=ADMIN).json()["config"]
     sec = cfg["provider"]["fam-autoswitch"]
-    assert sec["name"] == "OpenCode Harbor Autoswitch" and sec["options"]["baseURL"].endswith("/autoswitch/v1")
+    assert sec["name"] == "OpenCode Harbor" and sec["options"]["baseURL"].endswith("/autoswitch/v1")
     assert list(sec["models"]) == ["och-autoswitch"]
 
 

@@ -52,7 +52,7 @@ def test_claude_account_with_several_models(client, upstream):
     assert len(out["models"]) == 2
     aliases = {a["display_name"]: a for a in client.get("/api/aliases", headers=ADMIN).json()}
     haiku = aliases["Team Claude Code Haiku"]
-    assert haiku["qualified_id"].startswith("fam-claude/") and haiku["section"] == "Claude"
+    assert haiku["qualified_id"].startswith("fam-claude/") and haiku["section"] == "OCH - Claude"
     assert (haiku["context_limit"], haiku["output_limit"], haiku["cap_vision"]) == (200000, 64000, True)
 
 
@@ -222,7 +222,7 @@ def test_routes_reject_models_of_another_section(client, upstream, claude, codex
     r = client.post("/openai/v1/responses", headers=PROXY, json={"model": claude, "input": "x"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "wrong_section"
     r = client.post("/v1/chat/completions", headers=PROXY, json={"model": codex, "messages": [{"role": "user", "content": "x"}]})
-    assert r.status_code == 400 and "OpenAI (Codex)" in r.json()["error"]["message"]
+    assert r.status_code == 400 and "OCH - OpenAI (Codex)" in r.json()["error"]["message"]
 
 
 def test_native_routes_need_local_token(client, claude):

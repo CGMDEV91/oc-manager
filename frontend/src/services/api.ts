@@ -80,10 +80,10 @@ export type ProviderModel = {
   refused?: boolean
 }
 export const PROVIDERS = [
-  { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'Free Accounts', keyUrl: 'https://aistudio.google.com/apikey' },
+  { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'OCH - Gemini', keyUrl: 'https://aistudio.google.com/apikey' },
   { id: 'anthropic', label: 'Claude (Anthropic API key)', section: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys' },
-  { id: 'openai', label: 'OpenAI / Codex (API key)', section: 'OpenAI (Codex)', keyUrl: 'https://platform.openai.com/api-keys' },
-  { id: 'openrouter', label: 'OpenRouter (API key)', section: 'OpenRouter / OpenRouter Free', keyUrl: 'https://openrouter.ai/settings/keys' },
+  { id: 'openai', label: 'OpenAI / Codex (API key)', section: 'OCH - OpenAI (Codex)', keyUrl: 'https://platform.openai.com/api-keys' },
+  { id: 'openrouter', label: 'OpenRouter (API key)', section: 'OCH - OpenRouter / OCH - OpenRouter Free', keyUrl: 'https://openrouter.ai/settings/keys' },
   { id: 'groq', label: 'Groq (API key)', section: 'Groq', keyUrl: 'https://console.groq.com/keys' },
   { id: 'cerebras', label: 'Cerebras (API key)', section: 'Cerebras', keyUrl: 'https://cloud.cerebras.ai/platform' },
   { id: 'mistral', label: 'Mistral (API key)', section: 'Mistral', keyUrl: 'https://console.mistral.ai/api-keys' },

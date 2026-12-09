@@ -111,7 +111,7 @@ export default function ClaudeCode() {
   const [failed, setFailed] = useState<string | null>(null)
   // OpenCode Harbor Autoswitch is one more model to open Claude Code with, while it is on in Settings.
   const autoswitch: Alias[] = settings?.auto_switch_free ? [{
-    id: -1, alias_id: AUTOSWITCH_MODEL, qualified_id: AUTOSWITCH_MODEL, section: 'OpenCode Harbor Autoswitch', account_id: -1, account_name: 'Autoswitch',
+    id: -1, alias_id: AUTOSWITCH_MODEL, qualified_id: AUTOSWITCH_MODEL, section: 'OpenCode Harbor', account_id: -1, account_name: 'Autoswitch',
     quota_scope: '', upstream_model: AUTOSWITCH_MODEL, display_name: 'OpenCode Harbor Autoswitch (your free accounts, one after another)',
     context_limit: 128000, output_limit: 8192, cap_tools: true, cap_vision: false, cap_reasoning: false, enabled: true, claude_code: 'ready',
   }] : []

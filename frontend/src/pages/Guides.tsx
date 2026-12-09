@@ -35,7 +35,7 @@ const GUIDES: Guide[] = [
     steps: [
       ['Create the account', <>Sign in at {ext('https://aistudio.google.com', 'aistudio.google.com')} with a Google account and accept the terms the first time.</>],
       ['Get the API key', <>Go to {ext('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey')} and press <b>Create API key</b>. Pick a Google Cloud project, or let it create one. Copy the key, and note the number in the <b>Project</b> column: the quota belongs to that project.</>],
-      ...inApp('Gemini (Google AI Studio)', <>Also fill in <b>Google Cloud project_id</b> with that project, and leave <b>Tier</b> on <b>Free</b>.</>, 'Free Accounts'),
+      ...inApp('Gemini (Google AI Studio)', <>Also fill in <b>Google Cloud project_id</b> with that project, and leave <b>Tier</b> on <b>Free</b>.</>, 'OCH - Gemini'),
     ],
   },
   {
@@ -44,7 +44,7 @@ const GUIDES: Guide[] = [
     steps: [
       ['Create the account', <>Sign up at {ext('https://openrouter.ai', 'openrouter.ai')} with Google, GitHub or an email.</>],
       ['Get the API key', <>Go to {ext('https://openrouter.ai/settings/keys', 'openrouter.ai/settings/keys')}, press <b>Create</b>, give it a name and copy the key: it is shown only once.</>],
-      ...inApp('OpenRouter (API key)', <>Leave <b>Tier</b> on <b>Free</b>: it lists only the free models. Your OpenRouter user is detected when the models load.</>, 'OpenRouter Free'),
+      ...inApp('OpenRouter (API key)', <>Leave <b>Tier</b> on <b>Free</b>: it lists only the free models. Your OpenRouter user is detected when the models load.</>, 'OCH - OpenRouter Free'),
     ],
   },
 ]

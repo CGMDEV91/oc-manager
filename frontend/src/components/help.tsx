@@ -44,10 +44,10 @@ export const HELP = {
     <>
       <p><b>The one place to add things.</b> One account = one API key. Each provider has its own section in OpenCode's <code>/models</code>:</p>
       <ul>
-        <li><b>Gemini</b> appears under <b>Free Accounts</b>. One key per Google Cloud project (quota belongs to the project).</li>
+        <li><b>Gemini</b> appears under <b>OCH - Gemini</b>. One key per Google Cloud project (quota belongs to the project).</li>
         <li><b>Claude</b> (Anthropic API key) appears under <b>Claude</b>.</li>
-        <li><b>OpenAI / Codex</b> (OpenAI API key) appears under <b>OpenAI (Codex)</b>.</li>
-        <li><b>OpenRouter</b> (OpenRouter API key): free models appear under <b>OpenRouter Free</b> and paid ones under <b>OpenRouter</b>. Limits belong to your OpenRouter user, so two keys of one user count as one account.</li>
+        <li><b>OpenAI / Codex</b> (OpenAI API key) appears under <b>OCH - OpenAI (Codex)</b>.</li>
+        <li><b>OpenRouter</b> (OpenRouter API key): free models appear under <b>OCH - OpenRouter Free</b> and paid ones under <b>OCH - OpenRouter</b>. Limits belong to your OpenRouter user, so two keys of one user count as one account.</li>
       </ul>
       <p>Only API keys work. Claude Pro/Max and ChatGPT Plus/Pro subscriptions cannot be used here: their terms only allow their own apps.</p>
       <ul>
@@ -97,7 +97,7 @@ export const HELP = {
   ),
   models: (
     <>
-      <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one; Claude Code models are enabled on the Claude Code page. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>
+      <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one; Claude Code models are enabled on the Claude Code page. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: OCH - Gemini, OCH - Claude, OCH - OpenAI (Codex), OCH - OpenRouter Free or OCH - OpenRouter.</p>
       <ul>
         <li><b>Display name</b>: the name you see in OpenCode and in the dashboard, always “account - model”. To change it, edit the account's display name.</li>
         <li><b>Capabilities</b>: tools, images (vision) and reasoning that OpenCode may use with it.</li>

@@ -581,9 +581,9 @@ Not unless you choose it. Your models stay on their own account, and the message
 <details>
 <summary><b>Which providers are supported?</b></summary>
 
-- **Google Gemini** (AI Studio keys, free or paid) → section *Free Accounts*.
-- **Claude** (Anthropic API keys) → section *Claude*.
-- **OpenAI, including Codex** (API keys) → section *OpenAI (Codex)*.
+- **Google Gemini** (AI Studio keys, free or paid) → section *OCH - Gemini*.
+- **Claude** (Anthropic API keys) → section *OCH - Claude*.
+- **OpenAI, including Codex** (API keys) → section *OCH - OpenAI (Codex)*.
 - **Groq, Cerebras, Mistral, NVIDIA NIM** (OpenAI-compatible, free or paid keys) → one section each. They do not say whose quota a key is, so every key counts as its own account: add only keys of accounts you really own.
 - **OpenRouter** → free models in *OpenRouter Free*, paid ones in *OpenRouter*. OpenRouter counts limits per user, so a second key of the same user is refused.
 

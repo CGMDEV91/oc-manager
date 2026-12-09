@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.15.1 - Models grouped by provider
+
+- In OpenCode's `/models` each provider now has its own group named **OCH - <provider>**: **OCH - Gemini**, **OCH - Claude**, **OCH - OpenAI (Codex)**, **OCH - OpenRouter**, **OCH - OpenRouter Free**, **OCH - Groq**, **OCH - Cerebras**, **OCH - Mistral** and **OCH - NVIDIA NIM**.
+- Autoswitch sits in its own last group, **OpenCode Harbor**, with the **OpenCode Harbor Autoswitch** model under it. Before, the group and the model had the same name.
+- Only the names shown change: model ids and provider ids are the same, so agents and shortcuts keep working. Restart OpenCode to see it.
+
 ## 0.15.0 - OC Manager is now OpenCode Harbor
 
 - **New name, new command, new address.** The project is **OpenCode Harbor**, the command is `och` (`och start`, `och status`, `och claude`, `och codex`...), the website is `opencodeharbor.dev` and the dashboard is `http://och.localhost:8788`.
