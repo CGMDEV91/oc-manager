@@ -74,12 +74,13 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
 }) {
   return (
     <aside className={`card flex h-full flex-col rounded-[20px] p-3 transition-[width] duration-300 ${collapsed ? 'w-[72px]' : 'w-[244px]'}`}>
-      <div className="flex shrink-0 items-center gap-3 px-1.5 pb-4 pt-1">
+      <a href="#summary" onClick={onNavigate} title="Overview" aria-label="OpenCode Harbor, go to Overview"
+        className="flex shrink-0 items-center gap-3 rounded-xl px-1.5 pb-4 pt-1 no-underline" style={{ color: 'inherit' }}>
         <Logo />
         {!collapsed && (
           <div className="text-[14px] font-semibold leading-tight">OpenCode Harbor</div>
         )}
-      </div>
+      </a>
       {/* Only the menu scrolls on short screens; the padding keeps room for the active marker. */}
       <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3">
         {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}

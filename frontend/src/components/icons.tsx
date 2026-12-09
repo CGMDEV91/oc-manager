@@ -50,7 +50,7 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
   )
 }
 
-/** Brand mark: an anchor (the harbor) in a gradient tile. */
+/** Brand mark: an H with a dot in a gradient tile. */
 export function Logo({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
@@ -60,8 +60,8 @@ export function Logo({ size = 34 }: { size?: number }) {
         </linearGradient>
       </defs>
       <rect width="40" height="40" rx="11" fill="url(#och-logo)" />
-      <circle cx="20" cy="10.5" r="3" fill="none" stroke="var(--accent-ink)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M20 13.5V31M14.5 18h11M11 23c.8 5 4.4 8 9 8s8.2-3 9-8M8 26l3-3 3 3M26 26l3-3 3 3" fill="none" stroke="var(--accent-ink)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 12v14M28 12v14M12 19h16" fill="none" stroke="var(--accent-ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="20" cy="29" r="2" fill="var(--accent-ink)" />
     </svg>
   )
 }
