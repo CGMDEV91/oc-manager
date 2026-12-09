@@ -327,7 +327,7 @@ async function shortcut(own) {
   console.log('Choose the folder where Claude Code will work (the window may open behind this one).')
   const r = powershell(`
     Add-Type -AssemblyName System.Windows.Forms
-    $cmd = Join-Path $env:USERPROFILE '.local\bin\oc-manager.cmd'
+    $cmd = Join-Path $env:USERPROFILE '.local\\bin\\oc-manager.cmd'
     if (-not (Test-Path $cmd)) { 'nocmd'; return }
     $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
     $pick = New-Object System.Windows.Forms.FolderBrowserDialog
