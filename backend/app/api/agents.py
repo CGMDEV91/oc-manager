@@ -6,10 +6,13 @@ import asyncio
 import hmac
 import json
 import logging
+import re
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi import Path as PathParam
+from fastapi import Query
+from sqlalchemy import select
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -20,12 +23,16 @@ from app.database import get_db, session_scope
 from app.logging_setup import log
 from app.security import sessions
 from app.security.auth import REMOTE_HEADER, is_remote, require_admin, require_local, session_token
+from app.api.models import readiness
+from app.models import ModelAlias
 from app.services import runners as rn
+from app.services.autoswitch import AUTOSWITCH_ID as AUTOSWITCH, AUTOSWITCH_IDS, AUTOSWITCH_NAME
 
 logger = logging.getLogger("och.agents")
 HELLO_TIMEOUT_S = 5.0
 RECHECK_S = 5.0
 SESSION_ID = r"^ses_[A-Za-z0-9]{1,64}$"
+CLAUDE_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 PERMISSION_ID = r"^per_[A-Za-z0-9]{1,64}$"
 RUNNER_ID = r"^[0-9a-f]{8}$"
 NAME = r"^[^\x00-\x1f]{1,120}$"
@@ -74,6 +81,7 @@ async def _call(request: Request, runner: str, op: str, args: dict):
 # ------------------------------------------------------------------ settings
 class AgentSettings(BaseModel):
     remote: bool | None = None
+    remote_bypass: bool | None = None
     allowed_dirs: list[str] | None = Field(None, max_length=rn.MAX_DIRS)
 
 
@@ -101,6 +109,8 @@ async def write_settings(body: AgentSettings, request: Request, db: Session = De
         cfg["allowed_dirs"] = folders
     if body.remote is not None:
         cfg["remote"] = body.remote
+    if body.remote_bypass is not None:
+        cfg["remote_bypass"] = body.remote_bypass
     rn.save(db, cfg)
     db.commit()
     await hub(request).push_config(cfg["allowed_dirs"])
@@ -119,45 +129,111 @@ async def projects(request: Request, runner: str = PathParam(pattern=RUNNER_ID),
     return [p for p in data or [] if isinstance(p, dict) and rn.inside(p.get("worktree"), cfg["allowed_dirs"])]
 
 
+CLIENT = r"^(opencode|claude)$"
+MODE = r"^(ask|acceptEdits|bypass|plan)$"
+
+
+def _session_id(client: str, session: str) -> str:
+    if not re.match(CLAUDE_ID if client == "claude" else SESSION_ID, session):
+        raise HTTPException(422, "Bad session id.")
+    return session
+
+
+def _mode(request: Request, cfg: dict, mode: str | None) -> str | None:
+    """Accept edits and plan are fine anywhere. Bypass through Remote only when the person allowed it on the computer."""
+    if mode == "bypass" and is_remote(request) and not cfg.get("remote_bypass"):
+        raise HTTPException(403, "Bypass permissions through Remote is off. Allow it in the Chat page on the computer itself.")
+    return mode
+
+
 @router.get("/{runner}/sessions")
-async def list_sessions(request: Request, directory: str, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "sessions", {"directory": _folder(cfg, directory)})
+async def list_sessions(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                        runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    return await _call(request, runner, "sessions", {"directory": _folder(cfg, directory), "client": client})
 
 
 @router.get("/{runner}/sessions/{session}/messages")
-async def messages(request: Request, directory: str, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(pattern=SESSION_ID),
-                   cfg: dict = Depends(access)):
-    return await _call(request, runner, "messages", {"directory": _folder(cfg, directory), "session": session})
+async def messages(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                   runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
+    return await _call(request, runner, "messages", {"directory": _folder(cfg, directory), "session": _session_id(client, session), "client": client})
 
 
 class NewSession(BaseModel):
     directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
     title: str | None = Field(None, pattern=NAME)
 
 
 @router.post("/{runner}/sessions")
 async def create_session(body: NewSession, request: Request, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    args = {"directory": _folder(cfg, body.directory)}
+    args = {"directory": _folder(cfg, body.directory), "client": body.client}
     if body.title:
         args["title"] = body.title
     return await _call(request, runner, "create", args)
 
 
+class SessionChange(BaseModel):
+    directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
+    title: str | None = Field(None, pattern=NAME)
+    mode: str | None = Field(None, pattern=MODE)
+
+
+@router.patch("/{runner}/sessions/{session}")
+async def change_session(body: SessionChange, request: Request, runner: str = PathParam(pattern=RUNNER_ID),
+                         session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
+    """The title (the chat names a session after its first message) or the permission mode of a session."""
+    where = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client}
+    if body.title:
+        await _call(request, runner, "rename", {**where, "title": body.title.strip()})
+    if body.mode:
+        await _call(request, runner, "mode", {**where, "mode": _mode(request, cfg, body.mode)})
+    return {"ok": True}
+
+
+@router.delete("/{runner}/sessions/{session}")
+async def delete_session(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                         runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
+    """OpenCode sessions are deleted. Claude Code sessions only leave the chat: their files are Claude Code's."""
+    await _call(request, runner, "remove", {"directory": _folder(cfg, directory), "session": _session_id(client, session), "client": client})
+    return {"ok": True}
+
+
 class Prompt(BaseModel):
     directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
     text: str = Field(min_length=1, max_length=100_000)
     agent: str | None = Field(None, pattern=NAME)
     provider: str | None = Field(None, pattern=NAME)
     model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
+    mode: str | None = Field(None, pattern=MODE)
+
+
+def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | None:
+    """A model of this app for Claude Code, or None for the person's own Claude login."""
+    if not model:
+        return None
+    if model in AUTOSWITCH_IDS:
+        if not settings.auto_switch_free:
+            raise HTTPException(403, "Autoswitch is off. Turn it on in Settings > Free accounts.")
+        return {"id": AUTOSWITCH, "context": 128000}
+    alias = db.scalar(select(ModelAlias).where(ModelAlias.alias_id == model))
+    if alias is None or readiness(alias, settings)["claude_code"] != "ready":
+        raise HTTPException(422, "That model is not enabled for Claude Code. Enable it on the Claude Code page.")
+    return {"id": alias.alias_id, "context": alias.context_limit or 128000}
 
 
 @router.post("/{runner}/sessions/{session}/prompt", status_code=202)
-async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(pattern=SESSION_ID),
-                 cfg: dict = Depends(access)):
-    args = {"directory": _folder(cfg, body.directory), "session": session, "text": body.text}
+async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
+                 cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    args = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "text": body.text, "client": body.client}
     if body.agent:
         args["agent"] = body.agent
-    if body.provider and body.model:
+    if body.mode:
+        args["mode"] = _mode(request, cfg, body.mode)
+    if body.client == "claude":
+        args["claude_model"] = _claude_model(db, settings, body.model)
+    elif body.provider and body.model:
         args["model"] = {"providerID": body.provider, "modelID": body.model}
     await _call(request, runner, "prompt", args)
     return {"ok": True}
@@ -165,32 +241,45 @@ async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern
 
 class Where(BaseModel):
     directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
 
 
 @router.post("/{runner}/sessions/{session}/abort")
-async def abort(body: Where, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(pattern=SESSION_ID),
+async def abort(body: Where, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                 cfg: dict = Depends(access)):
-    await _call(request, runner, "abort", {"directory": _folder(cfg, body.directory), "session": session})
+    await _call(request, runner, "abort", {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client})
     return {"ok": True}
 
 
 @router.get("/{runner}/agents")
-async def agents(request: Request, directory: str, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "agents", {"directory": _folder(cfg, directory)})
+async def agents(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                 runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    return await _call(request, runner, "agents", {"directory": _folder(cfg, directory), "client": client})
 
 
 @router.get("/{runner}/models")
-async def models(request: Request, directory: str, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+async def models(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                 runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access), db: Session = Depends(get_db),
+                 settings: Settings = Depends(get_app_settings)):
+    if client == "claude":   # the person's own login, Autoswitch and the models enabled for Claude Code
+        own = [{"id": "", "name": "Your Claude login"}]
+        if settings.auto_switch_free:
+            own.append({"id": AUTOSWITCH, "name": AUTOSWITCH_NAME})
+        own += [{"id": a.alias_id, "name": a.display_name or a.alias_id}
+                for a in db.scalars(select(ModelAlias).order_by(ModelAlias.alias_id)) if readiness(a, settings)["claude_code"] == "ready"]
+        return {"default": {}, "providers": [{"id": "claude", "name": "Claude Code", "models": own}]}
     return await _call(request, runner, "models", {"directory": _folder(cfg, directory)})
 
 
 @router.get("/{runner}/permissions")
-async def permissions(request: Request, directory: str, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "permissions", {"directory": _folder(cfg, directory)})
+async def permissions(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                      runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    return await _call(request, runner, "permissions", {"directory": _folder(cfg, directory), "client": client})
 
 
 class Reply(BaseModel):
     directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
     reply: str = Field(pattern=r"^(once|always|reject)$")
 
 
@@ -199,7 +288,7 @@ async def reply(body: Reply, request: Request, runner: str = PathParam(pattern=R
                 cfg: dict = Depends(access)):
     if body.reply == "always" and is_remote(request):
         raise HTTPException(403, "Through Remote each permission is answered once.")
-    await _call(request, runner, "reply", {"directory": _folder(cfg, body.directory), "permission": permission, "reply": body.reply})
+    await _call(request, runner, "reply", {"directory": _folder(cfg, body.directory), "permission": permission, "reply": body.reply, "client": body.client})
     return {"ok": True}
 
 

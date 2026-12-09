@@ -361,18 +361,20 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 - **TLS ends at Cloudflare.** Traffic is encrypted on the way, but Cloudflare passes it along in clear, including your password and what the dashboard shows. If that is not acceptable, leave Remote off.
 - Requests up to 10 MB, 32 at a time. The live Office and the Agents chat work; WebSockets are not passed along (the dashboard does not use them).
 
-## 💬 Agents: chat with OpenCode from the dashboard (experimental)
+## 💬 Chat: OpenCode and Claude Code from the dashboard (experimental)
 
-The **Agents** page is a chat with OpenCode on your computer: the same sessions the terminal and the desktop app see, your agents and your models, Autoswitch included. With Remote on, it also works from your phone.
+The **Chat** page talks to OpenCode or Claude Code on your computer: the same sessions the terminal and the desktop apps see, your agents and your models, Autoswitch included. With Remote on, it also works from your phone, where the open chat covers the whole screen.
 
-1. `och start` starts a small **runner** (or `och runner start`). It runs its own OpenCode server on `127.0.0.1` with a random password and connects out to the dashboard. Nothing new listens for other computers.
-2. In **Agents → Access**, list the folders the chat may open (one per line). Only those and the folders inside them are used.
-3. Pick a folder and a session, or click **New**, and write. Replies, tools and permission requests appear live; **Stop** ends the turn.
+1. `och start` starts a small **runner** (or `och runner start`). It runs its own OpenCode server on `127.0.0.1` with a random password, starts Claude Code when you write to a Claude session, and connects out to the dashboard. Nothing new listens for other computers.
+2. With the gear at the top of the list, set the folders the chat may open (one per line). Only those and the folders inside them are used.
+3. Choose **OpenCode** or **Claude Code**, a folder and a session, or **New session**, and write. **Enter** sends, **Shift+Enter** adds a line. A new session is named after your first message.
 
-- **Through Remote:** off until you tick **Also through Remote**, on the computer itself. Every permission is then answered one at a time (no "Always allow"), and each action is written to the server log, without the text you send.
-- After changing accounts, models or the Store, click **↻** next to **New**: OpenCode reads its config only when it starts.
+- **Permissions**, next to the model: **Ask permissions** (you answer each one), **Accept edits**, **Plan mode** (Claude Code) or **Bypass permissions**. For OpenCode the runner answers in your place.
+- **Claude Code** uses **Your Claude login** or, through the proxy, a model of this app or Autoswitch. Its transcripts are only read; deleting a Claude session only hides it from the list.
+- **Through Remote:** off until you tick **Also through Remote**, on the computer itself. Then there is no "Always allow", **Bypass permissions** only if you also tick that, and each action is written to the server log, without the text you send.
+- After changing accounts, models or the Store, click **Restart OpenCode** at the bottom of the list: OpenCode reads its config only when it starts.
 - Avoid writing to a session that is working in another window at the same time.
-- Not yet: OpenCode installed only on Windows (the runner runs where `och` runs), and Claude Code in the chat.
+- Not yet: OpenCode or Claude Code installed only on Windows (the runner runs where `och` runs).
 
 ## 🤖 Claude Code
 

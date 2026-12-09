@@ -19,7 +19,7 @@ from app.services.office_hub import Subscriber, sse
 
 KEY = "agents"
 PROTOCOL = 1
-OPS = ("projects", "sessions", "messages", "create", "prompt", "abort", "agents", "models", "permissions", "reply", "reload")
+OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload")
 REPLIES = ("once", "always", "reject")
 MAX_DIRS = 20
 MAX_DIR_LEN = 400
@@ -37,7 +37,7 @@ def load(db: Session, default_dirs: list[str] | None = None) -> dict:
     row = db.get(AppSetting, KEY)
     value = row.value if row is not None and isinstance(row.value, dict) else {}
     dirs = value.get("allowed_dirs")
-    return {"remote": bool(value.get("remote", False)),
+    return {"remote": bool(value.get("remote", False)), "remote_bypass": bool(value.get("remote_bypass", False)),
             "allowed_dirs": list(dirs) if isinstance(dirs, list) else list(default_dirs or [])}
 
 
@@ -46,7 +46,7 @@ def save(db: Session, cfg: dict) -> None:
     if row is None:
         row = AppSetting(key=KEY, value={})
         db.add(row)
-    row.value = {"remote": bool(cfg["remote"]), "allowed_dirs": list(cfg["allowed_dirs"])}
+    row.value = {"remote": bool(cfg["remote"]), "remote_bypass": bool(cfg.get("remote_bypass")), "allowed_dirs": list(cfg["allowed_dirs"])}
     db.flush()
 
 

@@ -98,3 +98,28 @@ export function toolLabel(part: Part): string {
 
 /** The text a person reads in a message: its text parts, without the ones OpenCode adds by itself. */
 export const visibleText = (m: Message) => m.parts.filter((x) => x.type === 'text' && !x.synthetic).map((x) => x.text ?? '').join('')
+
+export type Client = 'opencode' | 'claude'
+export type Mode = 'ask' | 'acceptEdits' | 'bypass' | 'plan'
+export const MODE_LABEL: Record<Mode, string> = { ask: 'Ask permissions', acceptEdits: 'Accept edits', plan: 'Plan mode', bypass: 'Bypass permissions' }
+/** Plan mode is Claude Code's; OpenCode has its own "plan" agent instead. */
+export const modesFor = (client: Client, bypass: boolean): Mode[] =>
+  (['ask', 'acceptEdits', ...(client === 'claude' ? ['plan'] : []), ...(bypass ? ['bypass'] : [])] as Mode[])
+
+/** A title that names what the first message asks for, until the app gives a better one. */
+export function titleFrom(text: string): string {
+  let t = text.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/`/g, '').replace(/\s+/g, ' ').trim()
+  t = t.split(/(?<=[.?!])\s|\n/)[0] ?? t
+  const filler = /^(hi|hello|hey|hola|buenas|please|pls|por favor|can you|could you|would you|i want you to|i need you to|i would like you to|i want to|i need to|let's|lets|help me|puedes|podrías|podrias|quiero que|necesito que|me gustaría que|me gustaria que|ayúdame a|ayudame a|vamos a)[\s,:!-]+/i
+  for (let i = 0; i < 4; i++) {
+    const before = t
+    t = t.replace(/^[¿¡]+/, '').replace(filler, '')
+    if (t === before) break
+  }
+  t = t.replace(/[\s,.;:!?-]+$/, '')
+  if (t.length > 60) t = `${t.slice(0, 60).replace(/\s+\S*$/, '')}…`
+  return t ? t[0].toUpperCase() + t.slice(1) : 'New session'
+}
+
+/** A title the chat may replace: empty, or the placeholder OpenCode gives a new session. */
+export const placeholderTitle = (title: string | null | undefined) => !title || /^New session( - \d{4}-\d\d-\d\dT[\d:.]+Z)?$/.test(title)

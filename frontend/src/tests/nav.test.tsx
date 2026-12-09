@@ -12,7 +12,7 @@ describe('grouped menu', () => {
     for (const key of ['summary', 'office', 'accounts', 'models', 'usage', 'claude', 'codex', 'store', 'installed', 'remote', 'settings', 'guides', 'notifications', 'errors']) {
       expect(PAGE_KEYS, key).toContain(key)
     }
-    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Agents', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
+    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Chat', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
     expect([groupOf('models').label, groupOf('installed').label, groupOf('remote').label, groupOf('guides').label, groupOf('errors').label, groupOf('codex').label])
       .toEqual(['Accounts', 'Store', 'Settings', 'Guides', 'Logs', 'Claude & Codex'])
   })
@@ -55,7 +55,7 @@ describe('in the app', () => {
     render(<App />)
     const menu = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(menu).getAllByRole('link').map((a) => a.textContent?.replace(/\d+|Experimental/g, '').trim()))
-      .toEqual(['Overview', 'Office', 'Agents', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
+      .toEqual(['Overview', 'Office', 'Chat', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
     expect(within(menu).getByRole('link', { name: 'Accounts' }).getAttribute('aria-current')).toBe('page')   // Models lives under it
     const tabs = screen.getByRole('navigation', { name: 'Accounts sections' })
     expect(within(tabs).getByRole('link', { name: 'Models' }).getAttribute('aria-current')).toBe('page')

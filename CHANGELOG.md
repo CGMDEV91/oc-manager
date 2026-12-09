@@ -2,6 +2,16 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.17.0 - Chat: Claude Code, permission modes and a full-screen chat
+
+- The **Agents** page is now **Chat**, and it uses the whole window: sessions on the left, the conversation in one column in the middle and the message box at the bottom, like OpenCode, in the dashboard's colours. Replies show as formatted text (headings, lists, code); tools and thinking fold away.
+- **Enter** sends and **Shift+Enter** starts a new line. A new session is named after what your first message asks for. The session list shows only the names, with a dot while one is working.
+- **Claude Code in the chat.** Switch between **OpenCode** and **Claude Code** at the top of the list: your Claude Code sessions of that folder, picked up where you left them, or a new one. Choose **Your Claude login** (your own plan, as in the terminal), a model of this app or **Autoswitch**, and one of your agents or the Store's.
+- **Permission modes**, next to the model: **Ask permissions**, **Accept edits**, **Plan mode** (Claude Code) and **Bypass permissions**. They work for OpenCode too: the runner answers for you. Through Remote, bypass is offered only if you allow it in the chat's access settings, on the computer.
+- **Delete sessions** with the bin next to each one. OpenCode sessions are deleted; Claude Code sessions only leave the list, Claude Code keeps its own file.
+- **On a phone** the open chat covers the whole screen, with a back button to the folder and its sessions.
+- Access settings and help moved to the gear and the ⓘ at the top of the list. **Restart OpenCode** is at the bottom.
+
 ## 0.16.0 - Agents: chat with OpenCode from the dashboard (experimental)
 
 - New **Agents** page: chat with OpenCode on your computer from the dashboard. Pick up a session you started in the terminal or the desktop app, or start a new one, with your agents and your models (Autoswitch too). Replies, tools and the permissions the agent asks for show up live.

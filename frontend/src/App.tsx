@@ -25,7 +25,7 @@ import { api, ApiError, setUnauthorizedHandler } from './services/api'
 const PAGES = {
   summary: { label: 'Overview', icon: 'overview', component: Summary },
   office: { label: 'Office', icon: 'office', component: Office },
-  agents: { label: 'Agents', icon: 'chat', component: Agents },
+  agents: { label: 'Chat', icon: 'chat', component: Agents },
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   usage: { label: 'Usage', icon: 'usage', component: Usage },
@@ -213,7 +213,8 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
               </button>
             </div>
           </header>
-          <div key={page} className="mx-auto max-w-[1280px]"><PageTabs page={page} remote={remote} /><PageGuard><Current /></PageGuard></div>
+          {/* The chat uses all the room there is; the other pages keep a readable width. */}
+          <div key={page} className={page === 'agents' ? '' : 'mx-auto max-w-[1280px]'}><PageTabs page={page} remote={remote} /><PageGuard><Current /></PageGuard></div>
         </main>
       </div>
       </CrumbProvider>

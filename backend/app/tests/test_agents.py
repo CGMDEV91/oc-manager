@@ -144,7 +144,7 @@ def test_a_whole_turn_through_a_fake_runner(client):
         runner = welcome["id"]
 
         def fake_runner():
-            for _ in range(3):
+            for _ in range(4):
                 req = json.loads(ws.receive_text())
                 seen.append(req)
                 ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": {"echo": req["op"]}}))
@@ -157,10 +157,62 @@ def test_a_whole_turn_through_a_fake_runner(client):
         assert r.status_code == 403   # never "always" through Remote
         r = client.post(f"/api/agents/{runner}/permissions/per_x1", headers=REMOTE, json={"directory": "/home/me/code", "reply": "once"})
         assert r.status_code == 200
+        r = client.patch(f"/api/agents/{runner}/sessions/ses_abc", headers=ADMIN, json={"directory": "/home/me/code", "title": "Fix the login"})
+        assert r.status_code == 200
         r = client.get(f"/api/agents/{runner}/agents", params={"directory": "/home/me/code"}, headers=ADMIN)
         assert r.json() == {"echo": "agents"}
         thread.join(5)
-    assert [s["op"] for s in seen] == ["prompt", "reply", "agents"]
-    assert seen[0]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "text": "hello", "agent": "build",
+    assert [s["op"] for s in seen] == ["prompt", "reply", "rename", "agents"]
+    assert seen[0]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "text": "hello", "agent": "build", "client": "opencode",
                                "model": {"providerID": "fam-autoswitch", "modelID": "och-autoswitch"}}
     assert client.get("/api/agents/runners", headers=ADMIN).json() == {"runners": []}
+
+
+CLAUDE_SESSION = "11111111-2222-3333-4444-555555555555"
+
+
+def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True})
+    client.put("/api/settings", headers=ADMIN, json={"auto_switch_free": True})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 5:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":   # a "config" frame after the settings change
+                    continue
+                seen.append(req)
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": {"ok": True}}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        where = {"directory": "/home/me/code", "client": "claude"}
+        # A Claude session id is a UUID; an OpenCode id there is refused before reaching the runner.
+        assert client.post(f"/api/agents/{runner}/sessions/ses_abc/prompt", headers=ADMIN, json={**where, "text": "hi"}).status_code == 422
+        r = client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
+                        json={**where, "text": "hi", "model": "och-autoswitch", "mode": "acceptEdits", "agent": "reviewer"})
+        assert r.status_code == 202, r.text
+        r = client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN, json={**where, "text": "hi", "model": "nope"})
+        assert r.status_code == 422   # not a model enabled for Claude Code
+        # Bypass through Remote only after the person allows it on the computer.
+        assert client.patch(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}", headers=REMOTE, json={**where, "mode": "bypass"}).status_code == 403
+        assert client.put("/api/agents/settings", headers=REMOTE, json={"remote_bypass": True}).status_code == 403
+        client.put("/api/agents/settings", headers=ADMIN, json={"remote_bypass": True})
+        assert client.patch(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}", headers=REMOTE, json={**where, "mode": "bypass"}).status_code == 200
+        assert client.patch(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}", headers=ADMIN, json={**where, "mode": "yolo"}).status_code == 422
+        r = client.delete(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}", params=where, headers=ADMIN)
+        assert r.status_code == 200
+        r = client.delete(f"/api/agents/{runner}/sessions/ses_abc", params={"directory": "/home/me/code"}, headers=REMOTE)
+        assert r.status_code == 200
+        r = client.post(f"/api/agents/{runner}/sessions", headers=ADMIN, json=where)
+        assert r.status_code == 200
+        models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
+        assert [m["id"] for m in models["providers"][0]["models"]][:2] == ["", "och-autoswitch"]
+        thread.join(5)
+    assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create"]
+    assert seen[0]["args"] == {"directory": "/home/me/code", "session": CLAUDE_SESSION, "text": "hi", "client": "claude", "agent": "reviewer",
+                               "mode": "acceptEdits", "claude_model": {"id": "och-autoswitch", "context": 128000}}
+    assert seen[1]["args"]["mode"] == "bypass"
+    assert seen[3]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "client": "opencode"}

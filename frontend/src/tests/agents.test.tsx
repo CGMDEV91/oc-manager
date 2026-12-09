@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Agents, { PermissionCard, type AgentSettings } from '../pages/Agents'
-import { applyEvent, emptyChat, toolLabel, visibleText, type ChatState } from '../services/agentChat'
+import { blocks } from '../components/markdown'
+import Agents, { Composer, PermissionCard, type AgentSettings } from '../pages/Agents'
+import { applyEvent, emptyChat, modesFor, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
 
 const S = 'ses_one'
 const ev = (type: string, properties: unknown) => ({ type, properties })
@@ -44,12 +45,56 @@ describe('chat state from OpenCode events', () => {
   })
 })
 
-const RUNNER = { id: '0123abcd', machine: 'wsl', client: 'opencode', versions: { opencode: '1.19.6' }, since: 0, server: true }
+describe('session titles and modes', () => {
+  it('names a session after what the first message asks', () => {
+    expect(titleFrom('Hola, ¿puedes arreglar el login que falla en Safari? Gracias')).toBe('Arreglar el login que falla en Safari')
+    expect(titleFrom('please add dark mode to the settings page')).toBe('Add dark mode to the settings page')
+    expect(titleFrom('puedes revisar el README y corregir las erratas')).toBe('Revisar el README y corregir las erratas')
+    expect(titleFrom('```js\nconsole.log(1)\n```\nwhy does this print 1')).toBe('Why does this print 1')
+    expect(titleFrom('a'.repeat(30) + ' ' + 'b'.repeat(40))).toBe('A' + 'a'.repeat(29) + '…')
+    expect(titleFrom('   ')).toBe('New session')
+  })
+
+  it('replaces only placeholder titles', () => {
+    expect(placeholderTitle('')).toBe(true)
+    expect(placeholderTitle('New session - 2026-11-24T15:10:55.513Z')).toBe(true)
+    expect(placeholderTitle('Fix the build')).toBe(false)
+  })
+
+  it('offers plan only for Claude Code and bypass only when allowed', () => {
+    expect(modesFor('opencode', true)).toEqual(['ask', 'acceptEdits', 'bypass'])
+    expect(modesFor('claude', false)).toEqual(['ask', 'acceptEdits', 'plan'])
+  })
+})
+
+describe('markdown', () => {
+  it('splits a reply into blocks, keeping code as it is', () => {
+    const b = blocks('# Plan\n\nSome **bold** text\nsame paragraph\n\n- one\n- two\n\n```ts\nconst a = 1\n\nconst b = 2\n```\n> quoted\n\n1. first')
+    expect(b.map((x) => x.t)).toEqual(['h', 'p', 'list', 'code', 'quote', 'list'])
+    expect(b[3]).toEqual({ t: 'code', lang: 'ts', text: 'const a = 1\n\nconst b = 2' })
+  })
+})
+
+describe('composer keys', () => {
+  it('Enter sends, Shift+Enter does not', () => {
+    const onSend = vi.fn()
+    render(<Composer value="hello" onChange={() => {}} onSend={onSend} onStop={() => {}} busy={false} disabled={false} />)
+    const box = screen.getByLabelText('Message')
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+    expect(onSend).not.toHaveBeenCalled()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+})
+
+const RUNNER = { id: '0123abcd', machine: 'wsl', client: 'opencode', versions: { opencode: '1.19.6', claude: '2.1.340' }, since: 0, server: true }
 let settings: AgentSettings
 let calls: { path: string; method: string; body: any }[]
+let sessions: { id: string; title: string; directory: string; updated: number; status: string }[]
 
 beforeEach(() => {
-  settings = { remote: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
+  settings = { remote: false, remote_bypass: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
+  sessions = [{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }]
   calls = []
   vi.stubGlobal('confirm', () => true)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
@@ -60,9 +105,10 @@ beforeEach(() => {
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
     if (path.startsWith('/agents/settings')) return json(settings)
     if (path.includes('/projects')) return json([{ id: 'p', worktree: '/home/me/code/app' }])
-    if (path.includes('/sessions?')) return json([{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }])
+    if (method === 'POST' && path.endsWith('/sessions')) return json({ id: 'ses_new' })
+    if (path.includes('/sessions?')) return json(sessions)
     if (path.includes('/messages')) return json([{ info: { id: 'msg_a', sessionID: S, role: 'assistant', agent: 'build', time: { created: 1 } },
-      parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier answer' }] }])
+      parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**' }] }])
     if (path.includes('/permissions?')) return json([{ id: 'per_9', sessionID: S, permission: 'edit', patterns: ['src/app.ts'] }])
     if (path.includes('/agents?')) return json([{ name: 'build', description: '', mode: 'primary' }])
     if (path.includes('/models?')) return json({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] }] })
@@ -74,27 +120,53 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Agents page', () => {
-  it('opens a session, shows its pending permission and sends a message', async () => {
+describe('Chat page', () => {
+  it('lists sessions without times, opens one with its permission and sends with Enter', async () => {
     render(<Agents />)
-    fireEvent.click(await screen.findByText('Fix the build'))
-    expect(await screen.findByText('Earlier answer')).toBeTruthy()
+    const item = await screen.findByText('Fix the build')
+    expect(within(screen.getByLabelText('Session list')).queryByText(/min|now|\d+ h/)).toBeNull()
+    fireEvent.click(item)
+    expect(await screen.findByText('answer')).toBeTruthy()   // Markdown: **answer** is bold
     expect(screen.getByRole('alertdialog')).toBeTruthy()
     fireEvent.click(screen.getByText('Allow once'))
     await waitFor(() => expect(calls.some((c) => c.path === '/agents/0123abcd/permissions/per_9' && c.body.reply === 'once')).toBe(true))
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'run the tests' } })
-    fireEvent.click(screen.getByText('Send'))
+    fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' })
     await waitFor(() => expect(calls.some((c) => c.path === `/agents/0123abcd/sessions/${S}/prompt`)).toBe(true))
     const sent = calls.find((c) => c.path.endsWith('/prompt'))!
-    expect(sent.body).toEqual({ directory: '/home/me/code', text: 'run the tests', agent: 'build' })
+    expect(sent.body).toEqual({ directory: '/home/me/code', client: 'opencode', text: 'run the tests', agent: 'build', mode: 'ask' })
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)   // it already had a real title
+  })
+
+  it('a new session is created on the first message and named after it', async () => {
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'please add a dark theme' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path === '/agents/0123abcd/sessions/ses_new')).toBe(true))
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ directory: '/home/me/code', client: 'opencode', title: 'Add a dark theme' })
+  })
+
+  it('deletes a session after asking', async () => {
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    fireEvent.click(screen.getByLabelText('Delete Fix the build'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path.startsWith(`/agents/0123abcd/sessions/${S}?`))).toBe(true))
+  })
+
+  it('switches to Claude Code sessions', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Claude Code' }))
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/sessions?') && c.path.includes('client=claude'))).toBe(true))
   })
 
   it('through Remote with the switch off, it says so and shows no chat', async () => {
     settings = { ...settings, from_remote: true, remote: false }
     render(<Agents />)
-    expect(await screen.findByText('Off through Remote')).toBeTruthy()
-    expect(screen.queryByText('Access')).toBeNull()
-    expect(screen.queryByText('Sessions')).toBeNull()
+    expect(await screen.findByText(/works only on the computer itself/)).toBeTruthy()
+    expect(screen.queryByLabelText('Session list')).toBeNull()
+    expect(screen.queryByLabelText('Access settings')).toBeNull()
   })
 
   it('without a runner, it tells how to start one', async () => {

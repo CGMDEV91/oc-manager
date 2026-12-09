@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ClaudeSessions, MODES, UUID } from './och-runner-claude.mjs'
 import { withLegacy } from './och-migration.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,6 +17,7 @@ export const PROTOCOL = 1
 export const MACHINE = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac'
   : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
 const SESSION_ID = /^ses_[A-Za-z0-9]{1,64}$/
+const EDIT_PERMISSIONS = new Set(['edit', 'write', 'patch', 'multiedit'])
 const PERMISSION_ID = /^per_[A-Za-z0-9]{1,64}$/
 export const EVENT_TYPES = new Set(['message.updated', 'message.removed', 'message.part.updated', 'message.part.removed',
   'message.part.delta', 'session.created', 'session.updated', 'session.deleted', 'session.status', 'session.idle',
@@ -45,7 +47,7 @@ export class OpError extends Error {
 
 // ------------------------------------------------------------------ OpenCode HTTP (1.x API)
 /** The operations the dashboard may ask for, on top of `fetchJson(method, route, body)` of one OpenCode server. */
-export function operations(fetchJson, allowedDirs, reload) {
+export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map()) {
   const folder = (args) => {
     if (!inside(args?.directory, allowedDirs())) throw new OpError(403, 'That folder is not one of the allowed folders.')
     return args.directory
@@ -59,6 +61,17 @@ export function operations(fetchJson, allowedDirs, reload) {
     if (!inside(info?.directory, allowedDirs())) throw new OpError(403, 'That session belongs to a folder that is not allowed.')
     return dir
   }
+  const isClaude = (args) => {
+    if (args?.client !== 'claude') return false
+    if (!claude) throw new OpError(404, 'Claude Code is not installed on this computer.')
+    return true
+  }
+  const claudeSession = (args) => {
+    const dir = folder(args)
+    if (!UUID.test(args.session ?? '') || !claude.belongs(dir, args.session)) throw new OpError(404, 'No such Claude Code session in this folder.')
+    return dir
+  }
+  const mode = (value) => (value === undefined ? 'ask' : Object.hasOwn(MODES, value) ? value : (() => { throw new OpError(400, 'Unknown mode.') })())
   return {
     async projects() {
       const list = await fetchJson('GET', '/project')
@@ -66,24 +79,56 @@ export function operations(fetchJson, allowedDirs, reload) {
         .map((p) => ({ id: p.id, worktree: p.worktree, updated: p.time?.updated ?? p.time?.created ?? 0 }))
     },
     async sessions(args) {
+      if (isClaude(args)) return claude.sessions(folder(args))
       const dir = folder(args)
       const [list, status] = await Promise.all([fetchJson('GET', `/session${q(dir, '&roots=true&limit=100')}`),
         fetchJson('GET', `/session/status${q(dir)}`).catch(() => ({}))])
       return (list ?? []).filter((s) => !s.parentID && inside(s.directory, allowedDirs())).map((s) => ({
         id: s.id, title: s.title, directory: s.directory, agent: s.agent ?? null, model: s.model ?? null,
-        created: s.time?.created ?? 0, updated: s.time?.updated ?? 0, status: status?.[s.id]?.type ?? 'idle' }))
+        created: s.time?.created ?? 0, updated: s.time?.updated ?? 0, status: status?.[s.id]?.type ?? 'idle', client: 'opencode', mode: modes.get(s.id) ?? 'ask' }))
     },
     async messages(args) {
+      if (isClaude(args)) return claude.messages(claudeSession(args), args.session)
       const dir = await session(args)
       return fetchJson('GET', `/session/${args.session}/message${q(dir, '&limit=200')}`)
     },
     async create(args) {
+      if (isClaude(args)) return claude.create(folder(args))
       const dir = folder(args)
       return fetchJson('POST', `/session${q(dir)}`, args.title ? { title: String(args.title).slice(0, 120) } : {})
     },
-    async prompt(args) {
+    async rename(args) {
+      const title = typeof args.title === 'string' ? args.title.trim().slice(0, 120) : ''
+      if (!title) throw new OpError(400, 'Empty title.')
+      if (isClaude(args)) { claudeSession(args); claude.rename(args.session, title); return { ok: true } }
       const dir = await session(args)
+      await fetchJson('PATCH', `/session/${args.session}${q(dir)}`, { title })
+      return { ok: true }
+    },
+    async remove(args) {
+      if (isClaude(args)) { claudeSession(args); claude.remove(args.session); return { ok: true } }
+      const dir = await session(args)
+      await fetchJson('DELETE', `/session/${args.session}${q(dir)}`)
+      modes.delete(args.session)
+      return { ok: true }
+    },
+    async mode(args) {
+      const value = mode(args.mode)
+      if (isClaude(args)) { claudeSession(args); claude.mode(args.session, value); return { ok: true } }
+      await session(args)
+      modes.set(args.session, value)
+      return { ok: true }
+    },
+    async prompt(args) {
       if (typeof args.text !== 'string' || !args.text) throw new OpError(400, 'Empty message.')
+      if (isClaude(args)) {
+        const dir = claudeSession(args)
+        const model = args.claude_model?.id ? { id: String(args.claude_model.id), context: Number(args.claude_model.context) || 128000 } : null
+        claude.prompt(dir, args.session, args.text, { mode: mode(args.mode), agent: typeof args.agent === 'string' ? args.agent : null, model })
+        return { ok: true }
+      }
+      const dir = await session(args)
+      if (args.mode !== undefined) modes.set(args.session, mode(args.mode))
       const body = { parts: [{ type: 'text', text: args.text }] }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
@@ -91,11 +136,13 @@ export function operations(fetchJson, allowedDirs, reload) {
       return { ok: true }
     },
     async abort(args) {
+      if (isClaude(args)) { claudeSession(args); claude.abort(args.session); return { ok: true } }
       const dir = await session(args)
       await fetchJson('POST', `/session/${args.session}/abort${q(dir)}`)
       return { ok: true }
     },
     async agents(args) {
+      if (isClaude(args)) return claude.agents(folder(args))
       const list = await fetchJson('GET', `/agent${q(folder(args))}`)
       return (list ?? []).filter((a) => !a.hidden && a.mode !== 'subagent')
         .map((a) => ({ name: a.name, description: a.description ?? '', mode: a.mode }))
@@ -106,17 +153,29 @@ export function operations(fetchJson, allowedDirs, reload) {
         models: Object.values(p.models ?? {}).map((m) => ({ id: m.id, name: m.name ?? m.id })) })) }
     },
     async permissions(args) {
+      if (isClaude(args)) return claude.permissions(folder(args))
       const dir = folder(args)
       return fetchJson('GET', `/permission${q(dir)}`)
     },
     async reply(args) {
       const dir = folder(args)
       if (!PERMISSION_ID.test(args.permission ?? '') || !['once', 'always', 'reject'].includes(args.reply)) throw new OpError(400, 'Bad reply.')
+      if (isClaude(args)) {
+        if (!claude.reply(args.permission, args.reply)) throw new OpError(404, 'That permission request is no longer open.')
+        return { ok: true }
+      }
       await fetchJson('POST', `/permission/${args.permission}/reply${q(dir)}`, { reply: args.reply })
       return { ok: true }
     },
     async reload() { await reload(); return { ok: true } },
   }
+}
+
+/** The reply the runner gives by itself to a permission, from the mode of its session: null means ask the person. */
+export function autoReply(mode, permission) {
+  if (mode === 'bypass') return 'once'
+  if (mode === 'acceptEdits' && EDIT_PERMISSIONS.has(permission)) return 'once'
+  return null
 }
 
 /** Reads a text/event-stream body and calls `onData` with each parsed `data:` JSON. */
@@ -231,9 +290,24 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   let socket = null
   let attempt = 0
   const send = (frame) => { if (socket?.readyState === 1) socket.send(JSON.stringify(frame)) }
-  const versions = { opencode: version(bin) }
+  const claudeBin = process.env.OCH_CLAUDE_BIN || 'claude'
+  const versions = { opencode: version(bin), claude: version(claudeBin) }
   const server = new OpenCodeServer({ bin, onState: (up) => { send({ t: 'server', up }); if (up) pumpEvents() } })
-  const ops = operations((...a) => server.fetchJson(...a), () => allowed, () => server.restart())
+  const claude = versions.claude ? new ClaudeSessions({ bin: claudeBin, dataDir: path.join(ROOT, 'data'), configDir, token,
+    proxyUrl: `http://127.0.0.1:${port}/anthropic`,
+    emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event }) } }) : null
+  const modes = new Map()   // OpenCode session -> mode chosen in the chat
+  const fetchJson = (...a) => server.fetchJson(...a)
+  const ops = operations(fetchJson, () => allowed, () => server.restart(), claude, modes)
+  /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person. */
+  const autoAnswer = (global) => {
+    const ev = global?.payload
+    if (ev?.type !== 'permission.asked' || !inside(global.directory, allowed)) return
+    const reply = autoReply(modes.get(ev.properties?.sessionID), ev.properties?.permission)
+    if (reply && PERMISSION_ID.test(ev.properties?.id ?? '')) {
+      fetchJson('POST', `/permission/${ev.properties.id}/reply?directory=${encodeURIComponent(global.directory)}`, { reply }).catch(() => {})
+    }
+  }
 
   let pumping = false
   async function pumpEvents() {
@@ -244,7 +318,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
         try {
           const res = await fetch(server.url + '/global/event', { headers: { authorization: server.auth, accept: 'text/event-stream' } })
           if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-          await readSse(res.body, (global) => { const frame = forwardable(global, allowed); if (frame) send(frame) })
+          await readSse(res.body, (global) => { const frame = forwardable(global, allowed); if (frame) send(frame); autoAnswer(global) })
         } catch (err) {
           if (server.url) log(`Event stream: ${err.message}`)
         }
@@ -294,7 +368,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
     ws.onerror = () => {}
   }
 
-  const quit = async () => { await server.stop(); process.exit(0) }
+  const quit = async () => { claude?.stopAll(); await server.stop(); process.exit(0) }
   process.on('SIGINT', quit)
   process.on('SIGTERM', quit)
   connect()

@@ -1,24 +1,42 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
+import { Markdown } from '../components/markdown'
+import { Modal } from '../components/modal'
 import { Select, type Option } from '../components/select'
-import { Banner, Card, Empty, ErrorBox, Page } from '../components/ui'
+import { Banner, ErrorBox } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
-import { applyEvent, emptyChat, toolLabel, type ChatState, type Message, type OpenCodeEvent, type Part, type Permission } from '../services/agentChat'
+import {
+  applyEvent, emptyChat, MODE_LABEL, modesFor, placeholderTitle, titleFrom, toolLabel,
+  type ChatState, type Client, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
+} from '../services/agentChat'
 import { api, apiUrl } from '../services/api'
 
 export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean }
-export type AgentSettings = { remote: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[] }
-type Session = { id: string; title: string; directory: string; updated: number; status: string }
+export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[] }
+type Session = { id: string; title: string; directory: string; updated: number; status: string; client?: Client; mode?: Mode }
 type Agent = { name: string; description: string; mode: string }
 type Models = { default: Record<string, string>; providers: { id: string; name: string; models: { id: string; name: string }[] }[] }
 
 const MACHINE: Record<string, string> = { wsl: 'WSL', linux: 'Linux', windows: 'Windows', mac: 'macOS' }
-const ago = (ms: number) => {
-  const s = Math.max(0, (Date.now() - ms) / 1000)
-  return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`
-}
+const CLIENT_LABEL: Record<Client, string> = { opencode: 'OpenCode', claude: 'Claude Code' }
 const short = (dir: string) => dir.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
+const enc = encodeURIComponent
+
+/** Wide screens show the list and the chat side by side; phones show one at a time, the chat on the whole screen. */
+function useWide() {
+  const query = '(min-width: 1024px)'
+  const [wide, setWide] = useState(() => (typeof matchMedia === 'function' ? matchMedia(query).matches : true))
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const m = matchMedia(query)
+    const on = () => setWide(m.matches)
+    m.addEventListener?.('change', on)
+    return () => m.removeEventListener?.('change', on)
+  }, [])
+  return wide
+}
 
 /** The live events of every runner, while the page is open. */
 function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, onRunners: (r: Runner[]) => void, onReload: () => void, enabled: boolean) {
@@ -38,7 +56,8 @@ function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, on
   }, [enabled])
 }
 
-export function FoldersCard({ settings, onSaved }: { settings: AgentSettings; onSaved: () => void }) {
+// ------------------------------------------------------------------ access (only on the computer)
+export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onSaved: () => void }) {
   const [text, setText] = useState(settings.allowed_dirs.join('\n'))
   const [message, setMessage] = useState<string | null>(null)
   useEffect(() => setText(settings.allowed_dirs.join('\n')), [settings.allowed_dirs])
@@ -51,55 +70,55 @@ export function FoldersCard({ settings, onSaved }: { settings: AgentSettings; on
       setMessage(`✕ ${(e as Error).message}`)
     }
   }
-  const [open, setOpen] = useState(settings.allowed_dirs.length === 0)
-  const summary = `${settings.allowed_dirs.length} allowed folder${settings.allowed_dirs.length === 1 ? '' : 's'} · Remote ${settings.remote ? 'on' : 'off'}`
-  if (!open) {
-    return (
-      <Card title="Access" subtitle={summary}
-        action={<button className="btn btn-sm" onClick={() => setOpen(true)}><Icon name="edit" size={12} />Change</button>}>
-        <Banner message={message} onClose={() => setMessage(null)} />
-      </Card>
-    )
-  }
   return (
-    <Card title="Access" subtitle="Only on this computer. The chat can only open the folders listed here, and their subfolders."
-      action={settings.allowed_dirs.length > 0 && <button className="btn btn-sm" onClick={() => setOpen(false)}>Done</button>}>
+    <div className="space-y-3">
       <Banner message={message} onClose={() => setMessage(null)} />
-      <label className="block text-sm" htmlFor="allowed-dirs">Allowed folders, one per line</label>
-      <textarea id="allowed-dirs" className="input mono mt-1 min-h-[84px] w-full" value={text} placeholder="/home/me/code"
-        onChange={(e) => setText(e.target.value)} />
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary" onClick={() => void save({ allowed_dirs: text.split('\n').map((l) => l.trim()).filter(Boolean) }, 'Folders saved.')}>
+      <div>
+        <label className="block text-sm font-medium" htmlFor="allowed-dirs">Allowed folders, one per line</label>
+        <p className="muted text-xs">The chat only opens these folders and the ones inside them.</p>
+        <textarea id="allowed-dirs" className="input mono mt-1 min-h-[96px] w-full" value={text} placeholder="/home/me/code"
+          onChange={(e) => setText(e.target.value)} />
+        <button className="btn btn-primary mt-2" onClick={() => void save({ allowed_dirs: text.split('\n').map((l) => l.trim()).filter(Boolean) }, 'Folders saved.')}>
           <Icon name="check" size={14} />Save folders
         </button>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={settings.remote}
-            onChange={(e) => void save({ remote: e.target.checked }, e.target.checked
-              ? 'The chat now works through Remote too. Every permission is still asked in the chat.'
-              : 'The chat no longer works through Remote.')} />
-          Also through Remote
-        </label>
       </div>
-    </Card>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={settings.remote}
+          onChange={(e) => void save({ remote: e.target.checked }, e.target.checked ? 'The chat now works through Remote too.' : 'The chat no longer works through Remote.')} />
+        <span><b>Also through Remote</b><br /><span className="muted text-xs">Use this chat from the website. Every permission is still yours to answer, one at a time.</span></span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={settings.remote_bypass} disabled={!settings.remote}
+          onChange={(e) => void save({ remote_bypass: e.target.checked }, e.target.checked ? 'Bypass permissions can now be chosen through Remote.' : 'Bypass permissions is only offered on this computer now.')} />
+        <span><b>Allow “Bypass permissions” through Remote</b><br /><span className="muted text-xs">The agent then edits files and runs commands without asking. Leave it off unless you trust every session you open from outside.</span></span>
+      </label>
+    </div>
   )
 }
 
+// ------------------------------------------------------------------ the thread
 function PartView({ part }: { part: Part }) {
-  if (part.type === 'text' && !part.synthetic) return <div className="whitespace-pre-wrap break-words text-sm">{part.text}</div>
+  if (part.type === 'text' && !part.synthetic) return <Markdown text={part.text ?? ''} />
   if (part.type === 'reasoning' && part.text) {
-    return <details className="muted text-xs"><summary className="cursor-pointer">Thinking</summary><div className="whitespace-pre-wrap">{part.text}</div></details>
+    return (
+      <details className="chat-think">
+        <summary>Thinking</summary>
+        <div className="whitespace-pre-wrap">{part.text}</div>
+      </details>
+    )
   }
   if (part.type === 'tool') {
     const status = part.state?.status ?? 'pending'
     const icon = status === 'completed' ? 'check' : status === 'error' ? 'alert' : 'refresh'
+    const color = status === 'error' ? 'var(--bad)' : status === 'completed' ? 'var(--good)' : 'var(--warn)'
     return (
-      <details className="rounded-lg border px-2 py-1 text-xs" style={{ borderColor: 'var(--border)' }}>
-        <summary className="flex cursor-pointer items-center gap-1.5">
-          <Icon name={icon} size={12} style={{ color: status === 'error' ? 'var(--bad)' : status === 'completed' ? 'var(--good)' : 'var(--warn)' }} />
-          <span className="mono truncate">{toolLabel(part)}</span><span className="muted">{status}</span>
+      <details className="chat-tool">
+        <summary>
+          <Icon name={icon} size={12} style={{ color, flex: 'none' }} className={status === 'running' || status === 'pending' ? 'spin' : ''} />
+          <span className="mono truncate">{toolLabel(part)}</span>
         </summary>
-        {part.state?.input != null && <pre className="mono mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{JSON.stringify(part.state.input, null, 2).slice(0, 4000)}</pre>}
-        {(part.state?.output || part.state?.error) && <pre className="mono mt-1 max-h-64 overflow-auto whitespace-pre-wrap">{String(part.state.output ?? part.state.error).slice(0, 8000)}</pre>}
+        {part.state?.input != null && <pre className="mono">{JSON.stringify(part.state.input, null, 2).slice(0, 4000)}</pre>}
+        {(part.state?.output || part.state?.error) && <pre className="mono">{String(part.state.output ?? part.state.error).slice(0, 8000)}</pre>}
       </details>
     )
   }
@@ -111,16 +130,22 @@ function MessageView({ message }: { message: Message }) {
   const user = message.info.role === 'user'
   const parts = message.parts.filter((p) => !['step-start', 'step-finish', 'snapshot', 'patch'].includes(p.type))
   if (!parts.length && !message.info.error) return null
-  return (
-    <div className={`flex ${user ? 'justify-end' : 'justify-start'}`}>
-      <div className="max-w-[92%] space-y-1.5 rounded-xl px-3 py-2"
-        style={{ background: user ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : 'var(--surface-2)', border: '1px solid var(--border)' }}>
-        {!user && message.info.agent && <div className="muted text-[11px]">{message.info.agent}{message.info.modelID ? ` · ${message.info.modelID}` : ''}</div>}
-        {parts.map((p) => <PartView key={p.id} part={p} />)}
-        {message.info.error && message.info.error.name !== 'MessageAbortedError' && (
-          <div className="text-xs" style={{ color: 'var(--bad)' }}>{message.info.error.data?.message ?? message.info.error.name}</div>
-        )}
+  if (user) {
+    return (
+      <div className="flex justify-end">
+        <div className="chat-user">{parts.map((p) => (p.type === 'text' ? <div key={p.id} className="whitespace-pre-wrap break-words">{p.text}</div> : <PartView key={p.id} part={p} />))}</div>
       </div>
+    )
+  }
+  return (
+    <div className="chat-agent">
+      {(message.info.agent || message.info.modelID) && (
+        <div className="chat-meta">{[message.info.agent, message.info.modelID].filter(Boolean).join(' · ')}</div>
+      )}
+      {parts.map((p) => <PartView key={p.id} part={p} />)}
+      {message.info.error && message.info.error.name !== 'MessageAbortedError' && (
+        <div className="text-xs" style={{ color: 'var(--bad)' }}>{message.info.error.data?.message ?? message.info.error.name}</div>
+      )}
     </div>
   )
 }
@@ -128,10 +153,10 @@ function MessageView({ message }: { message: Message }) {
 export function PermissionCard({ permission, remote, onReply }: { permission: Permission; remote: boolean; onReply: (reply: 'once' | 'always' | 'reject') => void }) {
   const patterns = permission.patterns?.filter(Boolean) ?? []
   return (
-    <div role="alertdialog" aria-label="Permission request" className="card space-y-2" style={{ borderColor: 'color-mix(in srgb, var(--warn) 55%, transparent)' }}>
+    <div role="alertdialog" aria-label="Permission request" className="chat-permission">
       <div className="flex items-center gap-2 text-sm"><Icon name="lock" size={14} style={{ color: 'var(--warn)' }} />
         The agent asks to use <b>{permission.permission}</b></div>
-      {patterns.length > 0 && <pre className="mono max-h-32 overflow-auto whitespace-pre-wrap">{patterns.join('\n')}</pre>}
+      {patterns.length > 0 && <pre className="mono">{patterns.join('\n')}</pre>}
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-primary btn-sm" onClick={() => onReply('once')}>Allow once</button>
         {!remote && <button className="btn btn-sm" onClick={() => onReply('always')}>Always allow</button>}
@@ -141,28 +166,81 @@ export function PermissionCard({ permission, remote, onReply }: { permission: Pe
   )
 }
 
+/** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. */
+export function Composer({ value, onChange, onSend, onStop, busy, disabled, children }: {
+  value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean; children?: ReactNode
+}) {
+  const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
+  }, [value])
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      if (value.trim() && !disabled) onSend()
+    }
+  }
+  return (
+    <div className="chat-composer">
+      <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask the agent…  (Enter to send, Shift+Enter for a new line)"
+        value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled} />
+      <div className="chat-tools">
+        <div className="chat-picks">{children}</div>
+        {busy
+          ? <button className="chat-send chat-stop" aria-label="Stop" onClick={onStop}><Icon name="x" size={16} /></button>
+          : <button className="chat-send" aria-label="Send" disabled={!value.trim() || disabled} onClick={onSend}><Icon name="forward" size={16} /></button>}
+      </div>
+    </div>
+  )
+}
+
+/** On a phone the open chat covers the whole screen, above the dashboard. */
+function FullScreen({ on, children }: { on: boolean; children: ReactNode }) {
+  useEffect(() => {
+    if (!on) return
+    const before = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    return () => { document.documentElement.style.overflow = before }
+  }, [on])
+  return on ? createPortal(<div className="chat-fullscreen">{children}</div>, document.body) : <>{children}</>
+}
+
+// ------------------------------------------------------------------ the page
 export default function Agents() {
   const { data: settings, error, reload } = useLoad<AgentSettings>('/agents/settings', 15000)
+  const wide = useWide()
   const [runners, setRunners] = useState<Runner[] | null>(null)
   const [runner, setRunner] = useState('')
+  const [client, setClient] = useState<Client>('opencode')
   const [dir, setDir] = useState('')
   const [projects, setProjects] = useState<string[]>([])
   const [sessions, setSessions] = useState<Session[]>([])
   const [chat, setChat] = useState<ChatState>(emptyChat())
+  const [open, setOpen] = useState(false)          // a chat is shown (phones: on the whole screen)
   const [agents, setAgents] = useState<Agent[]>([])
   const [models, setModels] = useState<Models | null>(null)
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
+  const [mode, setMode] = useState<Mode>('ask')
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'access' | 'help' | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const titled = useRef(new Set<string>())
 
   const blocked = !!settings && settings.from_remote && !settings.remote
   const list = runners ?? settings?.runners ?? []
   useEffect(() => { if (!list.some((r) => r.id === runner)) setRunner(list[0]?.id ?? '') }, [list, runner])
   const current = list.find((r) => r.id === runner)
+  const hasClaude = Boolean(current?.versions.claude)
+  useEffect(() => { if (client === 'claude' && current && !hasClaude) setClient('opencode') }, [client, current, hasClaude])
+  const ready = !!current && (client === 'claude' || current.server)
   const base = `/agents/${runner}`
   const fail = (e: unknown) => setMessage(`✕ ${(e as Error).message}`)
+  const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
 
   const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...projects])], [settings?.allowed_dirs, projects])
   useEffect(() => { if (!folders.includes(dir)) setDir(folders[0] ?? '') }, [folders, dir])
@@ -173,28 +251,30 @@ export default function Agents() {
   }, [runner, base, current?.server])
 
   const loadSessions = useCallback(async () => {
-    if (!runner || !dir || !current?.server) { setSessions([]); return }
-    try { setSessions(await api<Session[]>(`${base}/sessions?directory=${encodeURIComponent(dir)}`)) } catch (e) { fail(e) }
-  }, [runner, dir, base, current?.server])
+    if (!runner || !dir || !ready) { setSessions([]); return }
+    try { setSessions(await api<Session[]>(`${base}/sessions${where()}`)) } catch (e) { fail(e) }
+  }, [runner, dir, base, ready, where])
   useEffect(() => { void loadSessions() }, [loadSessions])
 
   useEffect(() => {
-    if (!runner || !dir || !current?.server) return
-    const q = `?directory=${encodeURIComponent(dir)}`
-    api<Agent[]>(`${base}/agents${q}`).then((a) => { setAgents(a); setAgent((x) => x || a[0]?.name || '') }, () => setAgents([]))
-    api<Models>(`${base}/models${q}`).then(setModels, () => setModels(null))
-  }, [runner, dir, base, current?.server])
+    if (!runner || !dir || !ready) return
+    setAgent('')
+    setModel('')
+    api<Agent[]>(`${base}/agents${where()}`).then((a) => { setAgents(a); setAgent(client === 'opencode' ? a[0]?.name ?? '' : '') }, () => setAgents([]))
+    api<Models>(`${base}/models${where()}`).then(setModels, () => setModels(null))
+  }, [runner, dir, base, ready, client, where])
 
   const openSession = useCallback(async (id: string | null) => {
     setChat(emptyChat(id))
+    setOpen(true)
+    const s = sessions.find((x) => x.id === id)
+    setMode(s?.mode ?? 'ask')
     if (!id) return
     try {
-      const q = `?directory=${encodeURIComponent(dir)}`
-      const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${q}`), api<Permission[]>(`${base}/permissions${q}`)])
-      const s = sessions.find((x) => x.id === id)
+      const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
       setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy', permissions: pending.filter((p) => p.sessionID === id) } : c))
     } catch (e) { fail(e) }
-  }, [base, dir, sessions])
+  }, [base, where, sessions])
 
   const refreshTimer = useRef<ReturnType<typeof setTimeout>>()
   useAgentStream((from, ev) => {
@@ -206,14 +286,23 @@ export default function Agents() {
     }
   }, setRunners, () => void openSession(chat.session), !!settings && !blocked)
 
-  useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }) }, [chat.messages.length, chat.permissions.length])
+  useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }) }, [chat.messages, chat.permissions.length, chat.busy])
 
-  async function newSession() {
-    try {
-      const s = await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir })
-      await loadSessions()
-      await openSession(s.id)
-    } catch (e) { fail(e) }
+  /** Names a session after what its first message asks, unless the app already named it. */
+  async function nameSession(id: string, first: string) {
+    const s = sessions.find((x) => x.id === id)
+    if (titled.current.has(id) || (s && !placeholderTitle(s.title))) return
+    titled.current.add(id)
+    const title = titleFrom(first)
+    setSessions((all) => all.map((x) => (x.id === id ? { ...x, title } : x)))
+    await api(`${base}/sessions/${id}`, 'PATCH', { directory: dir, client, title }).catch(() => undefined)
+  }
+
+  function newSession() {
+    setChat(emptyChat(null))
+    setMode('ask')
+    setText('')
+    setOpen(true)
   }
 
   async function send() {
@@ -221,100 +310,161 @@ export default function Agents() {
     if (!body || !runner || !dir) return
     try {
       let id = chat.session
+      const first = !id || !chat.messages.some((m) => m.info.role === 'user')
       if (!id) {
-        id = (await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir })).id
-        await openSession(id)
+        id = (await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir, client })).id
+        setChat(emptyChat(id))
       }
       const [provider, ...rest] = model.split('/')
       setText('')
       setChat((c) => ({ ...c, busy: true, error: null }))
-      await api(`${base}/sessions/${id}/prompt`, 'POST', { directory: dir, text: body, agent: agent || undefined,
-        ...(model ? { provider, model: rest.join('/') } : {}) })
+      const pick = client === 'claude' ? { model: model || undefined } : model ? { provider, model: rest.join('/') } : {}
+      await api(`${base}/sessions/${id}/prompt`, 'POST', { directory: dir, client, text: body, agent: agent || undefined, mode, ...pick })
+      if (first) await nameSession(id, body)
       void loadSessions()
     } catch (e) { setChat((c) => ({ ...c, busy: false })); fail(e) }
+  }
+
+  async function changeMode(next: Mode) {
+    setMode(next)
+    if (!chat.session) return
+    try { await api(`${base}/sessions/${chat.session}`, 'PATCH', { directory: dir, client, mode: next }) } catch (e) { fail(e) }
+  }
+
+  async function remove(s: Session) {
+    const what = client === 'claude' ? 'Remove this session from the chat? Claude Code keeps its own copy.' : 'Delete this session? It is deleted from OpenCode too.'
+    if (!window.confirm(`${what}\n\n${s.title || 'Untitled'}`)) return
+    try {
+      await api(`${base}/sessions/${s.id}${where()}`, 'DELETE')
+      if (chat.session === s.id) { setChat(emptyChat()); setOpen(false) }
+      await loadSessions()
+    } catch (e) { fail(e) }
   }
 
   const restart = () => {
     if (!window.confirm('Restart OpenCode on this computer? Turns that are running in this chat stop.')) return
     api(`${base}/reload`, 'POST').then(() => setMessage('OpenCode is restarting. It reads your accounts, models and Store again.'), fail)
   }
-  const stop = () => chat.session && api(`${base}/sessions/${chat.session}/abort`, 'POST', { directory: dir }).catch(fail)
-  const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, reply: r })
+  const stop = () => chat.session && api(`${base}/sessions/${chat.session}/abort`, 'POST', { directory: dir, client }).catch(fail)
+  const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, client, reply: r })
     .then(() => setChat((c) => ({ ...c, permissions: c.permissions.filter((x) => x.id !== p.id) })), fail)
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send() } }
 
-  const modelOptions: Option[] = [{ value: '', label: 'Model of the agent' },
-    ...(models?.providers ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.name} · ${m.name}` })))]
-  const agentOptions: Option[] = agents.map((a) => ({ value: a.name, label: a.name }))
+  const modelOptions: Option[] = client === 'claude'
+    ? (models?.providers[0]?.models ?? [{ id: '', name: 'Your Claude login' }]).map((m) => ({ value: m.id, label: m.name }))
+    : [{ value: '', label: 'Model of the agent' }, ...(models?.providers ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.name} · ${m.name}` })))]
+  const agentOptions: Option[] = [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []), ...agents.map((a) => ({ value: a.name, label: a.name }))]
+  const modeOptions: Option[] = modesFor(client, !settings?.from_remote || !!settings?.remote_bypass).map((m) => ({ value: m, label: MODE_LABEL[m] }))
+  const title = sessions.find((s) => s.id === chat.session)?.title || (chat.session ? 'Untitled' : 'New session')
 
-  return (
-    <Page title="Agents" badge="experimental" help={HELP.agents}
-      subtitle="Chat with OpenCode on this computer: pick up a session or start one, from here or through Remote.">
-      <ErrorBox error={error} />
-      <Banner message={message} onClose={() => setMessage(null)} />
-      {blocked && (
-        <Card title="Off through Remote">
-          <p className="text-sm">The chat works only on the computer itself until you tick <b>Also through Remote</b> in this page, there.</p>
-        </Card>
-      )}
-      {settings && !settings.from_remote && <FoldersCard settings={settings} onSaved={() => void reload()} />}
-      {settings && !blocked && list.length === 0 && (
-        <Card><Empty icon="power">No runner connected. On this computer run <code>och runner start</code> (<code>och start</code> starts it too).</Empty></Card>
-      )}
-      {settings && !blocked && list.length > 0 && settings.allowed_dirs.length === 0 && (
-        <Card><Empty icon="lock">Add at least one allowed folder{settings.from_remote ? ' on the computer itself' : ' above'}.</Empty></Card>
-      )}
-      {settings && !blocked && current && folders.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <Card title="Sessions" action={<div className="flex gap-1">
-            <button className="btn btn-sm" title="Restart this computer's OpenCode server so it reads new accounts, models or Store items"
-              aria-label="Restart OpenCode" onClick={() => void restart()} disabled={!current.server}><Icon name="refresh" size={12} /></button>
-            <button className="btn btn-sm" onClick={() => void newSession()} disabled={!current.server}><Icon name="plus" size={12} />New</button>
-          </div>}>
-            <div className="space-y-2">
-              {list.length > 1 && <Select label="Computer" value={runner} onChange={setRunner}
-                options={list.map((r) => ({ value: r.id, label: `${MACHINE[r.machine] ?? r.machine} · OpenCode ${r.versions.opencode ?? ''}` }))} />}
-              <Select label="Folder" value={dir} onChange={(d) => { setDir(d); setChat(emptyChat()) }} options={folders.map((f) => ({ value: f, label: short(f) }))} />
-              {!current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
-              <ul className="max-h-[52vh] space-y-1 overflow-y-auto" aria-label="Sessions">
-                {sessions.map((s) => (
-                  <li key={s.id}>
-                    <button className={`w-full rounded-lg px-2 py-1.5 text-left text-sm ${s.id === chat.session ? 'btn-primary' : 'hover:bg-[var(--surface-2)]'}`}
-                      onClick={() => void openSession(s.id)}>
-                      <div className="truncate">{s.title || 'Untitled'}</div>
-                      <div className={`flex items-center gap-1 text-[11px] ${s.id === chat.session ? 'opacity-80' : 'muted'}`}>{s.status === 'busy' && <span className="dot-live" />}{ago(s.updated)}</div>
-                    </button>
-                  </li>
-                ))}
-                {current.server && sessions.length === 0 && <li className="muted text-xs">No sessions in this folder yet.</li>}
-              </ul>
-            </div>
-          </Card>
-          <Card title={sessions.find((s) => s.id === chat.session)?.title ?? (chat.session ? 'Session' : 'New session')}
-            subtitle={<span className="mono">{dir}</span>}>
-            <div className="flex min-h-[40vh] flex-col gap-3">
-              <div className="max-h-[58vh] flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
-                {chat.messages.map((m) => <MessageView key={m.info.id} message={m} />)}
-                {chat.permissions.map((p) => <PermissionCard key={p.id} permission={p} remote={settings.from_remote} onReply={(r) => void reply(p, r)} />)}
-                {chat.error && <div role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{chat.error}</div>}
-                {chat.busy && <div className="muted flex items-center gap-2 text-xs"><span className="dot-live" />Working…</div>}
-                {!chat.messages.length && !chat.busy && <p className="muted text-sm">Write below to {chat.session ? 'continue this session' : 'start a new session in this folder'}.</p>}
-                <div ref={bottom} />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {agentOptions.length > 0 && <div className="min-w-[140px]"><Select label="Agent" value={agent} onChange={setAgent} options={agentOptions} /></div>}
-                <div className="min-w-[220px] flex-1"><Select label="Model" value={model} onChange={setModel} options={modelOptions} /></div>
-              </div>
-              <textarea className="input min-h-[84px] w-full" aria-label="Message" placeholder="Ask the agent… (Ctrl+Enter to send)"
-                value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} disabled={!current.server} />
-              <div className="flex justify-end gap-2">
-                {chat.busy && <button className="btn btn-danger" onClick={() => void stop()}><Icon name="x" size={14} />Stop</button>}
-                <button className="btn btn-primary" disabled={!text.trim() || !current.server} onClick={() => void send()}><Icon name="forward" size={14} />Send</button>
-              </div>
-            </div>
-          </Card>
+  // -------------------------------------------------- what is drawn
+  if (!settings) return <div className="chat-page"><ErrorBox error={error} /></div>
+  const notice = (icon: 'power' | 'lock', body: ReactNode) => (
+    <div className="chat-empty card"><span className="icon-btn h-10 w-10"><Icon name={icon} /></span><div>{body}</div></div>
+  )
+
+  const sidebar = (
+    <aside className="chat-side card" aria-label="Sessions">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">Chat</h1>
+        <div className="flex gap-1">
+          {!settings.from_remote && <button className="icon-btn h-8 w-8" aria-label="Access settings" title="Access" onClick={() => setDialog('access')}><Icon name="settings" size={15} /></button>}
+          <button className="icon-btn h-8 w-8" aria-label="Help" title="Help" onClick={() => setDialog('help')}><Icon name="info" size={15} /></button>
+        </div>
+      </div>
+      {hasClaude && (
+        <div className="chat-switch" role="tablist" aria-label="App">
+          {(['opencode', 'claude'] as Client[]).map((c) => (
+            <button key={c} role="tab" aria-selected={client === c} className={client === c ? 'on' : ''}
+              onClick={() => { setClient(c); setChat(emptyChat()); setOpen(false) }}>{CLIENT_LABEL[c]}</button>
+          ))}
         </div>
       )}
-    </Page>
+      {list.length > 1 && <Select label="Computer" value={runner} onChange={setRunner}
+        options={list.map((r) => ({ value: r.id, label: `${MACHINE[r.machine] ?? r.machine}` }))} />}
+      {folders.length > 0 && <Select label="Folder" value={dir} onChange={(d) => { setDir(d); setChat(emptyChat()); setOpen(false) }}
+        options={folders.map((f) => ({ value: f, label: short(f) }))} />}
+      <button className="btn btn-primary w-full justify-center" onClick={newSession} disabled={!ready || !dir}><Icon name="plus" size={14} />New session</button>
+      {current && client === 'opencode' && !current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
+      <ul className="chat-sessions" aria-label="Session list">
+        {sessions.map((s) => (
+          <li key={s.id} className={s.id === chat.session ? 'on' : ''}>
+            <button className="chat-session" onClick={() => void openSession(s.id)}>
+              {s.status === 'busy' && <span className="dot-live" aria-label="working" />}
+              <span className="truncate">{s.title || 'Untitled'}</span>
+            </button>
+            <button className="chat-delete" aria-label={`Delete ${s.title || 'session'}`} title="Delete" onClick={() => void remove(s)}><Icon name="trash" size={13} /></button>
+          </li>
+        ))}
+        {ready && dir && sessions.length === 0 && <li className="muted px-2 text-xs">No sessions in this folder yet.</li>}
+      </ul>
+      {current && client === 'opencode' && (
+        <button className="btn btn-ghost btn-sm justify-start" onClick={restart} disabled={!current.server}
+          title="Restart this computer's OpenCode so it reads new accounts, models or Store items"><Icon name="refresh" size={12} />Restart OpenCode</button>
+      )}
+    </aside>
+  )
+
+  const thread = (
+    <section className="chat-main card" aria-label="Chat">
+      <header className="chat-head">
+        {!wide && <button className="icon-btn h-9 w-9" aria-label="Back to sessions" onClick={() => setOpen(false)}><Icon name="back" size={16} /></button>}
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold">{title}</div>
+          <div className="muted mono truncate text-[11px]">{CLIENT_LABEL[client]} · {short(dir)}</div>
+        </div>
+      </header>
+      <div className="chat-scroll" aria-live="polite">
+        <div className="chat-column">
+          {chat.messages.map((m) => <MessageView key={m.info.id} message={m} />)}
+          {chat.permissions.map((p) => <PermissionCard key={p.id} permission={p} remote={settings.from_remote} onReply={(r) => void reply(p, r)} />)}
+          {chat.error && <div role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{chat.error}</div>}
+          {chat.busy && <div className="muted flex items-center gap-2 text-xs"><span className="dot-live" />Working…</div>}
+          {!chat.messages.length && !chat.busy && (
+            <div className="chat-hello">
+              <Icon name="chat" size={28} />
+              <p>{chat.session ? 'Continue this session.' : `Start a new ${CLIENT_LABEL[client]} session in ${short(dir) || 'this folder'}.`}</p>
+            </div>
+          )}
+          <div ref={bottom} />
+        </div>
+      </div>
+      <div className="chat-column chat-bottom">
+        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir}>
+          {agentOptions.length > 0 && <div className="chat-pick"><Select label="Agent" value={agent} onChange={setAgent} options={agentOptions} /></div>}
+          <div className="chat-pick chat-pick-wide"><Select label="Model" value={model} onChange={setModel} options={modelOptions} /></div>
+          <div className={`chat-pick ${mode === 'bypass' ? 'chat-danger' : ''}`}><Select label="Permissions" value={mode} onChange={(m) => void changeMode(m as Mode)} options={modeOptions} /></div>
+        </Composer>
+      </div>
+    </section>
+  )
+
+  return (
+    <div className="chat-page">
+      <ErrorBox error={error} />
+      <Banner message={message} onClose={() => setMessage(null)} />
+      {blocked && notice('lock', <>The chat works only on the computer itself until you tick <b>Also through Remote</b> in its access settings, there.</>)}
+      {!blocked && list.length === 0 && notice('power', <>No runner connected. On this computer run <code>och runner start</code> (<code>och start</code> starts it too).</>)}
+      {!blocked && list.length > 0 && settings.allowed_dirs.length === 0 && (
+        settings.from_remote
+          ? notice('lock', 'Add at least one allowed folder on the computer itself.')
+          : <div className="card mx-auto w-full max-w-xl"><h2 className="card-title mb-3">Which folders may the chat open?</h2><AccessForm settings={settings} onSaved={() => void reload()} /></div>
+      )}
+      {!blocked && current && folders.length > 0 && (
+        <div className="chat-layout">
+          {(wide || !open) && sidebar}
+          {(wide || open) && <FullScreen on={!wide && open}>{thread}</FullScreen>}
+        </div>
+      )}
+      {dialog === 'access' && (
+        <Modal label="Chat access" title="Chat access" subtitle="Only on this computer" onClose={() => setDialog(null)}>
+          <AccessForm settings={settings} onSaved={() => void reload()} />
+        </Modal>
+      )}
+      {dialog === 'help' && (
+        <Modal label="Chat help" title="How the chat works" subtitle="OpenCode and Claude Code on this computer" onClose={() => setDialog(null)}>
+          <div className="help-body">{HELP.agents}</div>
+        </Modal>
+      )}
+    </div>
   )
 }

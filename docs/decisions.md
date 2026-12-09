@@ -548,3 +548,23 @@ is uppercase only.
 - Consequences: the sessions are OpenCode's own (same database as the TUI and Desktop). Claude Code (stream-json with
   `--resume`) and a Windows-side runner are left for later. No new dependency.
 
+## ADR-045: Claude Code in the chat through stream-json, permission modes in the runner
+
+- Context: after ADR-044 the user wants Claude Code in the same chat (own login, this app's models, Autoswitch, Store
+  agents), the bypass / accept-edits modes Claude Code has, also for OpenCode, and deleting sessions.
+- Decision: the runner (`scripts/och-runner-claude.mjs`) starts `claude -p --input-format stream-json --output-format
+  stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode <mode>` with
+  `--session-id` (new) or `--resume` (existing), one process per session, stopped after 10 idle minutes or when the agent
+  or model changes. Permission requests arrive as `control_request can_use_tool` and are shown as chat permissions;
+  modes change live with `set_permission_mode`, Stop sends `interrupt`. Its stream is translated to the same chat events
+  as OpenCode's, so the page has one renderer. Sessions are listed from `~/.claude/projects/<slug>/*.jsonl`, read only;
+  renames and deletions live in `data/claude-chat.json` (titles, hidden), so Claude Code's files are never written.
+  The child gets no inherited `CLAUDE_CODE_*`/`CLAUDECODE` variables (they make a nested run fail with 401); with a
+  model of this app it gets the same environment as `och claude` (`claudeEnv`).
+- OpenCode has no modes in 1.19.6, so the runner emulates them: in bypass it answers "once" to every
+  `permission.asked` of that session, in accept-edits only to edit/write/patch/multiedit. Delete uses OpenCode's own
+  `DELETE /session/{id}`; titles use `PATCH /session/{id}`.
+- Security: `agents.remote_bypass` (off, editable only locally) is required to choose bypass through Remote (403
+  otherwise); "always" stays refused there. Session ids are validated per client (OpenCode `ses_…`, Claude UUID).
+- Consequences: no new dependency; the page became "Chat", full width, with a full-screen view on phones.
+

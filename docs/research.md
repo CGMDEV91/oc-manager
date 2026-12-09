@@ -349,3 +349,18 @@ provider, and a test backend that generated the OpenCode config.
   permission asked, answered once, command run, reply streamed, session back to idle; folder outside the list 403,
   "always" through Remote 403. Not verified: two processes writing the same session at once.
 
+## 10. Claude Code in stream-json for the chat (checked 2026-12-09 with 2.1.340)
+
+- `claude -p --input-format stream-json --output-format stream-json --verbose` keeps reading user messages
+  (`{"type":"user","message":{"role":"user","content":[{"type":"text","text":…}]}}`) on stdin: one process serves many
+  turns. `--include-partial-messages` adds `stream_event` frames (content_block_start/delta/stop) for live text.
+- `--permission-prompt-tool stdio` sends `{"type":"control_request","request_id","request":{"subtype":"can_use_tool",
+  "tool_name","input"}}`; the answer is `{"type":"control_response","response":{"subtype":"success","request_id",
+  "response":{"behavior":"allow","updatedInput":…}|{"behavior":"deny","message":…}}}`.
+- The client may send `control_request` too: `{"subtype":"set_permission_mode","mode":…}` and `{"subtype":"interrupt"}`.
+- Modes: `default` (shown as "manual" by newer builds), `acceptEdits`, `plan`, `bypassPermissions`.
+- Transcripts: `~/.claude/projects/<cwd with every non-alphanumeric char as "-">/<uuid>.jsonl`; useful lines are
+  `user`, `assistant`, `summary`, `custom-title` and `agent-name`. `--session-id <uuid>` creates, `--resume <uuid>` continues.
+- Started from inside another Claude Code session, the inherited `CLAUDE_CODE_*` / `CLAUDECODE` variables make the child
+  fail with 401: strip them.
+
