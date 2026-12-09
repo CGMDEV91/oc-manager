@@ -11,6 +11,7 @@ import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSetting
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { codexHomes, codexOffice, hooksState } from './codex-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { runnerControl } from './och-runner-control.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './och-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 import { OLD_SIGNATURE, SIGNATURE, windowsArgs, wslWindowsCommand } from './windows-command.mjs'
@@ -469,40 +470,15 @@ function afterStart(renamed) {
 
 
 // ---------------------------------------------------------------- Agents runner (scripts/och-runner.mjs)
-const RUNNER_PID = path.join(ROOT, 'data', 'runner.pid')
-const RUNNER_LOG = path.join(ROOT, 'data', 'runner.log')
-const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
-/** The pid of the runner started by och, or null. */
-function runnerPid() {
-  try {
-    const pid = Number(fs.readFileSync(RUNNER_PID, 'utf8'))
-    return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : null
-  } catch { return null }
-}
-/** Starts the runner in the background when OpenCode is installed here. It keeps no state: stopping it is always safe. */
-function runnerStart() {
-  if (runnerPid()) return 'running'
-  if (spawnSync('opencode', ['--version'], { stdio: 'ignore', shell: HOST === 'windows' }).status !== 0) return 'no-opencode'
-  fs.mkdirSync(path.dirname(RUNNER_LOG), { recursive: true })
-  try { if (fs.statSync(RUNNER_LOG).size > 5 * 1024 * 1024) fs.truncateSync(RUNNER_LOG, 0) } catch { /* no log yet */ }
-  const out = fs.openSync(RUNNER_LOG, 'a')
-  const child = spawn(process.execPath, [path.join(ROOT, 'scripts', 'och-runner.mjs')], { cwd: ROOT, detached: true, stdio: ['ignore', out, out], windowsHide: true })
-  child.unref()
-  fs.writeFileSync(RUNNER_PID, String(child.pid))
-  return 'started'
-}
-async function runnerStop() {
-  const pid = runnerPid()
-  if (pid) {
-    process.kill(pid, 'SIGTERM')
-    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r) => setTimeout(r, 100))
-  }
-  fs.rmSync(RUNNER_PID, { force: true })
-  return Boolean(pid)
-}
+const RUNNER = runnerControl(ROOT, HOST)
+const RUNNER_LOG = RUNNER.log
+const runnerPid = RUNNER.pid
+const runnerStart = RUNNER.start
+const runnerStop = RUNNER.stop
 function reportRunner(state) {
   if (state === 'no-opencode') warn('Agents page: OpenCode is not installed here, so no runner was started.')
-  else ok(`Agents runner ${state === 'started' ? 'started' : 'running'} (log ${path.relative(ROOT, RUNNER_LOG)})`)
+  else if (state === 'stopped') return
+  else ok(`Agents runner ${{ started: 'started', restarted: 'restarted on the updated code' }[state] ?? 'running'} (log ${path.relative(ROOT, RUNNER_LOG)})`)
 }
 
 const COMMANDS = {
@@ -525,7 +501,7 @@ const COMMANDS = {
     await offerClaudeOffice()
     await offerCodexOffice()
     rememberApp()
-    reportRunner(runnerStart())
+    reportRunner(await RUNNER.refresh())   // a runner left running on older code is restarted
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
     return 0
@@ -535,10 +511,10 @@ const COMMANDS = {
   runner: ['Agents page runner (started by och start)  start | stop | status | run', async () => {
     const sub = rest[0] || 'status'
     if (sub === 'run') return (await import('./och-runner.mjs')).run()
-    if (sub === 'start') { reportRunner(runnerStart()); return 0 }
+    if (sub === 'start') { reportRunner(await RUNNER.refresh()); return 0 }
     if (sub === 'stop') { ok(await runnerStop() ? 'Agents runner stopped' : 'Agents runner was not running'); return 0 }
     const pid = runnerPid()
-    pid ? ok(`Agents runner running (pid ${pid}, log ${path.relative(ROOT, RUNNER_LOG)})`) : fail(`Agents runner not running (${bold('och runner start')})`)
+    pid ? ok(`Agents runner running (pid ${pid}, log ${path.relative(ROOT, RUNNER_LOG)})${RUNNER.stale() ? yellow(' on older code: och runner start restarts it') : ''}`) : fail(`Agents runner not running (${bold('och runner start')})`)
     return pid ? 0 : 1
   }],
   status: ['Show whether it runs, and each account right now', async () => {
@@ -636,6 +612,7 @@ const COMMANDS = {
       codexOffice('refresh', { host: HOST, root: ROOT })
       await offerClaudeOffice()
       await offerCodexOffice()
+      reportRunner(await RUNNER.refresh({ startIfStopped: false }))   // only a running one, if its code changed
     }
     return code
   }],

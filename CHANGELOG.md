@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.18.1 - The Agents runner follows updates
+
+- **`och start` and `och update` restart the Agents runner when its code changed.** Before, a runner already running kept the old code after an update, so new chat features (like the `/` commands) answered "not found" until `och runner stop` and `och runner start`. A runner on current code is left alone, and `och update` never starts one that was stopped. `och runner status` says when it runs on older code.
+
 ## 0.18.0 - Free models that call tools, a smarter Autoswitch and eight more providers
 
 - **Tool calls written as text are repaired.** Some free models (Qwen, Llama, Kimi, DeepSeek, GLM) sometimes write a tool call as text instead of calling the tool, and OpenCode or Claude Code then stops. When that text is a call to one of the request's tools, it now reaches them as a real call, streamed or not. On by default; **Settings > OpenCode > Repair tool calls written as text** turns it off. Logs counts each repair.
