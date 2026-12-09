@@ -77,7 +77,7 @@ export function Page({ title, subtitle, actions, help, badge, children }: {
       <div className="anim-in flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="gradient-text text-[22px] font-semibold tracking-tight sm:text-[26px]">{title}</h1>
+            <h1 className={`${badge ? '' : 'gradient-text '}text-[22px] font-semibold tracking-tight sm:text-[26px]`} style={badge ? { color: 'var(--ink)' } : undefined}>{title}</h1>
             {badge && <span className="pill-experimental">{badge}</span>}
           </div>
           {subtitle && <p className="muted mt-1 text-[13px]">{subtitle}</p>}
