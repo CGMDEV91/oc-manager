@@ -33,10 +33,10 @@ function Row({ a, onUse }: { a: Alias; onUse: (enabled: boolean) => void }) {
 }
 
 const LAUNCHERS = [
-  { value: 'windows', label: 'Desktop shortcut on Windows (recommended)' },
-  { value: 'terminal', label: 'Command for a Windows terminal' },
-  { value: 'linux', label: 'Command for a Linux or WSL terminal' },
-  { value: 'skill', label: 'Ask another model from your normal Claude' },
+  { value: 'windows', label: '🖥️ Desktop shortcut on Windows' },
+  { value: 'terminal', label: '⌨️ CLI: command for a Windows terminal' },
+  { value: 'linux', label: '⌨️ CLI: command for a Linux or WSL terminal' },
+  { value: 'skill', label: '💬 Ask another model from your normal Claude' },
 ] as const
 type Launcher = typeof LAUNCHERS[number]['value']
 
@@ -107,7 +107,7 @@ export default function ClaudeCode() {
   const { data: settings, reload: reread } = useLoad<{ claude_bridge: boolean; auto_switch_free?: boolean }>('/settings')
   const { data: app } = useLoad<Partial<AppInfo>>('/claude/launcher')
   const [picked, setPicked] = useState('')
-  const [kind, setKind] = useState<Launcher>('windows')
+  const [kind, setKind] = useState<Launcher>('linux')
   const [failed, setFailed] = useState<string | null>(null)
   // OC Manager Autoswitch is one more model to open Claude Code with, while it is on in Settings.
   const autoswitch: Alias[] = settings?.auto_switch_free ? [{
