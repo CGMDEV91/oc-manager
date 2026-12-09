@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.15.2 - Remote connects after the rename
+
+- Fixed: after updating from OC Manager, Remote kept trying the old website and the new one answered "no OpenCode Harbor is online with that token". The old address is now replaced when the server starts too.
+
 ## 0.15.1 - Models grouped by provider
 
 - In OpenCode's `/models` each provider now has its own group named **OCH - <provider>**: **OCH - Gemini**, **OCH - Claude**, **OCH - OpenAI (Codex)**, **OCH - OpenRouter**, **OCH - OpenRouter Free**, **OCH - Groq**, **OCH - Cerebras**, **OCH - Mistral** and **OCH - NVIDIA NIM**.

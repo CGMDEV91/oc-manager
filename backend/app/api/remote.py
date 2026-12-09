@@ -21,14 +21,10 @@ class RemoteUpdate(BaseModel):
     access_key: str | None = Field(None, max_length=200, description="'' removes it")
 
 
-OLD_SITES = ("opencodemanager.dev",)   # the website before the rename to OpenCode Harbor
-
-
 def _relay(cfg: dict, settings: Settings) -> str:
     """The website this dashboard connects to: opencodeharbor.dev, fixed in the dashboard. A different address only
     comes from OCH_REMOTE_RELAY_URL (trying a local copy of the website) or one saved by an older version."""
-    stored = cfg["relay_url"] or ""
-    return settings.remote_relay_url if not stored or any(site in stored for site in OLD_SITES) else stored
+    return remote.effective_relay(cfg["relay_url"], settings.remote_relay_url)
 
 
 def _view(request: Request, settings: Settings, cfg: dict) -> dict:

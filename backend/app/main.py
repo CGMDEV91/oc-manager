@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.remote = remote.RemoteAgent(settings.remote_target, settings.dashboard_host)
         with session_scope() as s:
             cfg = remote.load(s, app.state.cipher)
-        await app.state.remote.apply(cfg["enabled"], cfg["relay_url"] or settings.remote_relay_url, cfg["token"], cfg["access_key"])
+        await app.state.remote.apply(cfg["enabled"], remote.effective_relay(cfg["relay_url"], settings.remote_relay_url), cfg["token"], cfg["access_key"])
         log(logger, logging.INFO, "started", host=settings.host, port=settings.port,
             recovery_interval_s=settings.recovery_interval_s, webhook_enabled=settings.webhook_enabled)
         try:

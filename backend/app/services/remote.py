@@ -44,6 +44,16 @@ def relay_origin(text: str) -> str | None:
     return None
 
 
+OLD_SITES = ("opencodemanager.dev",)   # the website before the rename to OpenCode Harbor
+
+
+def effective_relay(stored: str | None, default: str) -> str:
+    """The website to connect to: the default unless the person saved another address. An address saved for the old
+    website is replaced, on the Remote page and also when the server starts."""
+    stored = stored or ""
+    return default if not stored or any(site in stored for site in OLD_SITES) else stored
+
+
 def agent_url(relay: str) -> str:
     return ("wss" if relay.startswith("https:") else "ws") + relay[relay.index(":"):] + "/__ocm/agent"
 

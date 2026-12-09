@@ -285,3 +285,11 @@ def test_the_website_is_opencodeharbor_dev_and_an_address_saved_for_the_old_site
     assert _relay({"relay_url": ""}, settings) == "https://opencodeharbor.dev"
     assert _relay({"relay_url": "https://opencodemanager.dev"}, settings) == "https://opencodeharbor.dev"
     assert _relay({"relay_url": "http://localhost:8798"}, settings) == "http://localhost:8798"   # a local test website
+
+
+def test_an_address_saved_for_the_old_website_is_replaced_also_at_startup():
+    from app.services.remote import effective_relay
+    new = "https://opencodeharbor.dev"
+    assert effective_relay("https://www.opencodemanager.dev", new) == new
+    assert effective_relay("", new) == new and effective_relay(None, new) == new
+    assert effective_relay("https://my-test.example.com", new) == "https://my-test.example.com"
