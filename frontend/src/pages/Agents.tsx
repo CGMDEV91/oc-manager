@@ -4,14 +4,16 @@ import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Markdown } from '../components/markdown'
 import { Modal } from '../components/modal'
-import { Select, type Option } from '../components/select'
+import { Picker, type PickGroup } from '../components/picker'
+import { Select } from '../components/select'
 import { Banner, ErrorBox } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import {
-  applyEvent, emptyChat, MODE_LABEL, modesFor, placeholderTitle, titleFrom, toolLabel,
+  applyEvent, emptyChat, MODE_HINT, MODE_LABEL, modesFor, placeholderTitle, titleFrom, toolLabel,
   type ChatState, type Client, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
 } from '../services/agentChat'
 import { api, apiUrl } from '../services/api'
+import { ask } from '../components/confirm'
 
 export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean }
 export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[] }
@@ -19,10 +21,35 @@ type Session = { id: string; title: string; directory: string; updated: number; 
 type Agent = { name: string; description: string; mode: string }
 type Models = { default: Record<string, string>; providers: { id: string; name: string; models: { id: string; name: string }[] }[] }
 
+/** OpenCode names a session "New session - <date and time>" until it has a real name: show it without the date. */
+const nameOf = (s: { title: string }) => (placeholderTitle(s.title) ? 'New session' : s.title)
 const MACHINE: Record<string, string> = { wsl: 'WSL', linux: 'Linux', windows: 'Windows', mac: 'macOS' }
 const CLIENT_LABEL: Record<Client, string> = { opencode: 'OpenCode', claude: 'Claude Code' }
 const short = (dir: string) => dir.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
 const enc = encodeURIComponent
+const MODE_SHORT: Record<Mode, string> = { ask: 'Ask', acceptEdits: 'Accept edits', plan: 'Plan', bypass: 'Bypass' }
+const AUTOSWITCH_PROVIDER = 'fam-autoswitch'
+
+/** "Account - Model" names show the model first and the account under it. */
+function splitName(name: string): { label: string; hint?: string } {
+  const i = name.indexOf(' - ')
+  return i > 0 ? { label: name.slice(i + 3), hint: name.slice(0, i) } : { label: name }
+}
+
+/** This app's models first, one group per provider, Autoswitch on top when it is on; then the other providers. */
+export function modelGroups(models: Models | null, client: Client): PickGroup[] {
+  const providers = models?.providers ?? []
+  const ours = (p: Models['providers'][number]) => p.id === AUTOSWITCH_PROVIDER || p.name.startsWith('OCH - ') || p.id === 'claude'
+  const rank = (p: Models['providers'][number]) => (p.id === AUTOSWITCH_PROVIDER ? 0 : p.id === 'claude' ? 1 : ours(p) ? 2 : 3)
+  const sorted = [...providers].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? a.name.localeCompare(b.name) : 0))
+  const groups: PickGroup[] = sorted.map((p) => ({
+    label: p.name,
+    items: p.models.map((m) => ({ value: client === 'claude' ? m.id : `${p.id}/${m.id}`, ...(p.id === AUTOSWITCH_PROVIDER || p.id === 'claude' ? { label: m.name } : splitName(m.name)) })),
+  }))
+  if (client === 'opencode') groups.unshift({ label: '', items: [{ value: '', label: 'Model of the agent', hint: 'What the agent is set to use' }] })
+  if (client === 'claude' && !groups.length) groups.push({ label: 'Claude Code', items: [{ value: '', label: 'Your Claude login' }] })
+  return groups
+}
 
 /** Wide screens show the list and the chat side by side; phones show one at a time, the chat on the whole screen. */
 function useWide() {
@@ -139,9 +166,6 @@ function MessageView({ message }: { message: Message }) {
   }
   return (
     <div className="chat-agent">
-      {(message.info.agent || message.info.modelID) && (
-        <div className="chat-meta">{[message.info.agent, message.info.modelID].filter(Boolean).join(' · ')}</div>
-      )}
       {parts.map((p) => <PartView key={p.id} part={p} />)}
       {message.info.error && message.info.error.name !== 'MessageAbortedError' && (
         <div className="text-xs" style={{ color: 'var(--bad)' }}>{message.info.error.data?.message ?? message.info.error.name}</div>
@@ -185,7 +209,7 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, chil
   }
   return (
     <div className="chat-composer">
-      <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask the agent…  (Enter to send, Shift+Enter for a new line)"
+      <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask anything..." title="Enter sends, Shift+Enter adds a line"
         value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled} />
       <div className="chat-tools">
         <div className="chat-picks">{children}</div>
@@ -228,6 +252,8 @@ export default function Agents() {
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'access' | 'help' | null>(null)
+  const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
+  const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
   const bottom = useRef<HTMLDivElement>(null)
   const titled = useRef(new Set<string>())
 
@@ -292,8 +318,9 @@ export default function Agents() {
   async function nameSession(id: string, first: string) {
     const s = sessions.find((x) => x.id === id)
     if (titled.current.has(id) || (s && !placeholderTitle(s.title))) return
-    titled.current.add(id)
     const title = titleFrom(first)
+    if (placeholderTitle(title) || title === 'New session') return   // "hola" says nothing: the next message names it
+    titled.current.add(id)
     setSessions((all) => all.map((x) => (x.id === id ? { ...x, title } : x)))
     await api(`${base}/sessions/${id}`, 'PATCH', { directory: dir, client, title }).catch(() => undefined)
   }
@@ -310,7 +337,6 @@ export default function Agents() {
     if (!body || !runner || !dir) return
     try {
       let id = chat.session
-      const first = !id || !chat.messages.some((m) => m.info.role === 'user')
       if (!id) {
         id = (await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir, client })).id
         setChat(emptyChat(id))
@@ -320,7 +346,7 @@ export default function Agents() {
       setChat((c) => ({ ...c, busy: true, error: null }))
       const pick = client === 'claude' ? { model: model || undefined } : model ? { provider, model: rest.join('/') } : {}
       await api(`${base}/sessions/${id}/prompt`, 'POST', { directory: dir, client, text: body, agent: agent || undefined, mode, ...pick })
-      if (first) await nameSession(id, body)
+      await nameSession(id, body)   // only while the session still has a placeholder name
       void loadSessions()
     } catch (e) { setChat((c) => ({ ...c, busy: false })); fail(e) }
   }
@@ -332,8 +358,8 @@ export default function Agents() {
   }
 
   async function remove(s: Session) {
-    const what = client === 'claude' ? 'Remove this session from the chat? Claude Code keeps its own copy.' : 'Delete this session? It is deleted from OpenCode too.'
-    if (!window.confirm(`${what}\n\n${s.title || 'Untitled'}`)) return
+    const what = client === 'claude' ? 'It leaves this list. Claude Code keeps its own copy.' : 'It is deleted from OpenCode too, with all its messages.'
+    if (!(await ask({ title: `Delete “${nameOf(s)}”?`, message: what, confirm: 'Delete', danger: true }))) return
     try {
       await api(`${base}/sessions/${s.id}${where()}`, 'DELETE')
       if (chat.session === s.id) { setChat(emptyChat()); setOpen(false) }
@@ -341,20 +367,21 @@ export default function Agents() {
     } catch (e) { fail(e) }
   }
 
-  const restart = () => {
-    if (!window.confirm('Restart OpenCode on this computer? Turns that are running in this chat stop.')) return
+  const restart = async () => {
+    if (!(await ask({ title: 'Restart OpenCode?', message: 'It reads your accounts, models and Store again. Turns that are running in this chat stop.', confirm: 'Restart' }))) return
     api(`${base}/reload`, 'POST').then(() => setMessage('OpenCode is restarting. It reads your accounts, models and Store again.'), fail)
   }
   const stop = () => chat.session && api(`${base}/sessions/${chat.session}/abort`, 'POST', { directory: dir, client }).catch(fail)
   const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, client, reply: r })
     .then(() => setChat((c) => ({ ...c, permissions: c.permissions.filter((x) => x.id !== p.id) })), fail)
 
-  const modelOptions: Option[] = client === 'claude'
-    ? (models?.providers[0]?.models ?? [{ id: '', name: 'Your Claude login' }]).map((m) => ({ value: m.id, label: m.name }))
-    : [{ value: '', label: 'Model of the agent' }, ...(models?.providers ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.name} · ${m.name}` })))]
-  const agentOptions: Option[] = [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []), ...agents.map((a) => ({ value: a.name, label: a.name }))]
-  const modeOptions: Option[] = modesFor(client, !settings?.from_remote || !!settings?.remote_bypass).map((m) => ({ value: m, label: MODE_LABEL[m] }))
-  const title = sessions.find((s) => s.id === chat.session)?.title || (chat.session ? 'Untitled' : 'New session')
+  const modelOptions = modelGroups(models, client)
+  const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
+    ...agents.map((a) => ({ value: a.name, label: a.name, hint: a.description ? a.description.split(/[.\n]/)[0].slice(0, 80) : undefined }))] }]
+  const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, !settings?.from_remote || !!settings?.remote_bypass).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
+  const modelShown = modelOptions.flatMap((g) => g.items).find((i) => i.value === model)
+  const open1 = sessions.find((s) => s.id === chat.session)
+  const title = open1 ? nameOf(open1) : 'New session'
 
   // -------------------------------------------------- what is drawn
   if (!settings) return <div className="chat-page"><ErrorBox error={error} /></div>
@@ -367,6 +394,7 @@ export default function Agents() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Chat</h1>
         <div className="flex gap-1">
+          {wide && <button className="icon-btn h-8 w-8" aria-label="Hide sessions" title="Hide sessions" onClick={() => fold(true)}><Icon name="sidebar" size={15} /></button>}
           {!settings.from_remote && <button className="icon-btn h-8 w-8" aria-label="Access settings" title="Access" onClick={() => setDialog('access')}><Icon name="settings" size={15} /></button>}
           <button className="icon-btn h-8 w-8" aria-label="Help" title="Help" onClick={() => setDialog('help')}><Icon name="info" size={15} /></button>
         </div>
@@ -390,15 +418,15 @@ export default function Agents() {
           <li key={s.id} className={s.id === chat.session ? 'on' : ''}>
             <button className="chat-session" onClick={() => void openSession(s.id)}>
               {s.status === 'busy' && <span className="dot-live" aria-label="working" />}
-              <span className="truncate">{s.title || 'Untitled'}</span>
+              <span className="truncate">{nameOf(s)}</span>
             </button>
-            <button className="chat-delete" aria-label={`Delete ${s.title || 'session'}`} title="Delete" onClick={() => void remove(s)}><Icon name="trash" size={13} /></button>
+            <button className="chat-delete" aria-label={`Delete ${nameOf(s)}`} title="Delete" onClick={() => void remove(s)}><Icon name="trash" size={13} /></button>
           </li>
         ))}
         {ready && dir && sessions.length === 0 && <li className="muted px-2 text-xs">No sessions in this folder yet.</li>}
       </ul>
       {current && client === 'opencode' && (
-        <button className="btn btn-ghost btn-sm justify-start" onClick={restart} disabled={!current.server}
+        <button className="btn btn-ghost btn-sm justify-start" onClick={() => void restart()} disabled={!current.server}
           title="Restart this computer's OpenCode so it reads new accounts, models or Store items"><Icon name="refresh" size={12} />Restart OpenCode</button>
       )}
     </aside>
@@ -408,6 +436,7 @@ export default function Agents() {
     <section className="chat-main card" aria-label="Chat">
       <header className="chat-head">
         {!wide && <button className="icon-btn h-9 w-9" aria-label="Back to sessions" onClick={() => setOpen(false)}><Icon name="back" size={16} /></button>}
+        {wide && folded && <button className="icon-btn h-9 w-9" aria-label="Show sessions" title="Show sessions" onClick={() => fold(false)}><Icon name="sidebar" size={16} /></button>}
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{title}</div>
           <div className="muted mono truncate text-[11px]">{CLIENT_LABEL[client]} · {short(dir)}</div>
@@ -430,9 +459,11 @@ export default function Agents() {
       </div>
       <div className="chat-column chat-bottom">
         <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir}>
-          {agentOptions.length > 0 && <div className="chat-pick"><Select label="Agent" value={agent} onChange={setAgent} options={agentOptions} /></div>}
-          <div className="chat-pick chat-pick-wide"><Select label="Model" value={model} onChange={setModel} options={modelOptions} /></div>
-          <div className={`chat-pick ${mode === 'bypass' ? 'chat-danger' : ''}`}><Select label="Permissions" value={mode} onChange={(m) => void changeMode(m as Mode)} options={modeOptions} /></div>
+          <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />
+          <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
+            display={model ? modelShown?.label : client === 'claude' ? 'Your Claude login' : 'Agent model'} />
+          <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
+            display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
         </Composer>
       </div>
     </section>
@@ -450,8 +481,8 @@ export default function Agents() {
           : <div className="card mx-auto w-full max-w-xl"><h2 className="card-title mb-3">Which folders may the chat open?</h2><AccessForm settings={settings} onSaved={() => void reload()} /></div>
       )}
       {!blocked && current && folders.length > 0 && (
-        <div className="chat-layout">
-          {(wide || !open) && sidebar}
+        <div className={`chat-layout ${wide && folded ? 'chat-folded' : ''}`}>
+          {((wide && !folded) || (!wide && !open)) && sidebar}
           {(wide || open) && <FullScreen on={!wide && open}>{thread}</FullScreen>}
         </div>
       )}

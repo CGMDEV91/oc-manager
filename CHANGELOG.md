@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.17.1 - The app's own confirmations and a clearer model picker
+
+- Every question the app asks before deleting or changing something (accounts, models, bundles, Store items, Remote token, notifications, achievements, chat sessions) now opens in one of the app's own windows instead of the browser's box. Delete buttons are red.
+- **Chat:** the model picker lists this app's models first, one group per provider, with **Autoswitch** on top when it is on, and then the other providers. Each model shows its name first and the account under it, and the list can be searched. Agent, model and permissions are compact chips under the message box; on a phone they share one row and open as a sheet from the bottom, with no sideways scrolling.
+- **Chat:** the session list can be hidden (the panel button at its top) to give the conversation the whole width. Sessions still without a name show "New session", without the date. A greeting such as "hola" no longer names a session: the next message does.
+- **Chat:** the message box says "Ask anything...", and the agent and model are no longer written above each reply.
+
 ## 0.17.0 - Chat: Claude Code, permission modes and a full-screen chat
 
 - The **Agents** page is now **Chat**, and it uses the whole window: sessions on the left, the conversation in one column in the middle and the message box at the bottom, like OpenCode, in the dashboard's colours. Replies show as formatted text (headings, lists, code); tools and thinking fold away.

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { answer } from './answer'
 
 const account = {
   id: 1, provider: 'gemini', display_name: 'Personal', slug: 'personal', key_hint: '…0001', project_id: 'demo-proj-1',
@@ -192,11 +193,9 @@ describe('dashboard', () => {
     expect(screen.getByText('To remove (1)')).toBeTruthy()
     expect(screen.getByText('− Gemini Flash')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: /Name shown/ })).toBeNull()  // the account name is the only name typed
-    const confirm = vi.fn(() => true)
-    vi.stubGlobal('confirm', confirm)
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await answer(true, /Gemini Flash .*cannot be undone/)
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases'))).toHaveLength(2))
-    expect(confirm.mock.calls[0]).toEqual([expect.stringMatching(/^Gemini Flash .*cannot be undone/)])
     expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/api/aliases/1'))).toBe(true)
     const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
     expect(names.sort()).toEqual(['Personal - Gemini 3.5 Flash', 'Personal - Gemini Pro Latest'])

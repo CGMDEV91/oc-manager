@@ -103,6 +103,12 @@ export type Client = 'opencode' | 'claude'
 export type Mode = 'ask' | 'acceptEdits' | 'bypass' | 'plan'
 export const MODE_LABEL: Record<Mode, string> = { ask: 'Ask permissions', acceptEdits: 'Accept edits', plan: 'Plan mode', bypass: 'Bypass permissions' }
 /** Plan mode is Claude Code's; OpenCode has its own "plan" agent instead. */
+export const MODE_HINT: Record<Mode, string> = {
+  ask: 'You answer each permission in the chat',
+  acceptEdits: 'File edits go through, commands are asked',
+  plan: 'It plans and changes nothing',
+  bypass: 'Nothing is asked: edits and commands just run',
+}
 export const modesFor = (client: Client, bypass: boolean): Mode[] =>
   (['ask', 'acceptEdits', ...(client === 'claude' ? ['plan'] : []), ...(bypass ? ['bypass'] : [])] as Mode[])
 

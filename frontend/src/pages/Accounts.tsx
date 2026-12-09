@@ -7,6 +7,7 @@ import { Banner, Card, Empty, ErrorBox, Field, fmtNum, fmtTime, Page, Status } f
 import { Avatar } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
 import { api, COMPAT_PROVIDERS, PROVIDERS, providerLabel, type Account, type Alias, type Limit, type ProviderId, type ProviderModel } from '../services/api'
+import { ask } from '../components/confirm'
 
 const PROJECT_RE = /^(projects\/)?([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/
 
@@ -364,7 +365,7 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!changes) { setError('Tick a model to add it or untick one to remove it.'); return }
-    if (dropping.length && !confirm(`${dropping.map((a) => a.display_name).join(', ')} ${REMOVE_WARNING}`)) return
+    if (dropping.length && !(await ask({ title: `Remove ${dropping.length === 1 ? 'this model' : `${dropping.length} models`}?`, message: `${dropping.map((a) => a.display_name).join(', ')} ${REMOVE_WARNING}`, confirm: 'Remove', danger: true }))) return
     setBusy(true)
     setError(null)
     try {
@@ -448,8 +449,8 @@ export default function Accounts() {
     await api(`/accounts/${a.id}`, 'PATCH', { enabled: !a.enabled })
     return 'Saved. Restart OpenCode to see model changes.'
   })
-  const remove = (a: Account) => {
-    if (!confirm(`Delete ${a.display_name}? Its models are removed from OpenCode and its usage history, errors and limits are deleted too. This cannot be undone.`)) return
+  const remove = async (a: Account) => {
+    if (!(await ask({ title: `Delete ${a.display_name}?`, message: 'Its models are removed from OpenCode and its usage history, errors and limits are deleted too. This cannot be undone.', confirm: 'Delete', danger: true }))) return
     void run(async () => { await api(`/accounts/${a.id}`, 'DELETE'); return 'Account deleted.' })
   }
   const selected = data?.find((a) => a.id === quotaFor)

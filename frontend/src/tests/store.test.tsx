@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Installed from '../pages/Installed'
 import Store from '../pages/Store'
+import { answer } from './answer'
 
 const item = { name: 'com.acme/files', title: 'Acme files', publisher: 'com.acme', description: 'Reads files.', version: '1.0.0', trust: 'verified', category: 'development',
   runs: 'local', needs_key: true, updated_at: '2026-12-01T10:00:00Z', installed: null, risk: 'high' }
@@ -30,8 +31,6 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('store', () => {
   it('reviews before installing: asks for what is missing, then confirms a high risk', async () => {
     const sent = mock()
-    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
-    vi.stubGlobal('confirm', confirm)
     render(<Store />)
     fireEvent.click(screen.getByRole('button', { name: 'MCP servers' }))
     fireEvent.click(await screen.findByRole('button', { name: /Review Acme files/ }))
@@ -43,10 +42,11 @@ describe('store', () => {
     fireEvent.change(screen.getByLabelText(/^FOLDER/), { target: { value: '/srv/data' } })
     await waitFor(() => expect(button.disabled).toBe(false), { timeout: 2000 })
     fireEvent.click(button)
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    await answer(false, /High risk/)
     expect(sent.some((s) => s.body?.accept_risk)).toBe(false)
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
+    await answer(true)
     await waitFor(() => expect(sent.some((s) => s.body?.accept_risk && s.body.values['env:FOLDER'] === '/srv/data')).toBe(true))
   })
 

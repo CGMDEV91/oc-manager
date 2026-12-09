@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Remote, { RemoteState, browserUrl, type RemoteView } from '../pages/Remote'
+import { answer } from './answer'
 
 const TOKEN = 'a'.repeat(43)
 const OFF: RemoteView = {
@@ -10,10 +11,12 @@ const OFF: RemoteView = {
 }
 
 let view: RemoteView
+let current = TOKEN
 let calls: { path: string; method: string; body: any }[]
 
 beforeEach(() => {
   view = { ...OFF }
+  current = TOKEN
   calls = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const path = url.replace('/api', '')
@@ -28,9 +31,10 @@ beforeEach(() => {
     }
     if (path === '/remote/token' && method === 'POST') {
       view = { ...view, tunnel: 'new' }
-      return json({ token: 'b'.repeat(43), ...view })
+      current = 'b'.repeat(43)
+      return json({ token: current, ...view })
     }
-    if (path === '/remote/token') return view.has_token ? json({ token: TOKEN }) : json({ detail: 'No token yet' }, 404)
+    if (path === '/remote/token') return view.has_token ? json({ token: current }) : json({ detail: 'No token yet' }, 404)
     return json(view)
   }))
 })
@@ -58,14 +62,13 @@ describe('the Remote page', () => {
 
   it('asks before making a new token', async () => {
     view = { ...OFF, enabled: true, has_token: true, tunnel: 'ba7816bf8f01', state: 'online', since: new Date().toISOString() }
-    const confirm = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirm)
     render(<Remote />)
     fireEvent.click(await screen.findByRole('button', { name: /New token/ }))
-    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    await answer(false, /Make a new token/)
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
-    confirm.mockReturnValue(true)
+    await waitFor(() => expect((screen.getByRole('button', { name: /New token/ }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: /New token/ }))
+    await answer(true)
     const field = screen.getByLabelText('Remote token') as HTMLInputElement
     await waitFor(() => expect(field.value).toBe('b'.repeat(43)))
     expect(field.type).toBe('text')

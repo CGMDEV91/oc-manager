@@ -5,6 +5,7 @@ import { Card, Empty, ErrorBox, fmtAgo, fmtTime, Page, Segmented, Status } from 
 import { useLoad } from '../hooks/useLoad'
 import { LogNote } from '../components/logTabs'
 import { api, type Notice } from '../services/api'
+import { ask } from '../components/confirm'
 
 export default function Notifications() {
   const [unread, setUnread] = useState(false)
@@ -12,7 +13,7 @@ export default function Notifications() {
   const { data, error, reload } = useLoad<Notice[]>(`/notifications?limit=200&unread=${unread}${level === 'all' ? '' : `&severity=${level}`}`, 15000)
   const post = async (path: string) => { await api(path, 'POST'); await reload() }
   const clear = async () => {
-    if (!confirm('Delete all notifications and reset the error counters and limit history? Successful requests and tokens are kept. This cannot be undone.')) return
+    if (!(await ask({ title: 'Delete all notifications?', message: 'The error counters and the limit history are reset too. Successful requests and tokens are kept. This cannot be undone.', confirm: 'Delete all', danger: true }))) return
     await api('/notifications', 'DELETE')
     await reload()
   }

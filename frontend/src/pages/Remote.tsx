@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../components/icons'
 import { Banner, Card, ErrorBox, Field, Page, fmtAgo } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
+import { ask } from '../components/confirm'
 
 export type RemoteView = {
   enabled: boolean; relay_url: string; default_relay_url: string; has_access_key: boolean; has_token: boolean
@@ -61,7 +62,7 @@ export default function Remote() {
     return enabled ? 'Remote access is on. Copy the token and paste it on the website.' : 'Remote access is off. The website can no longer reach this dashboard.'
   })
   const renew = () => run(async () => {
-    if (!window.confirm('Make a new token? The current one stops working and anyone connected with it is signed out of the website.')) return null
+    if (!(await ask({ title: 'Make a new token?', message: 'The current one stops working and anyone connected with it is signed out of the website.', confirm: 'Make a new token', danger: true }))) return null
     const r = await api<{ token: string }>('/remote/token', 'POST')
     setToken(r.token)
     setShown(true)

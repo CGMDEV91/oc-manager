@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { REWARDS } from './unlocks'
 import type { Week } from './week'
+import { ask } from '../components/confirm'
 
 export type Achievement = { id: string; title: string; description: string; goal: number; value: number; unlocked_at: string | null }
 export type AgentLevel = { agent: string; xp: number; level: number; floor: number; next: number }
@@ -83,8 +84,8 @@ export function useProgress() {
     return () => clearTimeout(timer)
   }, [fresh])
 
-  const reset = () => {
-    if (!window.confirm('Erase all achievements, levels and counters? This cannot be undone.')) return
+  const reset = async () => {
+    if (!(await ask({ title: 'Erase all progress?', message: 'All achievements, levels and counters are erased. This cannot be undone.', confirm: 'Erase', danger: true }))) return
     api<Progress>('/office/progress', 'DELETE').then((p) => { setError(''); setFresh([]); receive(p) }, () => setError('Could not reset the progress.'))
   }
 

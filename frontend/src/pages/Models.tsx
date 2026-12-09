@@ -4,6 +4,7 @@ import { Icon } from '../components/icons'
 import { Banner, Card, ErrorBox, Field, fmtNum, Page, Status } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
+import { ask } from '../components/confirm'
 
 const STATE = {
   ready: ['Ready', 'var(--ok, #34c77b)'], disabled: ['Disabled', 'var(--muted)'], key_rejected: ['Key rejected', 'var(--bad)'],
@@ -31,8 +32,8 @@ export default function Models() {
     }
   }
   const patch = (a: Alias, body: object) => run(() => api(`/aliases/${a.id}`, 'PATCH', body))
-  const remove = (a: Alias) => {
-    if (!confirm(`Delete ${a.display_name}? It is removed from OpenCode and its usage history, errors and limits are deleted. This cannot be undone. To keep them, use Disable instead.`)) return
+  const remove = async (a: Alias) => {
+    if (!(await ask({ title: `Delete ${a.display_name}?`, message: 'It is removed from OpenCode and its usage history, errors and limits are deleted. This cannot be undone. To keep them, use Disable instead.', confirm: 'Delete', danger: true }))) return
     void run(() => api(`/aliases/${a.id}`, 'DELETE'))
   }
   return (

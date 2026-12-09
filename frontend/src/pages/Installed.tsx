@@ -9,6 +9,7 @@ import { Card, Empty, ErrorBox, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
 import { KINDS, type Installed, type InstalledList } from '../services/store'
+import { ask } from '../components/confirm'
 
 export default function InstalledPage() {
   const { data, error, reload } = useLoad<InstalledList>('/store/installed')
@@ -35,7 +36,7 @@ export default function InstalledPage() {
     } catch (e) { setFailed((e as Error).message) }
   }
   const patch = (i: Installed, body: Partial<Pick<Installed, 'targets' | 'enabled'>>) => run(() => api(`/store/installed/${i.id}`, 'PATCH', body))
-  const remove = (i: Installed) => { if (confirm(`Remove ${i.title}?`)) void run(() => api(`/store/installed/${i.id}`, 'DELETE')) }
+  const remove = async (i: Installed) => { if (await ask({ title: `Remove ${i.title}?`, confirm: 'Remove', danger: true })) void run(() => api(`/store/installed/${i.id}`, 'DELETE')) }
 
   return (
     <Page title="Installed" help={HELP.installed} subtitle="What you added from the Store. Your own configuration files are never changed.">

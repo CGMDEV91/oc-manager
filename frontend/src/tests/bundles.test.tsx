@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChipList, FolderPicker } from '../components/bundles'
 import Installed from '../pages/Installed'
+import { answer } from './answer'
 
 const names = Array.from({ length: 30 }, (_, i) => `agent-${i + 1}`)
 const item = (id: number, kind: 'agent' | 'skill', key: string) => ({ id, kind, key, title: key, general: false, enabled: true, description: `${key} does things` })
@@ -53,7 +54,6 @@ describe('own bundles', () => {
 
   it('shows cards with agents and skills, full details, and installs and deletes', async () => {
     const sent = mock()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Installed />)
     const card = (await screen.findByText('Shop team')).closest('li')!
     expect(within(card).getByText('agent-1')).toBeTruthy()
@@ -67,6 +67,8 @@ describe('own bundles', () => {
     fireEvent.click(within(card).getByRole('button', { name: /Install/ }))
     await waitFor(() => expect(sent.some((s) => s.url.endsWith('/bundles/7/install') && s.method === 'POST')).toBe(true))
     fireEvent.click(within((await screen.findByText('Shop team')).closest('li')!).getByRole('button', { name: /Delete/ }))
+    await answer(true, /Delete the bundle Shop team/)
+    await answer(true, /Also remove/)
     await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url.includes('/bundles/7?remove_items=true'))).toBe(true))
     expect(await screen.findByText('In Shop team')).toBeTruthy()   // the installed skill says where it is used
   })

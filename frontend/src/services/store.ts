@@ -1,4 +1,5 @@
 import { api, ApiError } from './api'
+import { ask } from '../components/confirm'
 
 export type Target = 'opencode' | 'claude-code'
 export const TARGETS: { value: Target; label: string }[] = [{ value: 'opencode', label: 'OpenCode' }, { value: 'claude-code', label: 'Claude Code' }]
@@ -59,7 +60,7 @@ export async function confirmed(path: string, method: string, body: object): Pro
   } catch (e) {
     const reasons = e instanceof ApiError && e.status === 409 ? (e.detail as { reasons?: string[] })?.reasons : undefined
     if (!reasons) throw e
-    if (!confirm(`High risk:\n\n${reasons.join('\n')}\n\nInstall it anyway?`)) return null
+    if (!(await ask({ title: 'High risk: install it anyway?', message: reasons.join('\n'), confirm: 'Install anyway', danger: true }))) return null
     return api<InstalledList>(path, method, { ...body, accept_risk: true })
   }
 }

@@ -369,6 +369,7 @@ The **Chat** page talks to OpenCode or Claude Code on your computer: the same se
 2. With the gear at the top of the list, set the folders the chat may open (one per line). Only those and the folders inside them are used.
 3. Choose **OpenCode** or **Claude Code**, a folder and a session, or **New session**, and write. **Enter** sends, **Shift+Enter** adds a line. A new session is named after your first message.
 
+- **Models**: this app's models come first, grouped by provider, with Autoswitch on top when it is on; type to search. The panel button at the top of the session list hides it.
 - **Permissions**, next to the model: **Ask permissions** (you answer each one), **Accept edits**, **Plan mode** (Claude Code) or **Bypass permissions**. For OpenCode the runner answers in your place.
 - **Claude Code** uses **Your Claude login** or, through the proxy, a model of this app or Autoswitch. Its transcripts are only read; deleting a Claude session only hides it from the list.
 - **Through Remote:** off until you tick **Also through Remote**, on the computer itself. Then there is no "Always allow", **Bypass permissions** only if you also tick that, and each action is written to the server log, without the text you send.

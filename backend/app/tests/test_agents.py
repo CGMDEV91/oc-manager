@@ -209,7 +209,8 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         r = client.post(f"/api/agents/{runner}/sessions", headers=ADMIN, json=where)
         assert r.status_code == 200
         models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
-        assert [m["id"] for m in models["providers"][0]["models"]][:2] == ["", "och-autoswitch"]
+        assert [(g["name"], [m["id"] for m in g["models"]]) for g in models["providers"][:2]] == [
+            ("OpenCode Harbor", ["och-autoswitch"]), ("Claude Code", [""])]
         thread.join(5)
     assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create"]
     assert seen[0]["args"] == {"directory": "/home/me/code", "session": CLAUDE_SESSION, "text": "hi", "client": "claude", "agent": "reviewer",

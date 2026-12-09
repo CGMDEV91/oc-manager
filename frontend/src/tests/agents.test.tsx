@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blocks } from '../components/markdown'
-import Agents, { Composer, PermissionCard, type AgentSettings } from '../pages/Agents'
+import Agents, { Composer, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
 import { applyEvent, emptyChat, modesFor, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
+import { answer } from './answer'
 
 const S = 'ses_one'
 const ev = (type: string, properties: unknown) => ({ type, properties })
@@ -67,6 +68,19 @@ describe('session titles and modes', () => {
   })
 })
 
+describe('model list', () => {
+  it('puts Autoswitch first, then this app by provider, then the rest; the model before the account', () => {
+    const groups = modelGroups({ default: {}, providers: [
+      { id: 'feniks', name: 'Feniks AI', models: [{ id: 'q', name: 'Qwen' }] },
+      { id: 'fam-mistral', name: 'OCH - Mistral', models: [{ id: 'm', name: 'Mistral Free - magistral' }] },
+      { id: 'free-accounts', name: 'OCH - Gemini', models: [{ id: 'g', name: 'Carlos - Gemini 3.6 Flash' }] },
+      { id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'OpenCode Harbor Autoswitch' }] },
+    ] }, 'opencode')
+    expect(groups.map((g) => g.label)).toEqual(['', 'OpenCode Harbor', 'OCH - Gemini', 'OCH - Mistral', 'Feniks AI'])
+    expect(groups[2].items[0]).toEqual({ value: 'free-accounts/g', label: 'Gemini 3.6 Flash', hint: 'Carlos' })
+  })
+})
+
 describe('markdown', () => {
   it('splits a reply into blocks, keeping code as it is', () => {
     const b = blocks('# Plan\n\nSome **bold** text\nsame paragraph\n\n- one\n- two\n\n```ts\nconst a = 1\n\nconst b = 2\n```\n> quoted\n\n1. first')
@@ -96,7 +110,6 @@ beforeEach(() => {
   settings = { remote: false, remote_bypass: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
   sessions = [{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }]
   calls = []
-  vi.stubGlobal('confirm', () => true)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const path = url.replace(/^\/api/, '')
     const method = init?.method ?? 'GET'
@@ -152,6 +165,7 @@ describe('Chat page', () => {
     render(<Agents />)
     await screen.findByText('Fix the build')
     fireEvent.click(screen.getByLabelText('Delete Fix the build'))
+    await answer(true, /Delete “Fix the build”/)
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path.startsWith(`/agents/0123abcd/sessions/${S}?`))).toBe(true))
   })
 

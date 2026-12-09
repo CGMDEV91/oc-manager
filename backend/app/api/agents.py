@@ -26,6 +26,7 @@ from app.security.auth import REMOTE_HEADER, is_remote, require_admin, require_l
 from app.api.models import readiness
 from app.models import ModelAlias
 from app.services import runners as rn
+from app.services import sections
 from app.services.autoswitch import AUTOSWITCH_ID as AUTOSWITCH, AUTOSWITCH_IDS, AUTOSWITCH_NAME
 
 logger = logging.getLogger("och.agents")
@@ -261,13 +262,20 @@ async def agents(request: Request, directory: str, client: str = Query("opencode
 async def models(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                  runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access), db: Session = Depends(get_db),
                  settings: Settings = Depends(get_app_settings)):
-    if client == "claude":   # the person's own login, Autoswitch and the models enabled for Claude Code
-        own = [{"id": "", "name": "Your Claude login"}]
+    if client == "claude":   # Autoswitch first when on, the person's own login, then this app's models by provider
+        groups = []
         if settings.auto_switch_free:
-            own.append({"id": AUTOSWITCH, "name": AUTOSWITCH_NAME})
-        own += [{"id": a.alias_id, "name": a.display_name or a.alias_id}
-                for a in db.scalars(select(ModelAlias).order_by(ModelAlias.alias_id)) if readiness(a, settings)["claude_code"] == "ready"]
-        return {"default": {}, "providers": [{"id": "claude", "name": "Claude Code", "models": own}]}
+            groups.append({"id": sections.AUTOSWITCH.provider_id, "name": sections.AUTOSWITCH.name,
+                           "models": [{"id": AUTOSWITCH, "name": AUTOSWITCH_NAME}]})
+        groups.append({"id": "claude", "name": "Claude Code", "models": [{"id": "", "name": "Your Claude login"}]})
+        by: dict[str, dict] = {}
+        for a in db.scalars(select(ModelAlias).order_by(ModelAlias.display_name, ModelAlias.alias_id)):
+            if readiness(a, settings)["claude_code"] != "ready":
+                continue
+            sec = sections.of_alias(settings, a)
+            by.setdefault(sec.provider_id, {"id": sec.provider_id, "name": sec.name, "models": []})["models"].append(
+                {"id": a.alias_id, "name": a.display_name or a.alias_id})
+        return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"])}
     return await _call(request, runner, "models", {"directory": _folder(cfg, directory)})
 
 

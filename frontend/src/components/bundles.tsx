@@ -9,6 +9,7 @@ import { Icon } from './icons'
 import { Modal } from './modal'
 import { Tag, TargetBoxes } from './store'
 import { Card, Empty, ErrorBox } from './ui'
+import { ask } from './confirm'
 
 const STATUS = { ok: 'Up to date', missing: 'Folder not found', conflict: 'Needs attention' } as const
 const appNames = (targets: Target[]) => TARGETS.filter((t) => targets.includes(t.value)).map((t) => t.label).join(' and ')
@@ -157,7 +158,7 @@ function Projects({ bundle, folder, onChanged }: { bundle: Bundle; folder: strin
     try { onChanged(await addProject(bundle.id, plan!.path)); setPlan(null); setPath('') } catch (e) { setError((e as Error).message) }
   }
   const remove = async (id: number) => {
-    if (!confirm('Take this bundle out of the project? The files it wrote there are deleted.')) return
+    if (!(await ask({ title: 'Take this bundle out of the project?', message: 'The files it wrote there are deleted.', confirm: 'Take it out', danger: true }))) return
     try { onChanged(await removeProject(bundle.id, id)) } catch (e) { setError((e as Error).message) }
   }
   if (!folder) return <p className="muted text-sm">No projects folder is set up, so bundles can only be global. Run <code>och setup</code> and choose the folder that holds your projects.</p>
@@ -259,10 +260,11 @@ export function OwnBundles({ installed, onChanged }: { installed: Installed[]; o
     setBusy(true)
     try { take(await fn()) } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  const remove = (b: Bundle) => {
-    if (!confirm(`Delete the bundle ${b.name}? Its files are taken out of every project. Its agents and skills are kept: the ones not loaded now stay disabled.`)) return
+  const remove = async (b: Bundle) => {
+    if (!(await ask({ title: `Delete the bundle ${b.name}?`, message: 'Its files are taken out of every project. Its agents and skills are kept: the ones not loaded now stay disabled.', confirm: 'Delete', danger: true }))) return
     const only = [...b.agents, ...b.skills].filter((i) => !i.general).length
-    void act(() => deleteBundle(b.id, only > 0 && confirm(`Also remove the ${only} agents and skills that are only used through bundles and in no other bundle?`)))
+    const also = only > 0 && await ask({ title: `Also remove ${only} agents and skills?`, message: 'They are only used through bundles and in no other bundle.', confirm: 'Remove them', cancel: 'Keep them', danger: true })
+    void act(() => deleteBundle(b.id, also))
   }
   const current = editing === 'new' ? null : editing ? data?.bundles.find((b) => b.id === editing.id) ?? editing : null
   return (
