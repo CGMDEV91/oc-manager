@@ -1,4 +1,4 @@
-"""Application settings, read from environment variables (prefix OCM_)."""
+"""Application settings, read from environment variables (prefix OCH_; OCM_ and FAM_ are read too until 1.0)."""
 import os
 from collections.abc import MutableMapping
 from functools import lru_cache
@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OCM_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="OCH_", env_file=".env", extra="ignore")
 
     # Secrets — never logged, never returned by the API.
     master_key: SecretStr = Field(..., description="Fernet key used to encrypt provider credentials")
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     @classmethod
     def _long_status(cls, v: int) -> int:
         if v not in (402, 403, 429):
-            raise ValueError("OCM_LIMIT_ERROR_STATUS_LONG must be 402, 403 or 429")
+            raise ValueError("OCH_LIMIT_ERROR_STATUS_LONG must be 402, 403 or 429")
         return v
 
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -74,9 +74,9 @@ class Settings(BaseSettings):
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"
     opencode_provider_name: str = "Free Accounts"
-    # Variable the generated config reads the proxy token from. `oc-manager start` sets it to the old name when it
+    # Variable the generated config reads the proxy token from. `och start` sets it to the old name when it
     # could not give OpenCode's environment the new one (0.4.0 rename).
-    opencode_token_env: str = "OCM_API_TOKEN"
+    opencode_token_env: str = "OCH_API_TOKEN"
 
     store_prompts: bool = False  # rule 8: prompts are never stored by default
 
@@ -92,30 +92,32 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://127.0.0.1:8788"    # the only origin CORS allows
     session_ttl_s: int = 12 * 3600
     # Host header allow-list (blocks DNS rebinding). The host of public_base_url is added automatically.
-    allowed_hosts: list[str] = ["127.0.0.1", "localhost", "ocm-backend"]
-    dashboard_host: str = "oc-manager.localhost"     # local name of the dashboard, also allowed as Host
+    allowed_hosts: list[str] = ["127.0.0.1", "localhost", "och-backend", "ocm-backend"]
+    dashboard_host: str = "och.localhost"     # local name of the dashboard, also allowed as Host
     cookie_secure: bool = False                       # set true if served over HTTPS
 
     # Remote access (off until turned on in the Remote page).
-    remote_relay_url: str = ""                        # the OC Manager website, prefilled in the Remote page
-    remote_target: str = "http://ocm-frontend:80"     # the dashboard as this container reaches it; never the proxy
+    remote_relay_url: str = "https://opencodeharbor.dev"                        # the OpenCode Harbor website, prefilled in the Remote page
+    remote_target: str = "http://och-frontend:80"     # the dashboard as this container reaches it; never the proxy
 
 
-PREFIX, LEGACY_PREFIX = "OCM_", "FAM_"   # FAM_ was the prefix before 0.4.0
+PREFIX = "OCH_"
+LEGACY_PREFIXES = ("OCM_", "FAM_")   # OCM_ before 0.15.0 (OpenCode Harbor), FAM_ before 0.4.0
 
 
 def apply_legacy_env(environ: MutableMapping[str, str]) -> list[str]:
-    """Each FAM_X without an OCM_X is read as OCM_X, so a .env written before 0.4.0 still works until
-    `oc-manager start` renames it. Returns the names it filled in (not the token variable it chooses)."""
+    """Each OCM_X or FAM_X without an OCH_X is read as OCH_X, so a .env written before the rename still works until
+    `och start` renames it. Returns the names it filled in (not the token variable it chooses)."""
     filled = []
-    for name, value in list(environ.items()):
-        new = PREFIX + name[len(LEGACY_PREFIX):]
-        if name.startswith(LEGACY_PREFIX) and new not in environ:
-            environ[new] = value
-            filled.append(new)
-    # Not renamed yet (an `oc-manager update` run by the old code): OpenCode's environment still has only the old name.
-    if "OCM_API_TOKEN" in filled and "OCM_OPENCODE_TOKEN_ENV" not in environ:
-        environ["OCM_OPENCODE_TOKEN_ENV"] = "FAM_API_TOKEN"
+    for legacy in LEGACY_PREFIXES:          # OCM_ wins over FAM_, as it was the newer name
+        for name, value in list(environ.items()):
+            new = PREFIX + name[len(legacy):]
+            if name.startswith(legacy) and new not in environ:
+                environ[new] = value
+                filled.append(new)
+    # Not renamed yet: OpenCode's environment still has only the old token name.
+    if "OCH_API_TOKEN" in filled and "OCH_OPENCODE_TOKEN_ENV" not in environ:
+        environ["OCH_OPENCODE_TOKEN_ENV"] = "OCM_API_TOKEN" if "OCM_API_TOKEN" in environ else "FAM_API_TOKEN"
     return filled
 
 

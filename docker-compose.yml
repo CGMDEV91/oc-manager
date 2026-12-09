@@ -1,36 +1,36 @@
 # Everything listens on 127.0.0.1 only. Single-user local app: never expose it to other people.
-# FAM_* are the names before 0.4.0: read only until `oc-manager start` renames them in .env (never both are set).
+# OCM_* (before the rename to OpenCode Harbor) and FAM_* (before 0.4.0) are read only until `och start` renames them in .env.
 services:
   backend:
     build: { context: ./backend, target: runtime }
-    image: ocm-backend
-    container_name: ocm-backend
-    user: "${OCM_UID:-${FAM_UID:-1000}}:${OCM_GID:-${FAM_GID:-1000}}"
+    image: och-backend
+    container_name: och-backend
+    user: "${OCH_UID:-${OCM_UID:-${FAM_UID:-1000}}}:${OCH_GID:-${OCM_GID:-${FAM_GID:-1000}}}"
     env_file: .env
     environment:
-      HOME: /home/ocm
-      OCM_HOST: 0.0.0.0          # inside the container; publishing below is loopback only
-      OCM_PORT: "8787"
-      OCM_DB_URL: sqlite:////data/fam.db
+      HOME: /home/och
+      OCH_HOST: 0.0.0.0          # inside the container; publishing below is loopback only
+      OCH_PORT: "8787"
+      OCH_DB_URL: sqlite:////data/fam.db
       # The same folder as seen outside the container: OpenCode loads the installed skills from there.
-      OCM_OPENCODE_HOST_CONFIG_DIR: "${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}/opencode-accounts-manager"
-      OCM_OPENCODE_EXTRA_HOST_CONFIG_DIR: "${OCM_EXTRA_OUT_DIR:-${FAM_EXTRA_OUT_DIR:-}}"
-      OCM_OPENCODE_CONFIG_PATH: /home/ocm/.config/opencode-accounts-manager/opencode.json
-      OCM_OPENCODE_GLOBAL_CONFIG_DIR: /home/ocm/.config/opencode
-      # Second OpenCode install (set by the installer through OCM_EXTRA_OUT_DIR).
-      OCM_OPENCODE_EXTRA_CONFIG_PATH: "${OCM_EXTRA_OUT_DIR:+/config/extra/opencode.json}${FAM_EXTRA_OUT_DIR:+/config/extra/opencode.json}"
-      OCM_OPENCODE_EXTRA_GLOBAL_CONFIG_DIR: "${OCM_EXTRA_OUT_DIR:+/config/extra-global}${FAM_EXTRA_OUT_DIR:+/config/extra-global}"
+      OCH_OPENCODE_HOST_CONFIG_DIR: "${OCH_HOST_CONFIG_DIR:-${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}}/opencode-accounts-manager"
+      OCH_OPENCODE_EXTRA_HOST_CONFIG_DIR: "${OCH_EXTRA_OUT_DIR:-${OCM_EXTRA_OUT_DIR:-${FAM_EXTRA_OUT_DIR:-}}}"
+      OCH_OPENCODE_CONFIG_PATH: /home/och/.config/opencode-accounts-manager/opencode.json
+      OCH_OPENCODE_GLOBAL_CONFIG_DIR: /home/och/.config/opencode
+      # Second OpenCode install (set by the installer through OCH_EXTRA_OUT_DIR).
+      OCH_OPENCODE_EXTRA_CONFIG_PATH: "${OCH_EXTRA_OUT_DIR:+/config/extra/opencode.json}${OCM_EXTRA_OUT_DIR:+/config/extra/opencode.json}${FAM_EXTRA_OUT_DIR:+/config/extra/opencode.json}"
+      OCH_OPENCODE_EXTRA_GLOBAL_CONFIG_DIR: "${OCH_EXTRA_OUT_DIR:+/config/extra-global}${OCM_EXTRA_OUT_DIR:+/config/extra-global}${FAM_EXTRA_OUT_DIR:+/config/extra-global}"
       # Own bundles write agents and skills into projects inside this folder (set by the installer, optional).
-      OCM_PROJECTS_HOST_DIR: "${OCM_PROJECTS_DIR:-${FAM_PROJECTS_DIR:-}}"
-      OCM_PROJECTS_DIR: /projects
+      OCH_PROJECTS_HOST_DIR: "${OCH_PROJECTS_DIR:-${OCM_PROJECTS_DIR:-${FAM_PROJECTS_DIR:-}}}"
+      OCH_PROJECTS_DIR: /projects
     volumes:
       - ./data:/data             # SQLite database (persistent)
-      - ${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}/opencode-accounts-manager:/home/ocm/.config/opencode-accounts-manager
-      - ${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}/opencode:/home/ocm/.config/opencode:ro
-      - ${OCM_EXTRA_OUT_DIR:-${FAM_EXTRA_OUT_DIR:-./data/extra-out}}:/config/extra
-      - ${OCM_EXTRA_GLOBAL_DIR:-${FAM_EXTRA_GLOBAL_DIR:-./data/extra-global}}:/config/extra-global:ro
-      - ${OCM_PROJECTS_DIR:-${FAM_PROJECTS_DIR:-./data/no-projects}}:/projects
-    ports: ["127.0.0.1:${OCM_PORT:-${FAM_PORT:-8787}}:8787"]
+      - ${OCH_HOST_CONFIG_DIR:-${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}}/opencode-accounts-manager:/home/och/.config/opencode-accounts-manager
+      - ${OCH_HOST_CONFIG_DIR:-${OCM_HOST_CONFIG_DIR:-${FAM_HOST_CONFIG_DIR:-${HOME}/.config}}}/opencode:/home/och/.config/opencode:ro
+      - ${OCH_EXTRA_OUT_DIR:-${OCM_EXTRA_OUT_DIR:-${FAM_EXTRA_OUT_DIR:-./data/extra-out}}}:/config/extra
+      - ${OCH_EXTRA_GLOBAL_DIR:-${OCM_EXTRA_GLOBAL_DIR:-${FAM_EXTRA_GLOBAL_DIR:-./data/extra-global}}}:/config/extra-global:ro
+      - ${OCH_PROJECTS_DIR:-${OCM_PROJECTS_DIR:-${FAM_PROJECTS_DIR:-./data/no-projects}}}:/projects
+    ports: ["127.0.0.1:${OCH_PORT:-${OCM_PORT:-${FAM_PORT:-8787}}}:8787"]
     # Lets Remote reach a test copy of the website running on this computer (http://host.docker.internal:8798).
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
@@ -41,26 +41,26 @@ services:
       start_period: 5s
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    # Started by hand with `oc-manager start`, not with the computer; it is restarted only if it crashes.
+    # Started by hand with `och start`, not with the computer; it is restarted only if it crashes.
     restart: on-failure
     logging: { options: { max-size: "10m", max-file: "3" } }
 
   frontend:
     build: ./frontend
-    image: ocm-frontend
-    container_name: ocm-frontend
+    image: och-frontend
+    container_name: och-frontend
     depends_on:
       backend: { condition: service_healthy }
     environment:
       # Local name of the dashboard. *.localhost resolves to this computer in Chrome, Edge and Firefox.
-      OCM_DASHBOARD_HOST: "${OCM_DASHBOARD_HOST:-${FAM_DASHBOARD_HOST:-oc-manager.localhost}}"
-    ports: ["127.0.0.1:${OCM_DASHBOARD_PORT:-${FAM_DASHBOARD_PORT:-8788}}:80"]
+      OCH_DASHBOARD_HOST: "${OCH_DASHBOARD_HOST:-${OCM_DASHBOARD_HOST:-${FAM_DASHBOARD_HOST:-och.localhost}}}"
+    ports: ["127.0.0.1:${OCH_DASHBOARD_PORT:-${OCM_DASHBOARD_PORT:-${FAM_DASHBOARD_PORT:-8788}}}:80"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 15s
       timeout: 5s
       retries: 5
     security_opt: ["no-new-privileges:true"]
-    # Started by hand with `oc-manager start`, not with the computer; it is restarted only if it crashes.
+    # Started by hand with `och start`, not with the computer; it is restarted only if it crashes.
     restart: on-failure
     logging: { options: { max-size: "10m", max-file: "3" } }

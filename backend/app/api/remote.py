@@ -21,10 +21,20 @@ class RemoteUpdate(BaseModel):
     access_key: str | None = Field(None, max_length=200, description="'' removes it")
 
 
+OLD_SITES = ("opencodemanager.dev",)   # the website before the rename to OpenCode Harbor
+
+
+def _relay(cfg: dict, settings: Settings) -> str:
+    """The website this dashboard connects to: opencodeharbor.dev, fixed in the dashboard. A different address only
+    comes from OCH_REMOTE_RELAY_URL (trying a local copy of the website) or one saved by an older version."""
+    stored = cfg["relay_url"] or ""
+    return settings.remote_relay_url if not stored or any(site in stored for site in OLD_SITES) else stored
+
+
 def _view(request: Request, settings: Settings, cfg: dict) -> dict:
     agent: remote.RemoteAgent = request.app.state.remote
     token = cfg["token"]
-    return {"enabled": cfg["enabled"], "relay_url": cfg["relay_url"] or settings.remote_relay_url,
+    return {"enabled": cfg["enabled"], "relay_url": _relay(cfg, settings),
             "default_relay_url": settings.remote_relay_url, "has_access_key": bool(cfg["access_key"]),
             "has_token": p.is_token(token), "tunnel": p.tunnel_id(token) if p.is_token(token) else None, **agent.status()}
 
@@ -35,7 +45,7 @@ async def _sign_out_remote(request: Request) -> None:
 
 
 async def _apply(request: Request, settings: Settings, cfg: dict) -> None:
-    await request.app.state.remote.apply(cfg["enabled"], cfg["relay_url"] or settings.remote_relay_url, cfg["token"], cfg["access_key"])
+    await request.app.state.remote.apply(cfg["enabled"], _relay(cfg, settings), cfg["token"], cfg["access_key"])
 
 
 @router.get("")
@@ -63,8 +73,8 @@ async def update_remote(body: RemoteUpdate, request: Request, db: Session = Depe
         cfg["enabled"] = body.enabled
         if body.enabled and not p.is_token(cfg["token"]):
             cfg["token"] = p.new_token()
-    if cfg["enabled"] and not (cfg["relay_url"] or settings.remote_relay_url):
-        raise HTTPException(422, "Add the address of the OC Manager website first.")
+    if cfg["enabled"] and not _relay(cfg, settings):
+        raise HTTPException(422, "Add the address of the OpenCode Harbor website first.")
     remote.save(db, cipher, cfg)
     if body.enabled is False or before["relay_url"] != cfg["relay_url"]:
         await _sign_out_remote(request)

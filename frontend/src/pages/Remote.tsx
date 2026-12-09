@@ -34,13 +34,11 @@ export const browserUrl = (site: string) => site.replace('://host.docker.interna
 export default function Remote() {
   const [fast, setFast] = useState(false)
   const { data, error, reload } = useLoad<RemoteView>('/remote', fast ? 2000 : 10000)
-  const [address, setAddress] = useState('')
   const [token, setToken] = useState<string | null>(null)
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
-  useEffect(() => { if (data) setAddress((a) => a || data.relay_url) }, [data])
   useEffect(() => { setFast(!!data && data.enabled && data.state !== 'online') }, [data])
   useEffect(() => {
     if (!data?.has_token) { setToken(null); return }
@@ -62,11 +60,6 @@ export default function Remote() {
     await reload()
     return enabled ? 'Remote access is on. Copy the token and paste it on the website.' : 'Remote access is off. The website can no longer reach this dashboard.'
   })
-  const saveSite = () => run(async () => {
-    await api('/remote', 'PUT', { relay_url: address })
-    await reload()
-    return 'Website address saved.'
-  })
   const renew = () => run(async () => {
     if (!window.confirm('Make a new token? The current one stops working and anyone connected with it is signed out of the website.')) return null
     const r = await api<{ token: string }>('/remote/token', 'POST')
@@ -82,33 +75,15 @@ export default function Remote() {
   })
 
   const site = data?.relay_url ?? ''
-  const addressForm = (
-    <>
-      <Field label="Website address">
-        <input className="input" value={address} placeholder="https://" onChange={(e) => setAddress(e.target.value)} />
-      </Field>
-      <button className="btn mt-3" disabled={busy || !address.trim()} onClick={() => void saveSite()}><Icon name="check" size={14} />Save address</button>
-    </>
-  )
   return (
     <Page title="Remote" help={HELP.remote}
-      subtitle="Open this dashboard from anywhere: turn it on, copy the token and paste it on the OC Manager website."
+      subtitle="Open this dashboard from anywhere: turn it on, copy the token and paste it on the OpenCode Harbor website."
       actions={data && (data.enabled
         ? <button className="btn" disabled={busy} onClick={() => void turn(false)}><Icon name="power" size={14} />Turn off</button>
-        : <button className="btn btn-primary" disabled={busy || !site} title={site ? undefined : 'Add the website address first'}
+        : <button className="btn btn-primary" disabled={busy || !site}
           onClick={() => void turn(true)}><Icon name="power" size={14} />Turn on remote access</button>)}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
-      {data && !site && (
-        <Card title="First: where is the OC Manager website?"
-          subtitle="This dashboard connects to it, and you open the website from anywhere to reach this dashboard. Paste its address once.">
-          {addressForm}
-          <p className="muted mt-3 text-xs">
-            Trying it on this computer? Run <span className="mono">npm run relay</span> in the website's folder and use{' '}
-            <span className="mono">http://host.docker.internal:8798</span> here. Then open <span className="mono">http://localhost:8798</span> in the browser.
-          </p>
-        </Card>
-      )}
       {data && site && (
         <>
           <Card title="Status" action={<RemoteState view={data} />}>
@@ -133,11 +108,7 @@ export default function Remote() {
             </Card>
           )}
 
-          <details className="card">
-            <summary className="cursor-pointer text-sm font-semibold">Website address</summary>
-            <p className="muted mb-3 mt-1 text-xs">Now {site}. Change it only if you use another OC Manager website.</p>
-            {addressForm}
-          </details>
+          <p className="muted text-xs">Website: <span className="mono">{site}</span> (fixed: this dashboard always connects to the OpenCode Harbor website).</p>
         </>
       )}
     </Page>

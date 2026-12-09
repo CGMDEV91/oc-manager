@@ -2,7 +2,7 @@
 
 Nothing is stored until the user installs it. What is installed goes to folders of this app only: OpenCode finds
 the skills through `skills.paths` and the agents through its generated config, Claude Code loads a plugin folder
-passed by `oc-manager claude`. Nothing downloaded is ever run here.
+passed by `och claude`. Nothing downloaded is ever run here.
 """
 import asyncio
 import base64
@@ -31,7 +31,7 @@ PAGE = 20
 TREE_TTL_S = 1800   # GitHub allows about 60 listings an hour without an account
 MAX_FILES, MAX_FILE, MAX_TOTAL = 80, 512 * 1024, 2 * 1024 * 1024
 SKILL_DIR, PLUGIN_DIR = "opencode-skills", "claude-plugin"
-PLUGIN_NAME = "oc-manager-store"
+PLUGIN_NAME = "och-store"
 BUILT_IN_AGENTS = {"build", "plan", "general", "explore", "title", "summary", "compaction"}
 SCRIPTS = (".py", ".sh", ".bash", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1", ".bat", ".cmd", ".exe")
 
@@ -44,7 +44,7 @@ _HIGH = (
     (re.compile(r"(curl|wget)[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|base64\s+(-d|--decode)[^\n]*\|\s*(ba)?sh\b"),
      "downloads or decodes something and runs it"),
     (re.compile(r"(^|\s)!`[^`\n]+`", re.M), "has a command that Claude Code runs as soon as it is loaded (!`...`)"),
-    (re.compile(r"~/\.ssh|id_rsa|\.aws/credentials|(OCM|FAM)_(API|ADMIN|MASTER)"), "mentions private keys or credentials"),
+    (re.compile(r"~/\.ssh|id_rsa|\.aws/credentials|(OCH|OCM|FAM)_(API|ADMIN|MASTER)"), "mentions private keys or credentials"),
 )
 _ENV_READ = re.compile(r"""(?:os\.environ(?:\.get)?[\[(]\s*['"]|os\.getenv\(\s*['"]|process\.env\.)([A-Z][A-Z0-9_]{2,63})"""
                        r"""|\$\{?([A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET|URL|ID))\b""")

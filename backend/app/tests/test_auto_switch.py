@@ -1,11 +1,11 @@
-"""OC Manager Autoswitch: a virtual model that uses the free accounts one after another, only while it is on."""
+"""OpenCode Harbor Autoswitch: a virtual model that uses the free accounts one after another, only while it is on."""
 import httpx
 
 from app.tests.conftest import ADMIN, KEY_PAID, KEY_PERSONAL, KEY_WORK, PROXY, fixture, make_account, make_alias
 from app.tests.test_proxy import events, ok_body
 
 MSG = {"messages": [{"role": "user", "content": "hi"}]}
-AUTO = {"model": "ocm-autoswitch", **MSG}
+AUTO = {"model": "och-autoswitch", **MSG}
 URL = "/autoswitch/v1/chat/completions"
 
 
@@ -34,7 +34,7 @@ def test_the_models_of_each_account_never_jump_even_when_it_is_on(client, two_ac
     turn(client)
     route = limited_then_ok(gemini)
     r = client.post("/v1/chat/completions", headers=PROXY, json={"model": "gemini-flash-personal", **MSG})
-    assert r.status_code != 200 and route.call_count == 1 and "x-ocm-routed-via" not in r.headers
+    assert r.status_code != 200 and route.call_count == 1 and "x-och-routed-via" not in r.headers
 
 
 def test_a_limited_free_account_passes_the_request_to_the_next_one(client, two_accounts, gemini):
@@ -42,7 +42,7 @@ def test_a_limited_free_account_passes_the_request_to_the_next_one(client, two_a
     route = limited_then_ok(gemini)
     r = client.post(URL, headers=PROXY, json=AUTO)
     assert r.status_code == 200 and r.json()["choices"][0]["message"]["content"] == "from the other account"
-    assert "Work" in r.headers["x-ocm-routed-via"]
+    assert "Work" in r.headers["x-och-routed-via"]
     assert [KEY_PERSONAL in c.request.headers["authorization"] for c in route.calls] == [True, False]
     p, t = two_accounts   # Usage tells the truth: the failure on the first account, the success on the second
     rows = events()
@@ -99,7 +99,7 @@ def test_an_error_that_would_repeat_is_not_switched(client, two_accounts, gemini
 
 
 def test_claude_code_uses_it_through_the_messages_route(client, two_accounts, gemini):
-    body = {"model": "ocm-autoswitch", "max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
+    body = {"model": "och-autoswitch", "max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
     off = client.post("/anthropic/v1/messages", headers=PROXY, json=body)
     assert off.status_code == 403 and off.json()["error"]["type"] == "permission_error"
     turn(client)
@@ -112,8 +112,8 @@ def test_claude_code_uses_it_through_the_messages_route(client, two_accounts, ge
 def test_opencode_gets_its_own_section_with_the_virtual_model(client, two_accounts):
     cfg = client.get("/api/opencode/preview", headers=ADMIN).json()["config"]
     sec = cfg["provider"]["fam-autoswitch"]
-    assert sec["name"] == "OC Manager Autoswitch" and sec["options"]["baseURL"].endswith("/autoswitch/v1")
-    assert list(sec["models"]) == ["ocm-autoswitch"]
+    assert sec["name"] == "OpenCode Harbor Autoswitch" and sec["options"]["baseURL"].endswith("/autoswitch/v1")
+    assert list(sec["models"]) == ["och-autoswitch"]
 
 
 def test_signatures_of_a_tool_call_follow_the_conversation_to_the_other_account():
@@ -138,3 +138,12 @@ def test_the_person_chooses_which_accounts_take_part_and_in_which_order(client, 
     assert KEY_PERSONAL in route.calls[1].request.headers["authorization"]   # Work is out
     client.put("/api/settings", headers=ADMIN, json={"autoswitch_excluded": [t["id"], p["id"]]})
     assert client.post(URL, headers=PROXY, json=AUTO).json()["error"]["code"] == "no_free_account"
+
+
+def test_the_model_id_from_before_the_rename_still_works(client, two_accounts, gemini):
+    turn(client)
+    limited_then_ok(gemini)
+    old = {"model": "ocm-autoswitch", **MSG}
+    assert client.post(URL, headers=PROXY, json=old).status_code == 200
+    body = {"model": "ocm-autoswitch", "max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
+    assert client.post("/anthropic/v1/messages", headers=PROXY, json=body).status_code == 200

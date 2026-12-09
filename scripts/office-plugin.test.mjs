@@ -8,8 +8,8 @@ const SECRET = 'SECRET refactor /home/someone/project'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function start({ reply = () => new Response('{}'), env = {}, url = URL_, input = {}, pingMs } = {}) {
-  process.env.OCM_API_TOKEN = 'test-token'
-  for (const k of ['OCM_OFFICE', 'FAM_OFFICE', 'FAM_API_TOKEN']) delete process.env[k]
+  process.env.OCH_API_TOKEN = 'test-token'
+  for (const k of ['OCH_OFFICE', 'OCM_OFFICE', 'OCM_API_TOKEN', 'FAM_OFFICE', 'FAM_API_TOKEN']) delete process.env[k]
   Object.assign(process.env, env)
   const requests = []
   globalThis.fetch = async (target, init) => { requests.push({ target, init, body: JSON.parse(init.body) }); return reply() }
@@ -175,16 +175,24 @@ test('late updates of a finished turn do not keep a session alive', async () => 
 })
 
 test('does nothing when switched off, without a token or for another computer', async () => {
-  assert.deepEqual((await start({ env: { OCM_OFFICE: 'off' } })).hooks, {})
-  assert.deepEqual((await start({ env: { OCM_API_TOKEN: '' } })).hooks, {})
+  assert.deepEqual((await start({ env: { OCH_OFFICE: 'off' } })).hooks, {})
+  assert.deepEqual((await start({ env: { OCH_API_TOKEN: '' } })).hooks, {})
   assert.deepEqual((await start({ url: 'http://example.com/office/events' })).hooks, {})
   assert.deepEqual((await start({ url: 'not a url' })).hooks, {})
 })
 
 test('an OpenCode started with the names from before 0.4.0 still reports, and FAM_OFFICE=off still switches it off', async () => {
-  const legacy = await start({ env: { OCM_API_TOKEN: '', FAM_API_TOKEN: 'old-token' } })
+  const legacy = await start({ env: { OCH_API_TOKEN: '', FAM_API_TOKEN: 'old-token' } })
   assert.notDeepEqual(legacy.hooks, {})
   delete process.env.FAM_API_TOKEN
   assert.deepEqual((await start({ env: { FAM_OFFICE: 'off' } })).hooks, {})
   delete process.env.FAM_OFFICE
+})
+
+test('an OpenCode started before the rename to OpenCode Harbor (OCM_ names) still reports, and OCM_OFFICE=off still switches it off', async () => {
+  const legacy = await start({ env: { OCH_API_TOKEN: '', OCM_API_TOKEN: 'ocm-token' } })
+  assert.notDeepEqual(legacy.hooks, {})
+  delete process.env.OCM_API_TOKEN
+  assert.deepEqual((await start({ env: { OCM_OFFICE: 'off' } })).hooks, {})
+  delete process.env.OCM_OFFICE
 })

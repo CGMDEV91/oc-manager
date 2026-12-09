@@ -1,4 +1,4 @@
-"""Remote access: an outgoing WebSocket from here to the relay of the OC Manager website. The relay passes the
+"""Remote access: an outgoing WebSocket from here to the relay of the OpenCode Harbor website. The relay passes the
 requests of a browser that holds the token; they are answered by the dashboard on this computer (nginx, which also
 serves /api). Nothing listens for incoming connections, and only the dashboard is reachable, never the model proxy.
 
@@ -22,7 +22,7 @@ from app.models.settings import AppSetting
 from app.security.crypto import CredentialCipher, CryptoError
 from app.services import remote_protocol as p
 
-logger = logging.getLogger("ocm.remote")
+logger = logging.getLogger("och.remote")
 KEY = "remote"
 HEARTBEAT_S = 25
 SILENCE_S = 60
@@ -52,13 +52,13 @@ def local_headers(pairs, host: str) -> dict[str, str]:
     """What the dashboard receives: it only answers to its own name, so Host and Origin are its own."""
     out: dict[str, str] = {}
     for name, value in p.forwardable(pairs):
-        if name in ("referer", "accept-encoding", "x-ocm-remote"):
+        if name in ("referer", "accept-encoding", "x-och-remote"):
             continue
         v = f"http://{host}" if name == "origin" else value
         out[name] = f"{out[name]}{'; ' if name == 'cookie' else ', '}{v}" if name in out else v
     out["host"] = host
     out["accept-encoding"] = "identity"   # bytes pass through as they are
-    out["x-ocm-remote"] = "1"             # the dashboard treats it as remote: no Remote page, sessions of their own
+    out["x-och-remote"] = "1"             # the dashboard treats it as remote: no Remote page, sessions of their own
     return out
 
 
@@ -151,7 +151,7 @@ class RemoteAgent:
 
     async def _run(self, relay: str, token: str, key: str | None) -> None:
         attempt = 0
-        headers = {"authorization": f"Bearer {token}", **({"x-ocm-key": key} if key else {})}
+        headers = {"authorization": f"Bearer {token}", **({"x-och-key": key} if key else {})}
         while True:
             wait = backoff(attempt)
             try:

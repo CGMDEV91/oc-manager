@@ -74,7 +74,7 @@ def test_project_bundle_writes_only_there_and_cleans_up(app_client, projects, se
 
     app_client.post(f"/api/bundles/{b['id']}/uninstall", headers=ADMIN)
     assert not (shop / ".opencode").exists() and not (shop / ".claude").exists()
-    assert "oc-manager" not in (shop / ".git/info/exclude").read_text()
+    assert "och" not in (shop / ".git/info/exclude").read_text()
 
 
 def test_global_bundle_loads_everywhere(app_client, settings):
@@ -100,7 +100,7 @@ def test_files_not_written_here_are_never_touched(app_client, projects):
     assert preview["conflicts"] == [".claude/agents/reviewer.md"]
     app_client.post(f"/api/bundles/{b['id']}/projects", json={"path": "shop", "confirm": True}, headers=ADMIN)
     project = app_client.post(f"/api/bundles/{b['id']}/install", headers=ADMIN).json()["bundles"][0]["projects"][0]
-    assert project["status"] == "conflict" and "not from OC Manager" in project["problems"][0]
+    assert project["status"] == "conflict" and "not from OpenCode Harbor" in project["problems"][0]
     assert (shop / ".claude/agents/reviewer.md").read_text() == "mine"
     # A written file edited by hand is not deleted either.
     (shop / ".opencode/agents/reviewer.md").write_text("edited")

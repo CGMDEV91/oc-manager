@@ -53,10 +53,10 @@ const pref = {
   set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v) } catch { /* ignore */ } },
 }
 function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => (new URLSearchParams(location.search).get('theme') as Theme) || (pref.get('ocm-theme') as Theme) || 'dark')
+  const [theme, setTheme] = useState<Theme>(() => (new URLSearchParams(location.search).get('theme') as Theme) || (pref.get('och-theme') as Theme) || 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    pref.set('ocm-theme', theme)
+    pref.set('och-theme', theme)
   }, [theme])
   return [theme, () => setTheme(theme === 'dark' ? 'light' : 'dark')]
 }
@@ -77,7 +77,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
       <div className="flex shrink-0 items-center gap-3 px-1.5 pb-4 pt-1">
         <Logo />
         {!collapsed && (
-          <div className="text-[14px] font-semibold leading-tight">OpenCode Manager</div>
+          <div className="text-[14px] font-semibold leading-tight">OpenCode Harbor</div>
         )}
       </div>
       {/* Only the menu scrolls on short screens; the padding keeps room for the active marker. */}
@@ -106,7 +106,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
         {!collapsed && (
           <div className="rounded-xl border border-[var(--border)] p-3 text-xs [@media(max-height:760px)]:hidden" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent)' }}>
             <div className="mb-1 flex items-center gap-1.5 font-semibold"><Icon name="shield" size={14} /> You stay in control</div>
-            <div className="muted">Your models never switch accounts. Only OC Manager Autoswitch does, when you turn it on and pick it, and never onto a paid account.</div>
+            <div className="muted">Your models never switch accounts. Only OpenCode Harbor Autoswitch does, when you turn it on and pick it, and never onto a paid account.</div>
           </div>
         )}
         <div className={`flex items-center gap-2 rounded-xl p-1.5 ${collapsed ? 'flex-col' : ''}`}>
@@ -128,7 +128,7 @@ export default function App() {
   const [setupRequired, setSetupRequired] = useState(false)
   const [page, setPage] = useState<PageKey>(pageFromHash)
   const [theme, toggleTheme] = useTheme()
-  const [collapsed, setCollapsed] = useState(() => pref.get('ocm-sidebar') === 'collapsed')
+  const [collapsed, setCollapsed] = useState(() => pref.get('och-sidebar') === 'collapsed')
   const [drawer, setDrawer] = useState(false)
   const [remote, setRemote] = useState(false)   // opened through the website, from outside the computer
 
@@ -152,7 +152,7 @@ export default function App() {
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
   }, [check])
-  useEffect(() => { pref.set('ocm-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
+  useEffect(() => { pref.set('och-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
 
   if (user === undefined) return <><Backdrop /><div className="relative grid min-h-screen place-items-center"><Logo size={44} /></div></>
   if (user === null) return <><Backdrop />{remote && <RemoteConnection />}<Login setupRequired={setupRequired} remote={remote} onLogin={check} /></>

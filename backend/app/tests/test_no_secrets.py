@@ -43,7 +43,7 @@ def test_keys_never_leak(client, settings, gemini):
         for path in ("/api/accounts", "/api/aliases", "/api/usage/events", "/api/usage/quota", "/api/opencode/preview",
                      f"/api/accounts/{p['id']}", "/v1/models"):
             bodies.append(client.get(path, headers=PROXY if path.startswith("/v1") else ADMIN).text)
-        logging.getLogger("ocm.test").info(f"accidental log of {KEY_PERSONAL}")  # filter must scrub this
+        logging.getLogger("och.test").info(f"accidental log of {KEY_PERSONAL}")  # filter must scrub this
     finally:
         logging.getLogger().removeHandler(handler)
 
@@ -56,7 +56,7 @@ def test_keys_never_leak(client, settings, gemini):
         assert key not in opencode_json, "key in OpenCode JSON"
         assert key.encode() not in db_bytes, "key stored in clear"
     assert "[REDACTED]" in logs
-    assert "{env:OCM_API_TOKEN}" in opencode_json and settings.api_token.get_secret_value() not in opencode_json
+    assert "{env:OCH_API_TOKEN}" in opencode_json and settings.api_token.get_secret_value() not in opencode_json
 
 
 def test_repository_has_no_api_keys():

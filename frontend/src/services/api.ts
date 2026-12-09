@@ -1,5 +1,5 @@
 // All requests go to the same origin (/api is proxied to the backend). The session lives in an
-// HttpOnly cookie; the x-ocm-csrf header is required for every write.
+// HttpOnly cookie; the x-och-csrf header is required for every write.
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) {
@@ -31,13 +31,13 @@ export async function request(path: string, method = 'GET', body?: unknown): Pro
   const res = await fetch(apiUrl(path), {
     method,
     credentials: 'include',
-    headers: { 'x-ocm-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-och-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }).catch((e: unknown) => {
     onConnection(false)
     throw e
   })
-  const relay = res.headers?.get('x-ocm-relay')
+  const relay = res.headers?.get('x-och-relay')
   if (relay === 'ended') {
     location.assign('/?remote=ended')   // the website's home page says why
     throw new ApiError(res.status, 'The remote session has ended')

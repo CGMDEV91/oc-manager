@@ -25,13 +25,14 @@ def require_proxy_token(request: Request) -> None:
         raise ProxyAuthError()
 
 
-SESSION_COOKIE = "ocm_session"
-CSRF_HEADER = "x-ocm-csrf"
-# Names before 0.4.0, still accepted so a session or a tab opened before the update keeps working.
-LEGACY_SESSION_COOKIE = "fam_session"
-LEGACY_CSRF_HEADER = "x-fam-csrf"
+SESSION_COOKIE = "och_session"
+CSRF_HEADER = "x-och-csrf"
+# Names before 0.15.0 (OCM) and 0.4.0 (FAM), still accepted so a session or a tab opened before the update keeps working.
+LEGACY_SESSION_COOKIES = ("ocm_session", "fam_session")
+LEGACY_CSRF_HEADERS = ("x-ocm-csrf", "x-fam-csrf")
+LEGACY_SESSION_COOKIE = LEGACY_SESSION_COOKIES[0]
 # Set by the remote access agent on everything that comes from the website (never taken from the browser).
-REMOTE_HEADER = "x-ocm-remote"
+REMOTE_HEADER = "x-och-remote"
 
 
 def is_remote(request: Request) -> bool:
@@ -44,7 +45,7 @@ def require_local(request: Request) -> None:
 
 
 def session_token(request: Request) -> str | None:
-    return request.cookies.get(SESSION_COOKIE) or request.cookies.get(LEGACY_SESSION_COOKIE)
+    return request.cookies.get(SESSION_COOKIE) or next((request.cookies[c] for c in LEGACY_SESSION_COOKIES if c in request.cookies), None)
 
 
 def require_admin(request: Request) -> None:
@@ -64,10 +65,10 @@ def require_csrf_header(request: Request) -> None:
     # A custom header forces a CORS preflight, which only the dashboard origin passes. SameSite alone
     # is not enough: other apps on other localhost ports count as the same site.
     if request.method not in ("GET", "HEAD", "OPTIONS") and "1" not in (
-            request.headers.get(CSRF_HEADER), request.headers.get(LEGACY_CSRF_HEADER)):
+            request.headers.get(CSRF_HEADER), *(request.headers.get(h) for h in LEGACY_CSRF_HEADERS)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing CSRF header")
 
 
 def proxy_auth_response():
-    return openai_error(401, "Invalid local token. Check OCM_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
+    return openai_error(401, "Invalid local token. Check OCH_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
                         "authentication_error", "invalid_api_key")

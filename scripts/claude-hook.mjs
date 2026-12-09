@@ -1,4 +1,4 @@
-// Claude Code hook of OC Manager: tells the local Office tab what a session is doing (ADR-028).
+// Claude Code hook of OpenCode Harbor: tells the local Office tab what a session is doing (ADR-028).
 // Claude Code runs it once per event, in the background, with the event as JSON on stdin.
 //
 // Privacy: everything outgoing is built field by field. Only states, ids, agent/tool/skill/model names and an error
@@ -28,7 +28,7 @@ export const agentName = (v) => (typeof v === 'string' ? v.toLowerCase().replace
 /** The provider name of the user's own Claude Code on their subscription (its tokens are counted in Usage). */
 export const SUBSCRIPTION = 'claude-subscription'
 
-/** The Office events for one hook input. `env` only matters for the model chosen by `oc-manager claude`. `official`
+/** The Office events for one hook input. `env` only matters for the model chosen by `och claude`. `official`
  *  is for the user's own Claude Code: { provider, usage(path) -> Map(model -> tokens) } for the turns that end. */
 export function eventsFor(input, env = {}, official = null) {
   const main = named(input?.session_id, ID)
@@ -102,8 +102,9 @@ export function eventsFor(input, env = {}, official = null) {
 export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure',
   'PermissionRequest', 'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure', 'SessionEnd']
 
-/** OCM_X, or FAM_X as it was called before 0.4.0 (launchers saved by an older version still set those). */
-export const envOf = (env, name) => env[`OCM_${name}`] ?? env[`FAM_${name}`]
+/** OCH_X, or OCM_X (before the rename to OpenCode Harbor), or FAM_X (before 0.4.0): launchers saved by an older version
+ *  still set those. */
+export const envOf = (env, name) => env[`OCH_${name}`] ?? env[`OCM_${name}`] ?? env[`FAM_${name}`]
 
 /** Token counts of a transcript (JSON lines), per model. A message is written several times while it streams: the
  *  last copy of each id counts. Only lines with usage numbers are parsed; their text is never kept. */
@@ -174,7 +175,7 @@ function readUsage(file, distro, subagent) {
   } catch { return new Map() }
 }
 
-/** The settings of the user's own Claude Code, from this app's .env. None when `oc-manager claude` started the session:
+/** The settings of the user's own Claude Code, from this app's .env. None when `och claude` started the session:
  *  its own hook reports it (and its tokens go through the proxy, which counts them already). */
 export function officialSettings(env, envText) {
   if (envOf(env, 'OFFICE_URL')) return null

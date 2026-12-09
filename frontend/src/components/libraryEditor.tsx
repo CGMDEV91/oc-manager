@@ -78,7 +78,7 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
             <Icon name="download" size={14} />{own ? 'Save changes' : data.installed ? (data.installed === data.version ? 'Save again' : 'Update') : 'Install'}
           </button>
           <ErrorBox error={error} />
-          {done && <p role="status" className="w-full text-sm">Saved. Restart OpenCode, or start Claude Code with oc-manager claude.</p>}
+          {done && <p role="status" className="w-full text-sm">Saved. Restart OpenCode, or start Claude Code with och claude.</p>}
         </>
       )}>
       {!data && !error && <p className="muted">Reading the files…</p>}
@@ -114,7 +114,7 @@ export function LibraryEditor({ item, targets: start = ['opencode'], onClose, on
           )}
           {!own && targets.includes('claude-code') && (
             <Section tone="claude" title="Claude Code" note="how it is installed">
-              <p>Copied to this app's own plugin folder. Available when you start it with <code>oc-manager claude</code>, as <code>oc-manager-store:name</code>.</p>
+              <p>Copied to this app's own plugin folder. Available when you start it with <code>och claude</code>, as <code>och-store:name</code>.</p>
             </Section>
           )}
           <CopyForModel title={title} files={data.files.map((f) => ({ path: f.path, content: f.content === null ? null : text(f) }))} />

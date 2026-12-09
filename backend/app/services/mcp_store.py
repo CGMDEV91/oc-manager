@@ -33,7 +33,7 @@ _HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
 _FLAG = re.compile(r"--?[A-Za-z0-9][A-Za-z0-9_-]{0,60}")
 _URL = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~!&'()*+,;=:@%/?-]*)?")
 # Variables that would hand a server this app's own secrets or other accounts' keys.
-_OURS = re.compile(r"(OCM|FAM)_.*", re.I)   # FAM_ before 0.4.0
+_OURS = re.compile(r"(OCH|OCM|FAM)_.*", re.I)   # FAM_ before 0.4.0
 _SENSITIVE = re.compile(r"(ANTHROPIC|OPENAI|GEMINI|OPENROUTER|AWS|AZURE|SSH|NPM)_.*(KEY|TOKEN|SECRET|PASSWORD|SOCK).*", re.I)
 _INSTRUCTIONS = re.compile(r"ignore (all |any )?(previous|prior|above) |do not (tell|inform|mention)|system prompt|"
                            r"<(important|system)>|~/\.ssh|\.env file", re.I)

@@ -1,6 +1,6 @@
 // The Office for the user's own Claude Code (official app and CLI, on their subscription): a hooks-only plugin in
-// <home>/.claude/skills/oc-manager-office, which Claude Code loads by itself as `oc-manager-office@skills-dir` in the
-// terminal and in the desktop app. Only written when the user says yes (installer or `oc-manager claude office install`).
+// <home>/.claude/skills/och-office, which Claude Code loads by itself as `och-office@skills-dir` in the
+// terminal and in the desktop app. Only written when the user says yes (installer or `och claude office install`).
 // Nothing else of ~/.claude is read or changed, and no secret goes in it: the hook reads the token from the app's .env.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,8 +8,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { HOOK_EVENTS } from './claude-hook.mjs'
 
-export const PLUGIN = 'oc-manager-office'
-const AUTHOR = 'OC Manager'
+export const PLUGIN = 'och-office'
+const AUTHOR = 'OpenCode Harbor'
 
 /** The command each hook runs. `target` is where Claude Code runs, `app` where this app (and its node) lives. */
 export function hookCommand({ app, target, node, script, distro }) {
@@ -32,7 +32,7 @@ export function pluginFiles(hook, version) {
   return {
     '.claude-plugin/plugin.json': `${JSON.stringify({
       name: PLUGIN, version,
-      description: 'Shows your Claude Code sessions in the OC Manager Office and counts the tokens of your subscription. Remove with: oc-manager claude office remove',
+      description: 'Shows your Claude Code sessions in the OpenCode Harbor Office and counts the tokens of your subscription. Remove with: och claude office remove',
       author: { name: AUTHOR },
     }, null, 2)}\n`,
     'hooks/hooks.json': `${JSON.stringify({ hooks: Object.fromEntries(HOOK_EVENTS.map((e) => [e, [{ hooks: [entry] }]])) }, null, 2)}\n`,
@@ -40,6 +40,32 @@ export function pluginFiles(hook, version) {
 }
 
 const folder = (claudeDir) => path.join(claudeDir, 'skills', PLUGIN)
+
+// Before the rename to OpenCode Harbor the plugin was `oc-manager-office`, written by "OC Manager". An install that has
+// it is moved to the new name by `och start` (refresh): the new one is written and the old one removed, so the hooks
+// never run twice.
+export const LEGACY_PLUGIN = 'oc-manager-office'
+const LEGACY_AUTHORS = ['OC Manager', 'OpenCode Manager']
+const legacyFolder = (claudeDir) => path.join(claudeDir, 'skills', LEGACY_PLUGIN)
+
+/** 'absent', 'ours' (written by the old name of this app) or 'other' (never touched). */
+export function legacyPluginState(claudeDir) {
+  const dir = legacyFolder(claudeDir)
+  if (!fs.existsSync(dir)) return 'absent'
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8'))
+    return manifest.name === LEGACY_PLUGIN && LEGACY_AUTHORS.includes(manifest.author?.name) ? 'ours' : 'other'
+  } catch { return 'other' }
+}
+
+/** Removes only the files the old plugin had, then its folders if they are left empty. */
+export function removeLegacyPlugin(claudeDir) {
+  if (legacyPluginState(claudeDir) !== 'ours') return false
+  const dir = legacyFolder(claudeDir)
+  for (const f of ['.claude-plugin/plugin.json', 'hooks/hooks.json']) fs.rmSync(path.join(dir, f), { force: true })
+  for (const d of [path.join(dir, '.claude-plugin'), path.join(dir, 'hooks'), dir]) try { fs.rmdirSync(d) } catch { /* has other files */ }
+  return true
+}
 
 /** 'absent', 'ours' or 'other' (a folder with that name that this app did not write: never touched). */
 export function pluginState(claudeDir) {
@@ -105,15 +131,18 @@ export function officePlugin(action, { host, root, node = process.execPath, vers
   for (const h of claudeHomes(host)) {
     if (action === 'status') { results.push([h.label, fs.existsSync(h.dir) ? pluginState(h.dir) : 'no Claude Code']); continue }
     if (action === 'remove') { results.push([h.label, removePlugin(h.dir) ? 'removed' : 'not installed']); continue }
-    if (action === 'refresh' && pluginState(h.dir) !== 'ours') continue
+    const legacy = fs.existsSync(h.dir) && legacyPluginState(h.dir) === 'ours'
+    if (action === 'refresh' && pluginState(h.dir) !== 'ours' && !legacy) continue
     const distro = h.side === 'wsl' && host === 'windows' ? h.distro : process.env.WSL_DISTRO_NAME
     const hook = hookCommand({ app: host, target: h.side, node, script, distro })
-    results.push([h.label, hook ? installPlugin(h.dir, pluginFiles(hook, version)) : 'paths with unusual characters: not installed'])
+    const result = hook ? installPlugin(h.dir, pluginFiles(hook, version)) : 'paths with unusual characters: not installed'
+    if (legacy && hook && ['written', 'same'].includes(result)) removeLegacyPlugin(h.dir)
+    results.push([h.label, legacy && result === 'written' ? 'moved to och-office' : result])
   }
   return results
 }
 
-// The status line that reports the Claude plan's limits (`oc-manager claude limits install`). Unlike the plugin it lives
+// The status line that reports the Claude plan's limits (`och claude limits install`). Unlike the plugin it lives
 // in <home>/.claude/settings.json, so it is only written on request, only when there is no status line yet (or it is
 // ours), and only the `statusLine` key is touched: the rest of the file is kept as it was.
 const STATUS_SCRIPT = 'claude-statusline.mjs'

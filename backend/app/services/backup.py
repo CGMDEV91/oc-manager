@@ -1,4 +1,4 @@
-"""Encrypted backup of all data (one Fernet blob with OCM_MASTER_KEY) and its restore."""
+"""Encrypted backup of all data (one Fernet blob with OCH_MASTER_KEY) and its restore."""
 import json
 from datetime import datetime
 
@@ -32,7 +32,7 @@ def restore_blob(session: Session, cipher: CredentialCipher, blob: bytes, replac
     try:
         payload = json.loads(cipher.decrypt_bytes(blob.strip()))
     except Exception as exc:
-        raise BackupError("Cannot read the backup: wrong OCM_MASTER_KEY or damaged file") from exc
+        raise BackupError("Cannot read the backup: wrong OCH_MASTER_KEY or damaged file") from exc
     if payload.get("version") != VERSION:
         raise BackupError(f"Unsupported backup version: {payload.get('version')}")
     accounts = Base.metadata.tables["accounts"]

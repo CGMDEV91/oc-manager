@@ -7,7 +7,7 @@ import { Icon } from './icons'
 
 type S = { auto_switch_free?: boolean; autoswitch_order?: number[]; autoswitch_excluded?: number[] }
 
-export const AUTOSWITCH_MODEL = 'ocm-autoswitch'
+export const AUTOSWITCH_MODEL = 'och-autoswitch'
 
 /** Account priority: which free accounts Autoswitch uses, with their models, in the order they are tried (drag to reorder). */
 function Pool({ order, excluded, save: saveValues, busy }: { order: number[]; excluded: number[]; save: (v: S) => Promise<void>; busy: boolean }) {
@@ -94,7 +94,7 @@ function ClaudeCodeUse() {
   )
 }
 
-/** The switch for OC Manager Autoswitch, a model of its own that uses the free accounts one after another. The models of
+/** The switch for OpenCode Harbor Autoswitch, a model of its own that uses the free accounts one after another. The models of
  *  each account never jump: turning this off only makes the Autoswitch model answer with an error that says it is off. */
 export function AutoSwitch({ compact = false }: { compact?: boolean }) {
   const { data, reload, error } = useLoad<S>('/settings')
@@ -120,25 +120,25 @@ export function AutoSwitch({ compact = false }: { compact?: boolean }) {
     <div className="space-y-3">
       <label className="flex cursor-pointer items-start gap-3">
         <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={() => void set({ auto_switch_free: !on })}
-          aria-label="OC Manager Autoswitch"
+          aria-label="OpenCode Harbor Autoswitch"
           className="relative mt-0.5 h-6 w-11 flex-none rounded-full border border-[var(--border-strong)] transition-colors"
           style={{ background: on ? 'var(--accent)' : 'var(--surface-2)' }}>
           <span className="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-[left]" style={{ left: on ? '22px' : '2px' }} />
         </button>
         <span className="min-w-0">
-          <span className="block font-semibold">OC Manager Autoswitch</span>
+          <span className="block font-semibold">OpenCode Harbor Autoswitch</span>
           <span className="muted block text-sm">
-            {on ? 'On: the model “OC Manager Autoswitch” answers with your free accounts, one after another: when one hits a limit, the next one takes over. It never uses a paid account.'
-              : 'Off: the model “OC Manager Autoswitch” answers with an error that says it is off. Every other model uses only its own account.'}
+            {on ? 'On: the model “OpenCode Harbor Autoswitch” answers with your free accounts, one after another: when one hits a limit, the next one takes over. It never uses a paid account.'
+              : 'Off: the model “OpenCode Harbor Autoswitch” answers with an error that says it is off. Every other model uses only its own account.'}
           </span>
         </span>
       </label>
       {on && !compact && (
         <div className="ml-14 space-y-3">
-          <p className="text-sm"><b>In OpenCode</b>, open <code>/models</code> and pick <b>OC Manager Autoswitch</b> (restart OpenCode after the first sync). Pick another model whenever you want to use one account only.</p>
+          <p className="text-sm"><b>In OpenCode</b>, open <code>/models</code> and pick <b>OpenCode Harbor Autoswitch</b> (restart OpenCode after the first sync). Pick another model whenever you want to use one account only.</p>
           <Pool order={data.autoswitch_order ?? []} excluded={data.autoswitch_excluded ?? []} save={set} busy={busy} />
           <ClaudeCodeUse />
-          <p className="muted text-xs">It uses the free accounts across providers, oldest first, and stays on one until it is limited. Usage shows which account answered, and the reply carries it in <code>x-ocm-routed-via</code>. Keep to each provider's terms: every account must be your own.</p>
+          <p className="muted text-xs">It uses the free accounts across providers, oldest first, and stays on one until it is limited. Usage shows which account answered, and the reply carries it in <code>x-och-routed-via</code>. Keep to each provider's terms: every account must be your own.</p>
         </div>
       )}
       {problem && <p role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{problem}</p>}

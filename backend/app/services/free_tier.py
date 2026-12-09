@@ -11,7 +11,7 @@ import httpx
 
 from app.logging_setup import log
 
-logger = logging.getLogger("ocm.free_tier")
+logger = logging.getLogger("och.free_tier")
 _TTL_S = 3600
 _SECTION = re.compile(r"^## .*?\{% id=\"([^\"]+)\" %\}\s*$", re.M)
 _MODEL_ID = re.compile(r"\[`([a-z0-9][a-z0-9.\-]*)`\]\(/docs/models")

@@ -1,4 +1,4 @@
-// Dependency checks shared by the installer (stops early) and `oc-manager describe`.
+// Dependency checks shared by the installer (stops early) and `och describe`.
 // Only what runs on this computer: Python and the app's libraries live inside the Docker images.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -65,11 +65,11 @@ export async function checks({ ports = [], running = false } = {}) {
   const opencode = findOpenCode()
   add('OpenCode', opencode ? 'ok' : 'warn', opencode || 'not found: needed to use the models', how('opencode'))
   const git = run('git', ['--version'])
-  add('Git', git.ok ? 'ok' : 'warn', git.ok ? version(git.out) : 'not found: needed for oc-manager update', how('git'))
+  add('Git', git.ok ? 'ok' : 'warn', git.ok ? version(git.out) : 'not found: needed for och update', how('git'))
   if (!running) {
     for (const port of ports) {
       const free = await portFree(Number(port))
-      add(`Port ${port}`, free ? 'ok' : 'missing', free ? 'free' : 'used by another program', 'Stop that program, or change OCM_PORT / OCM_DASHBOARD_PORT in .env')
+      add(`Port ${port}`, free ? 'ok' : 'missing', free ? 'free' : 'used by another program', 'Stop that program, or change OCH_PORT / OCH_DASHBOARD_PORT in .env')
     }
   }
   return list

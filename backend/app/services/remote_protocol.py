@@ -1,4 +1,4 @@
-"""The wire protocol of remote access, as the relay speaks it (oc-manager-web, worker/protocol.mjs). Keep both in step.
+"""The wire protocol of remote access, as the relay speaks it (och-web, worker/protocol.mjs). Keep both in step.
 
 One WebSocket carries many requests at once:
   relay -> here   {"t":"req","id","enc","method","url","headers","body"}   {"t":"abort","id"}

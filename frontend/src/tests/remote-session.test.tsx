@@ -42,7 +42,7 @@ describe('the dashboard opened from outside', () => {
   })
 
   it('goes to the website when the session has ended', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'ended' }, 401, { 'x-ocm-relay': 'ended' })))
+    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'ended' }, 401, { 'x-och-relay': 'ended' })))
     await expect(api('/accounts')).rejects.toThrow(/ended/)
     expect(assign).toHaveBeenCalledWith('/?remote=ended')
   })
@@ -50,7 +50,7 @@ describe('the dashboard opened from outside', () => {
   it('says when the computer cannot be reached, and when it is back', async () => {
     render(<RemoteConnection />)
     let offline = true
-    vi.stubGlobal('fetch', vi.fn(async () => (offline ? json({}, 503, { 'x-ocm-relay': 'offline' }) : json({}))))
+    vi.stubGlobal('fetch', vi.fn(async () => (offline ? json({}, 503, { 'x-och-relay': 'offline' }) : json({}))))
     await act(async () => { await api('/accounts').catch(() => undefined) })
     expect(screen.getByRole('alert').textContent).toMatch(/Lost the connection/)
     vi.useFakeTimers()

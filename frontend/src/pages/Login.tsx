@@ -28,7 +28,7 @@ export default function Login({ setupRequired, onLogin, remote = false }: { setu
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo size={52} />
           <div>
-            <h1 className="gradient-text text-[26px] font-semibold tracking-tight">OpenCode Manager</h1>
+            <h1 className="gradient-text text-[26px] font-semibold tracking-tight">OpenCode Harbor</h1>
             <p className="muted text-[13px]">Your AI accounts as models in OpenCode</p>
           </div>
         </div>
@@ -36,7 +36,7 @@ export default function Login({ setupRequired, onLogin, remote = false }: { setu
           <div className="card text-sm">
             <div className="mb-1 flex items-center gap-2 font-semibold"><Icon name="info" size={15} /> No dashboard user yet</div>
             Create one in a terminal, then log in:
-            <pre className="mono mt-2 overflow-x-auto rounded-lg bg-[var(--surface-2)] p-2">oc-manager password</pre>
+            <pre className="mono mt-2 overflow-x-auto rounded-lg bg-[var(--surface-2)] p-2">och password</pre>
           </div>
         )}
         <form onSubmit={submit} className="card space-y-4 p-6">

@@ -1,6 +1,6 @@
-"""OC Manager Autoswitch: one virtual model that answers with the person's FREE accounts, one after another.
+"""OpenCode Harbor Autoswitch: one virtual model that answers with the person's FREE accounts, one after another.
 
-It is a model of its own (`ocm-autoswitch`), shown in OpenCode and usable from Claude Code. The models of each account
+It is a model of its own (`och-autoswitch`), shown in OpenCode and usable from Claude Code. The models of each account
 never move by themselves: choosing one of those always uses that account. Autoswitch works only while the person has
 it turned on in the dashboard; off, it answers with an error that says so. It never uses a paid account.
 
@@ -22,12 +22,13 @@ from app.logging_setup import log
 
 logger = logging.getLogger(__name__)
 
-AUTOSWITCH_ID = "ocm-autoswitch"
-AUTOSWITCH_NAME = "OC Manager Autoswitch"
+AUTOSWITCH_ID = "och-autoswitch"
+AUTOSWITCH_IDS = (AUTOSWITCH_ID, "ocm-autoswitch")   # the second was its ID before 0.15.0: shortcuts made then keep working
+AUTOSWITCH_NAME = "OpenCode Harbor Autoswitch"
 MAX_TRIES = 6
-OFF_MESSAGE = ("OC Manager Autoswitch is turned off. Turn it on in the OC Manager dashboard (Settings > Free accounts), "
+OFF_MESSAGE = ("OpenCode Harbor Autoswitch is turned off. Turn it on in the OpenCode Harbor dashboard (Settings > Free accounts), "
                "or choose a model of one account.")
-NONE_MESSAGE = ("OC Manager Autoswitch has no free account that can answer: add free accounts with models in the "
+NONE_MESSAGE = ("OpenCode Harbor Autoswitch has no free account that can answer: add free accounts with models in the "
                 "dashboard, or wait for a limit to reset.")
 
 
@@ -99,7 +100,7 @@ class AutoSwitch:
             tried_scopes.add(scope)
             resp = await run(provider, {**body, "model": alias_id})
             if resp.status_code == 200:
-                resp.headers["x-ocm-routed-via"] = _header_text(label)
+                resp.headers["x-och-routed-via"] = _header_text(label)
                 return resp
             log(logger, logging.INFO, "autoswitch_next", account_id=acc_id, status=resp.status_code)
             if not getattr(resp, "ocm_retry", False):

@@ -100,7 +100,7 @@ export function InstallEditor({ name, targets: start = ['opencode'], values: giv
           </button>
           {data.problems.length > 0 && <ul role="status" className="modal-problems">{data.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           <ErrorBox error={error} />
-          {done && <p role="status" className="w-full text-sm">Installed. Restart OpenCode, or start Claude Code with oc-manager claude.</p>}
+          {done && <p role="status" className="w-full text-sm">Installed. Restart OpenCode, or start Claude Code with och claude.</p>}
         </>
       )}>
       {!data && !error && <p className="muted">Reading the registry…</p>}
@@ -152,7 +152,7 @@ export function InstallEditor({ name, targets: start = ['opencode'], values: giv
               )}
               {targets.includes('claude-code') && (
                 <Section tone="claude" title="Claude Code" note="what will be written">
-                  <p className="modal-hint">Used when you start it with oc-manager claude.</p>
+                  <p className="modal-hint">Used when you start it with och claude.</p>
                   <textarea readOnly aria-label="What will be written for Claude Code" className="input mono text-xs" rows={data.claude!.split('\n').length} value={data.claude!} />
                 </Section>
               )}

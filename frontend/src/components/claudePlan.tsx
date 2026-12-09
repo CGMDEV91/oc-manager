@@ -98,7 +98,7 @@ export function CodexPlanCard({ limits, action }: { limits: PlanLimits | null; a
   return (
     <Card title="Your ChatGPT plan" subtitle="Usage limits of your ChatGPT subscription, as your own Codex reports them" action={action}>
       {limits ? <PlanMeters limits={limits} app="codex" /> : (
-        <p className="muted text-sm">Not reported yet. Run <code>oc-manager codex office install</code>, review the hooks once with <code>/hooks</code> in
+        <p className="muted text-sm">Not reported yet. Run <code>och codex office install</code>, review the hooks once with <code>/hooks</code> in
           Codex and use it: the share used of your windows shows here.</p>
       )}
     </Card>
@@ -110,7 +110,7 @@ export function ClaudePlanCard({ limits, action }: { limits: PlanLimits | null; 
   return (
     <Card title="Your Claude plan" subtitle="Usage limits of your Claude subscription, as Claude Code itself reports them" action={action}>
       {limits ? <PlanMeters limits={limits} /> : (
-        <p className="muted text-sm">Not reported yet. Run <code>oc-manager claude limits install</code>, then use Claude Code in a project
+        <p className="muted text-sm">Not reported yet. Run <code>och claude limits install</code>, then use Claude Code in a project
           folder you trust: the share used of your session and of your week shows here, as in Claude.</p>
       )}
     </Card>

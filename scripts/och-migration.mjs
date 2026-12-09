@@ -1,62 +1,73 @@
-// 0.4.0 renamed the app's own names from FAM (the project's first name) to OCM: the .env settings, the token variable
-// OpenCode reads, and the containers. `oc-manager start` (and the installer) run this on an older install, once: every
-// step does nothing when it was already done. Values never change, only names: the master key stays the same, so stored
-// keys and backups remain readable. Until 1.0 the backend, compose file, plugin and hook still read FAM_* too.
+// The names of the app changed twice: FAM -> OCM in 0.4.0, and OCM -> OCH (OpenCode Harbor) in 0.15.0. `och start` (and
+// `oc-manager start`, which runs it) call this on an older install: every step does nothing when it was already done.
+// Values never change, only names: the master key stays the same, so stored keys, the database and backups remain
+// readable. Until 1.0 the backend, compose file, plugin and hooks still read the OCM_* and FAM_* names too.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const PREFIX = 'OCM_', LEGACY = 'FAM_'
-export const LEGACY_CONTAINERS = ['fam-backend', 'fam-frontend']
+export const PREFIX = 'OCH_'
+export const LEGACY_PREFIXES = ['OCM_', 'FAM_']   // the newest first: it wins when both exist
+export const LEGACY_CONTAINERS = ['ocm-backend', 'ocm-frontend', 'fam-backend', 'fam-frontend']
 const MARK = ['# >>> opencode-accounts-manager >>>', '# <<< opencode-accounts-manager <<<']
+const OLD_CMD_MARK = ['# >>> oc-manager command >>>', '# <<< oc-manager command <<<']
+const CMD_MARK = ['# >>> och command >>>', '# <<< och command <<<']
 
-/** The settings with each FAM_X that has no OCM_X read as OCM_X, for code that runs before (or without) the rename. */
+/** The settings with each OCM_X / FAM_X that has no OCH_X read as OCH_X, for code that runs before (or without) the rename. */
 export function withLegacy(env) {
   const out = { ...env }
-  for (const [k, v] of Object.entries(env)) if (k.startsWith(LEGACY) && !(PREFIX + k.slice(LEGACY.length) in env)) out[PREFIX + k.slice(LEGACY.length)] = v
+  for (const legacy of LEGACY_PREFIXES) {
+    for (const [k, v] of Object.entries(env)) if (k.startsWith(legacy) && !(PREFIX + k.slice(legacy.length) in out)) out[PREFIX + k.slice(legacy.length)] = v
+  }
   return out
 }
 
-/** Renames the FAM_ keys of a .env text, keeping values, order and comments. A key already present under both names
- *  with different values is left as it is and reported: the user has to choose (never for the master key silently). */
+/** Renames the OCM_ and FAM_ keys of a .env text to OCH_, keeping values, order and comments. A key present under two
+ *  names with different values is left as it is and reported: the user has to choose (never for the master key silently). */
 export function renameEnvText(text) {
   const lines = text.split(/(?<=\n)/)
   const value = (name) => lines.map((l) => l.match(new RegExp(`^${name}=(.*?)\\r?\\n?$`))).find(Boolean)?.[1]
-  const renamed = [], conflicts = []
+  const renamed = [], conflicts = [], produced = {}
   const out = []
   for (const line of lines) {
-    const m = line.match(/^FAM_([A-Za-z0-9_]+)=(.*?)(\r?\n)?$/)
+    const m = line.match(/^(?:OCM|FAM)_([A-Za-z0-9_]+)=(.*?)(\r?\n)?$/)
     if (m) {
-      const name = PREFIX + m[1], current = value(name)
-      if (current === undefined) { out.push(`${name}=${m[2]}${m[3] ?? ''}`); renamed.push(name); continue }
+      const name = PREFIX + m[1], current = value(name) ?? produced[name]
+      if (current === undefined) { out.push(`${name}=${m[2]}${m[3] ?? ''}`); renamed.push(name); produced[name] = m[2]; continue }
       if (current === m[2]) continue                   // already copied: the old line goes
       conflicts.push(name)
       out.push(line)
       continue
     }
-    out.push(line.startsWith('#') ? line.replace(/\bFAM_/g, PREFIX) : line)
+    out.push(line.startsWith('#') ? line.replace(/\b(?:OCM|FAM)_/g, PREFIX) : line)
   }
   return { text: out.join(''), renamed, conflicts }
 }
 
-/** Shell profiles: adds OCM_API_TOKEN next to FAM_API_TOKEN inside the block the installer wrote (nothing else is
- *  touched). The old line stays until 1.0 for an OpenCode config not rewritten yet. Prints each file it changed. */
+/** Shell profiles: adds OCH_API_TOKEN next to OCM_API_TOKEN (or FAM_API_TOKEN) inside the block the installer wrote
+ *  (nothing else is touched). The old line stays until 1.0 for an OpenCode config not rewritten yet. Prints each file it
+ *  changed. */
 export const PROFILE_SCRIPT = `
 for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
   [ -f "$f" ] || continue
   grep -qx '${MARK[0]}' "$f" || continue
-  sed -n '/^${MARK[0]}$/,/^${MARK[1]}$/p' "$f" | grep -q '^export OCM_API_TOKEN=' && continue
-  sed -n '/^${MARK[0]}$/,/^${MARK[1]}$/p' "$f" | grep -q '^export FAM_API_TOKEN=' || continue
-  sed -i '/^${MARK[0]}$/,/^${MARK[1]}$/s/^export FAM_API_TOKEN=\\(.*\\)$/export OCM_API_TOKEN=\\1\\nexport FAM_API_TOKEN=\\1/' "$f" && echo "$f"
+  block=$(sed -n '/^${MARK[0]}$/,/^${MARK[1]}$/p' "$f")
+  printf '%s\\n' "$block" | grep -q '^export OCH_API_TOKEN=' && continue
+  for old in OCM FAM; do
+    printf '%s\\n' "$block" | grep -q "^export \${old}_API_TOKEN=" || continue
+    sed -i "/^${MARK[0]}$/,/^${MARK[1]}$/s/^export \${old}_API_TOKEN=\\(.*\\)$/export OCH_API_TOKEN=\\1\\nexport \${old}_API_TOKEN=\\1/" "$f" && echo "$f"
+    break
+  done
 done`
 
-/** Windows user variable: OCM_API_TOKEN gets the value of FAM_API_TOKEN, only when that is this install's token.
- *  The value travels in an environment variable, never on the command line. Answers none, other, done or set. */
+/** Windows user variable: OCH_API_TOKEN gets the value of OCM_API_TOKEN (or FAM_API_TOKEN), only when that is this
+ *  install's token. The value travels in an environment variable, never on the command line. Answers none, other, done or set. */
 export const WINDOWS_SCRIPT = `
-$want = $env:OCM_EXPECTED
-if ([Environment]::GetEnvironmentVariable('OCM_API_TOKEN','User') -eq $want) { 'done'; return }
-$old = [Environment]::GetEnvironmentVariable('FAM_API_TOKEN','User')
-if (-not $old) { 'none' } elseif ($old -ne $want) { 'other' } else { [Environment]::SetEnvironmentVariable('OCM_API_TOKEN', $old, 'User'); 'set' }`
+$want = $env:OCH_EXPECTED
+if ([Environment]::GetEnvironmentVariable('OCH_API_TOKEN','User') -eq $want) { 'done'; return }
+$old = [Environment]::GetEnvironmentVariable('OCM_API_TOKEN','User')
+if (-not $old) { $old = [Environment]::GetEnvironmentVariable('FAM_API_TOKEN','User') }
+if (-not $old) { 'none' } elseif ($old -ne $want) { 'other' } else { [Environment]::SetEnvironmentVariable('OCH_API_TOKEN', $old, 'User'); 'set' }`
 
 function run(cmd, argv, opts = {}) {
   const r = spawnSync(cmd, argv, { encoding: 'utf8', timeout: 60_000, ...opts })
@@ -94,14 +105,14 @@ export function migrateClientVars({ host, token, windowsCopy = false }) {
   const done = [], failed = []
   if (!token) return { done, failed }
   const profiles = host === 'windows' ? run('wsl.exe', ['--', 'bash', '-s'], { input: PROFILE_SCRIPT }) : run('bash', ['-s'], { input: PROFILE_SCRIPT })
-  if (profiles.ok) profiles.out.split('\n').filter(Boolean).forEach((f) => done.push(`OCM_API_TOKEN added to ${f}`))
+  if (profiles.ok) profiles.out.split('\n').filter(Boolean).forEach((f) => done.push(`OCH_API_TOKEN added to ${f}`))
   else if (host !== 'windows') failed.push('shell profile')
   if (host === 'windows' || (host === 'wsl' && windowsCopy)) {
-    const env = { ...process.env, OCM_EXPECTED: token }
-    if (host === 'wsl') env.WSLENV = [process.env.WSLENV, 'OCM_EXPECTED/w'].filter(Boolean).join(':')
+    const env = { ...process.env, OCH_EXPECTED: token }
+    if (host === 'wsl') env.WSLENV = [process.env.WSLENV, 'OCH_EXPECTED/w'].filter(Boolean).join(':')
     const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_SCRIPT], { env, cwd: host === 'wsl' ? '/mnt/c' : undefined })
     const answer = r.out.split('\n').pop()
-    if (answer === 'set') done.push('Windows user variable OCM_API_TOKEN set')
+    if (answer === 'set') done.push('Windows user variable OCH_API_TOKEN set')
     else if (!r.ok || !['none', 'other', 'done'].includes(answer)) failed.push('Windows user variables')
   }
   return { done, failed }
@@ -133,23 +144,44 @@ export function removeLegacyImages() {
   return removed
 }
 
-/** The settings and OpenCode's environment, before the containers start (the old containers go in `oc-manager`, right
+/** Before the first migration: the database and the settings are copied to backups/before-och-<date>/ (nothing is moved). */
+export function backupData(root) {
+  const dir = path.join(root, 'backups', `before-och-${stamp()}`)
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const copied = []
+  for (const [from, name] of [['.env', '.env'], ['data/fam.db', 'fam.db'], ['data/fam.db-wal', 'fam.db-wal'], ['data/fam.db-shm', 'fam.db-shm'], ['data/.oc-manager.json', 'oc-manager.json']]) {
+    const src = path.join(root, from)
+    if (!fs.existsSync(src)) continue
+    fs.copyFileSync(src, path.join(dir, name)); copied.push(name)
+  }
+  return { dir, copied }
+}
+
+/** The settings and OpenCode's environment, before the containers start (the old containers go in `och`, right
  *  before the new ones start). Prints what it changed and returns { changed, failed }. */
 export function migrateBeforeStart({ root, host, ok, warn, title }) {
+  const file = path.join(root, '.env')
+  if (!fs.existsSync(file) || !renameEnvText(fs.readFileSync(file, 'utf8')).renamed.length) return { changed: false }
+  title('Moving to OpenCode Harbor (new names, same data)')
+  const oldName = (fs.readFileSync(file, 'utf8').match(/^(OCM|FAM)_API_TOKEN=/m) ?? [])[0]?.slice(0, -1) ?? 'FAM_API_TOKEN'
+  const backup = backupData(root)
+  ok(`Backup of your data and settings: ${backup.dir}`)
   const envResult = migrateEnvFile(root)
-  if (!envResult) return { changed: false }
-  if (!envResult.changed) return { changed: false }
-  title('Moving to the new names (FAM -> OCM)')
-  ok(`.env: ${envResult.renamed.length} setting(s) renamed FAM_* -> OCM_*, same values. Previous file: ${envResult.copy}`)
+  ok(`.env: ${envResult.renamed.length} setting(s) renamed to OCH_*, same values`)
+  if (/^OCH_DASHBOARD_HOST=oc-manager\.localhost\r?$/m.test(fs.readFileSync(file, 'utf8'))) {
+    setEnvKey(root, 'OCH_DASHBOARD_HOST', 'och.localhost')   // the old address redirects to the new one
+    ok('Dashboard address: oc-manager.localhost -> och.localhost')
+  }
   if (envResult.conflicts.length) warn(`Present under both names with different values, left as they were: ${envResult.conflicts.join(', ')}`)
   const env = withLegacy(Object.fromEntries(fs.readFileSync(path.join(root, '.env'), 'utf8').split(/\r?\n/)
     .filter((l) => l && !l.startsWith('#') && l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])))
-  const vars = migrateClientVars({ host, token: env.OCM_API_TOKEN, windowsCopy: Boolean(env.OCM_EXTRA_OUT_DIR) })
+  const vars = migrateClientVars({ host, token: env.OCH_API_TOKEN, windowsCopy: Boolean(env.OCH_EXTRA_OUT_DIR) })
   vars.done.forEach((d) => ok(d))
   if (vars.failed.length) {
     // OpenCode keeps reading the old variable until the installer can set the new one.
-    setEnvKey(root, 'OCM_OPENCODE_TOKEN_ENV', 'FAM_API_TOKEN')
-    warn(`Could not update ${vars.failed.join(' and ')}: OpenCode keeps using FAM_API_TOKEN. Run oc-manager setup to finish.`)
+    setEnvKey(root, 'OCH_OPENCODE_TOKEN_ENV', oldName)
+    warn(`Could not update ${vars.failed.join(' and ')}: OpenCode keeps using ${oldName}. Run och setup to finish.`)
   }
   return { changed: true, failed: vars.failed }
 }
+

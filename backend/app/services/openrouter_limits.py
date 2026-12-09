@@ -20,7 +20,7 @@ from app.providers.openrouter import is_free_model
 from app.security.crypto import CredentialCipher
 from app.services import quota_manager
 
-logger = logging.getLogger("ocm.openrouter_limits")
+logger = logging.getLogger("och.openrouter_limits")
 
 FREE_RPM = 20
 FREE_RPD = 50

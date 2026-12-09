@@ -160,7 +160,7 @@ function Projects({ bundle, folder, onChanged }: { bundle: Bundle; folder: strin
     if (!confirm('Take this bundle out of the project? The files it wrote there are deleted.')) return
     try { onChanged(await removeProject(bundle.id, id)) } catch (e) { setError((e as Error).message) }
   }
-  if (!folder) return <p className="muted text-sm">No projects folder is set up, so bundles can only be global. Run <code>oc-manager setup</code> and choose the folder that holds your projects.</p>
+  if (!folder) return <p className="muted text-sm">No projects folder is set up, so bundles can only be global. Run <code>och setup</code> and choose the folder that holds your projects.</p>
   return (
     <div className="space-y-2">
       <ul className="divide-y divide-[var(--border)]">
@@ -184,7 +184,7 @@ function Projects({ bundle, folder, onChanged }: { bundle: Bundle; folder: strin
           <p className="muted text-xs">{bundle.installed ? 'These files are written now' : 'These files are written when you install the bundle'}{plan.git ? ' and hidden from git in .git/info/exclude' : ''}. Nothing else in the project is touched.</p>
           <ul className="mono text-xs">{plan.files.map((f) => <li key={f}>+ {f}</li>)}</ul>
           {plan.conflicts.length > 0 && <>
-            <p className="text-xs" style={{ color: 'var(--warn, #d9a11e)' }}>Already there and not from OC Manager, so they are left as they are:</p>
+            <p className="text-xs" style={{ color: 'var(--warn, #d9a11e)' }}>Already there and not from OpenCode Harbor, so they are left as they are:</p>
             <ul className="mono text-xs">{plan.conflicts.map((f) => <li key={f}>! {f}</li>)}</ul>
           </>}
           <button className="btn btn-primary btn-sm mt-2" onClick={() => void add()}>Add project</button>

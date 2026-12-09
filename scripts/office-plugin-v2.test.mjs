@@ -12,8 +12,8 @@ const S1 = 'ses_db7f890a0ffeokYHhJW8M75FqD', S2 = 'ses_db7f7e745ffefoU0mrHvwooYC
 
 /** A fake plugin context: events are pushed by the test into `ctx.event.subscribe()`. */
 function start({ reply = () => new Response('{}'), env = {}, options = { url: URL_ }, agents = [] } = {}) {
-  process.env.OCM_API_TOKEN = 'test-token'
-  for (const k of ['OCM_OFFICE', 'FAM_OFFICE', 'FAM_API_TOKEN']) delete process.env[k]
+  process.env.OCH_API_TOKEN = 'test-token'
+  for (const k of ['OCH_OFFICE', 'OCM_OFFICE', 'OCM_API_TOKEN', 'FAM_OFFICE', 'FAM_API_TOKEN']) delete process.env[k]
   Object.assign(process.env, env)
   const requests = [], waiting = [], pending = []
   let subscribed = null
@@ -162,8 +162,8 @@ test('never throws on odd events, and does nothing when switched off, without a 
   await send('session.execution.failed', { sessionID: S1, error: null })
   assert.deepEqual((await events()).map((e) => [e.type, e.code]), [['session.start', undefined], ['error', 'ERR']])
   cleanup()
-  assert.equal(start({ env: { OCM_OFFICE: 'off' } }).cleanup, undefined)
-  assert.equal(start({ env: { OCM_API_TOKEN: '' } }).cleanup, undefined)
+  assert.equal(start({ env: { OCH_OFFICE: 'off' } }).cleanup, undefined)
+  assert.equal(start({ env: { OCH_API_TOKEN: '' } }).cleanup, undefined)
   assert.equal(start({ options: { url: 'http://example.com/office/events' } }).cleanup, undefined)
 })
 

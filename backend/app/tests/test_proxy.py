@@ -26,7 +26,7 @@ def events():
 
 def test_proxy_token_required(client):
     r = client.get("/v1/models")
-    assert r.status_code == 401 and "OCM_API_TOKEN" in r.json()["error"]["message"]
+    assert r.status_code == 401 and "OCH_API_TOKEN" in r.json()["error"]["message"]
 
 
 def test_models_lists_enabled_aliases(client, two_accounts):

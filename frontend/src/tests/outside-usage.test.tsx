@@ -58,7 +58,7 @@ describe('the Usage page: Claude and OpenCode apart', () => {
   const data = stats([row('2026-12-08', 'claude-code', 'claude-subscription', 'claude-opus-5-5', 5, 700, 130)])
   const section = (name: string) => screen.queryByRole('region', { name })
 
-  it('All shows both; a Claude account added here is in both, marked OC Manager', async () => {
+  it('All shows both; a Claude account added here is in both, marked OpenCode Harbor', async () => {
     render(<Overview live={live} stats={data} period="quota_day" app="all" />)
     const claudeSide = section('Claude')!, openSide = section('OpenCode')!
     expect(within(claudeSide).getByText('Team Claude')).toBeTruthy()
@@ -67,13 +67,13 @@ describe('the Usage page: Claude and OpenCode apart', () => {
     expect(within(claudeSide).queryByText('My Gemini')).toBeNull()      // only OpenCode used it
     expect(within(claudeSide).getByText('claude-opus-5-5')).toBeTruthy()
     expect(within(claudeSide).getAllByText('Claude app').length).toBe(2)
-    expect(within(openSide).getAllByText('OC Manager').length).toBeGreaterThan(0)
+    expect(within(openSide).getAllByText('OpenCode Harbor').length).toBeGreaterThan(0)
     expect(await within(claudeSide).findByRole('meter', { name: 'Current session' })).toBeTruthy()
     expect(claudeSide.textContent).toContain('21% used · 79% left')
     expect(screen.getByLabelText('Summary').textContent).toContain('session 21% · week 45%')
   })
 
-  it('what Claude Code ran through OC Manager has its own By account and By model, with the models used', () => {
+  it('what Claude Code ran through OpenCode Harbor has its own By account and By model, with the models used', () => {
     const nemo = { model: 'nvidia/nemotron:free', accounts: [3], totals: per(t(2)), clients: by({ 'claude-code': t(2) }) }
     const router = { ...accounts[2], models: [{ model: 'nvidia/nemotron:free', totals: per(t(2)), clients: by({ 'claude-code': t(2) }) }] } as LiveAccount
     const withModel = { ...live, accounts: [accounts[0], accounts[1], router], models: [nemo] } as unknown as Live

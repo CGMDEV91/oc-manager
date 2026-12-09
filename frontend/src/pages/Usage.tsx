@@ -37,7 +37,7 @@ export const outsideSource = (provider: string) => OUTSIDE_SOURCE[provider] ?? p
 
 const outsideLabel = (period: Period) => (period === 'quota_day' ? 'today' : period === 'all' ? 'last 90 days' : periodLabel(period))
 
-/** What one app used without OC Manager in between, by model. The Office plugins report it. */
+/** What one app used without OpenCode Harbor in between, by model. The Office plugins report it. */
 export function OutsideCard({ stats, period, client, title, subtitle, source }: {
   stats: Stats | null; period: Period; client: 'claude-code' | 'codex' | 'opencode'; title: string; subtitle: string; source: Source
 }) {
@@ -147,7 +147,7 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
               <div className="whitespace-nowrap font-semibold">{a.display_name}</div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Status value={a.enabled ? a.status : 'disabled'} />
-                {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
+                {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OpenCode Harbor, not your Claude app">Claude account</span>}
                 <AlsoChip app={other} t={also} />
               </div>
             </div>
@@ -196,11 +196,11 @@ function ModelTable({ live, models, period, app }: { live: Live; models: Live['m
   )
 }
 
-/** Claude accounts added to OC Manager, and every account Claude Code was sent through. */
+/** Claude accounts added to OpenCode Harbor, and every account Claude Code was sent through. */
 export const claudeAccounts = (accounts: LiveAccount[], period: Period) =>
   accounts.filter((a) => a.provider === 'anthropic' || pick(a, period, 'claude-code').requests > 0)
 
-/** The four totals of one app through OC Manager. */
+/** The four totals of one app through OpenCode Harbor. */
 function Tiles({ t, hint }: { t: ReturnType<typeof pick>; hint: string }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -221,7 +221,7 @@ function SectionTitle({ app, title, children }: { app: 'claude-code' | 'codex' |
   )
 }
 
-/** Two sections, so it is always clear what belongs to your Claude app and what goes through OC Manager. The App filter
+/** Two sections, so it is always clear what belongs to your Claude app and what goes through OpenCode Harbor. The App filter
  *  keeps only the one it names. */
 export function Overview({ live, stats, period, app }: { live: Live; stats: Stats | null; period: Period; app: AppFilter }) {
   const plan = usePlanLimits()
@@ -239,14 +239,14 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" aria-label="What the labels mean">
-        {app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="ocm" /><span className="muted">accounts you added, through OC Manager</span></span>}
+        {app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="och" /><span className="muted">accounts you added, through OpenCode Harbor</span></span>}
         {ownProviders && app !== 'claude-code' && app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="opencode-provider" /><span className="muted">OpenCode's own models</span></span>}
-        {app !== 'opencode' && app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
-        {(app === 'all' || app === 'codex') && <span className="flex items-center gap-2"><SourceChip source="codex-app" /><span className="muted">your ChatGPT plan, outside OC Manager</span></span>}
+        {app !== 'opencode' && app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OpenCode Harbor</span></span>}
+        {(app === 'all' || app === 'codex') && <span className="flex items-center gap-2"><SourceChip source="codex-app" /><span className="muted">your ChatGPT plan, outside OpenCode Harbor</span></span>}
       </div>
       {app === 'all' && (
         <div className="card flex flex-wrap items-center gap-x-8 gap-y-2 text-sm" aria-label="Summary">
-          <span><span className="muted">Through OC Manager, {label}: </span><b>{fmtNum(total.requests)} requests · {fmtCompact(tokens(total))} tokens</b></span>
+          <span><span className="muted">Through OpenCode Harbor, {label}: </span><b>{fmtNum(total.requests)} requests · {fmtCompact(tokens(total))} tokens</b></span>
           {total.errors > 0 && <a className="link" href={errorsHref()}>{fmtNum(total.errors)} errors</a>}
           <span><span className="muted">Claude app: </span><b>{plan ? planShort(plan) : 'limits not reported yet'}</b></span>
           <span><span className="muted">Codex: </span><b>{codexPlan ? planShort(codexPlan) : 'limits not reported yet'}</b></span>
@@ -254,35 +254,35 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
       )}
       {app !== 'claude-code' && app !== 'codex' && (
         <section aria-label="OpenCode" className="space-y-5">
-          <SectionTitle app="opencode" title="OpenCode">What OpenCode used: your OC Manager accounts, and its own providers</SectionTitle>
+          <SectionTitle app="opencode" title="OpenCode">What OpenCode used: your OpenCode Harbor accounts, and its own providers</SectionTitle>
           <Tiles t={pick(live, period, 'opencode')} hint={label} />
-          <Card title="By account" action={<SourceChip source="ocm" />}
+          <Card title="By account" action={<SourceChip source="och" />}
             subtitle={`What OpenCode spent on each account, ${label}, and on which models. Quotas and status are on the Overview.`}>
             {live.accounts.length === 0 ? <Empty icon="accounts">No accounts yet. <a className="link" href="#accounts">Add one</a>.</Empty>
               : <AccountTable accounts={live.accounts} period={period} app="opencode" daily={daily} />}
           </Card>
-          <Card title="By model" subtitle={`What OpenCode used, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="ocm" />}>
+          <Card title="By model" subtitle={`What OpenCode used, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="och" />}>
             {ocModels.length === 0 ? <Empty icon="models">No models yet.</Empty> : <ModelTable live={live} models={ocModels} period={period} app="opencode" />}
           </Card>
           {ownProviders && <OutsideCard stats={stats} period={period} client="opencode" source="opencode-provider" title="OpenCode's own providers"
-            subtitle="Models that do not go through OC Manager" />}
+            subtitle="Models that do not go through OpenCode Harbor" />}
         </section>
       )}
       {app !== 'opencode' && app !== 'codex' && (
         <section aria-label="Claude" className="space-y-5">
-          <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OC Manager</SectionTitle>
+          <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OpenCode Harbor</SectionTitle>
           <ClaudePlanCard limits={plan} action={<SourceChip source="claude-app" />} />
           <OutsideCard stats={stats} period={period} client="claude-code" source="claude-app" title="Claude Code on your subscription"
             subtitle="Tokens your own Claude Code spent on your plan" />
-          <h3 className="flex items-center gap-2 pt-1 text-sm font-semibold">Claude Code through OC Manager <SourceChip source="ocm" /></h3>
-          <Tiles t={pick(live, period, 'claude-code')} hint={`${label}, through OC Manager`} />
-          <Card title="By account" action={<SourceChip source="ocm" />}
+          <h3 className="flex items-center gap-2 pt-1 text-sm font-semibold">Claude Code through OpenCode Harbor <SourceChip source="och" /></h3>
+          <Tiles t={pick(live, period, 'claude-code')} hint={`${label}, through OpenCode Harbor`} />
+          <Card title="By account" action={<SourceChip source="och" />}
             subtitle={`What Claude Code ran through each account you added, ${label}, and on which models. Claude accounts you added are listed even if Claude Code did not use them. Not your Claude subscription.`}>
-            {ccAccounts.length === 0 ? <Empty icon="accounts">No Claude account added, and Claude Code ran nothing through OC Manager in this period. Start it from the <a className="link" href="#claude">Claude Code</a> page.</Empty>
+            {ccAccounts.length === 0 ? <Empty icon="accounts">No Claude account added, and Claude Code ran nothing through OpenCode Harbor in this period. Start it from the <a className="link" href="#claude">Claude Code</a> page.</Empty>
               : <AccountTable accounts={ccAccounts} period={period} app="claude-code" daily={daily} />}
           </Card>
           {ccModels.length > 0 && (
-            <Card title="By model" subtitle={`What Claude Code used through OC Manager, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="ocm" />}>
+            <Card title="By model" subtitle={`What Claude Code used through OpenCode Harbor, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="och" />}>
               <ModelTable live={live} models={ccModels} period={period} app="claude-code" />
             </Card>
           )}
@@ -294,15 +294,15 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
           <CodexPlanCard limits={codexPlan} action={<SourceChip source="codex-app" />} />
           <OutsideCard stats={stats} period={period} client="codex" source="codex-app" title="Codex on your ChatGPT plan"
             subtitle="Tokens your own Codex spent on your plan" />
-          <h3 className="flex items-center gap-2 pt-1 text-sm font-semibold">Codex through OC Manager <SourceChip source="ocm" /></h3>
-          <Tiles t={pick(live, period, 'codex')} hint={`${label}, through OC Manager`} />
-          <Card title="By account" action={<SourceChip source="ocm" />}
+          <h3 className="flex items-center gap-2 pt-1 text-sm font-semibold">Codex through OpenCode Harbor <SourceChip source="och" /></h3>
+          <Tiles t={pick(live, period, 'codex')} hint={`${label}, through OpenCode Harbor`} />
+          <Card title="By account" action={<SourceChip source="och" />}
             subtitle={`What Codex ran through each account you added, ${label}, and on which models. Not your ChatGPT plan.`}>
-            {cxAccounts.length === 0 ? <Empty icon="accounts">Codex ran nothing through OC Manager in this period. Point Codex at an OpenAI account you added here to see it.</Empty>
+            {cxAccounts.length === 0 ? <Empty icon="accounts">Codex ran nothing through OpenCode Harbor in this period. Point Codex at an OpenAI account you added here to see it.</Empty>
               : <AccountTable accounts={cxAccounts} period={period} app="codex" daily={daily} />}
           </Card>
           {cxModels.length > 0 && (
-            <Card title="By model" subtitle={`What Codex used through OC Manager, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="ocm" />}>
+            <Card title="By model" subtitle={`What Codex used through OpenCode Harbor, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="och" />}>
               <ModelTable live={live} models={cxModels} period={period} app="codex" />
             </Card>
           )}
@@ -400,7 +400,7 @@ export default function Usage() {
   if (id) {
     return (
       <Page title={account?.display_name ?? 'Account usage'} help={HELP.limits}
-        subtitle={account ? <><SourceChip source="ocm" /> {account.provider === 'anthropic' && <span className="chip">Claude account</span>} {account.quota_scope}, {account.tier}. {resets}</> : live.data ? 'This account no longer exists.' : 'Loading...'}
+        subtitle={account ? <><SourceChip source="och" /> {account.provider === 'anthropic' && <span className="chip">Claude account</span>} {account.quota_scope}, {account.tier}. {resets}</> : live.data ? 'This account no longer exists.' : 'Loading...'}
         actions={<><a className="btn" href="#usage"><Icon name="back" size={14} />All accounts</a>{toggle}</>}>
         <ErrorBox error={live.error ?? stats.error} />
         {account && live.data && <AccountDetail key={account.id} a={account} live={live.data} stats={stats.data} period={period} app={app} />}
@@ -408,7 +408,7 @@ export default function Usage() {
     )
   }
   return (
-    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Your Claude app and what goes through OC Manager, apart. Local estimates. {resets}</> : 'Loading...'} actions={toggle}>
+    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Your Claude app and what goes through OpenCode Harbor, apart. Local estimates. {resets}</> : 'Loading...'} actions={toggle}>
       <ErrorBox error={live.error ?? stats.error} />
       {live.data && <Overview live={live.data} stats={stats.data} period={period} app={app} />}
     </Page>

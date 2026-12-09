@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ocm-version-'))
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'och-version-'))
 const LOG = '# Changelog\n\n## 0.3.0 - Three\n\n- c1\n- c2\n\n## 0.2.0 - Two\n\n- b\n\n## 0.1.0 - One\n\n- a\n'
 
 test('reads the version and the news newer than the one you had', () => {

@@ -49,7 +49,7 @@ function PlanSection({ app, title, source, limits, stats, command }: {
 }) {
   const today = outsideTotals(stats, 'quota_day', app)
   return (
-    <Card title={title} subtitle="Your own plan, outside OC Manager" action={<SourceChip source={source} />}>
+    <Card title={title} subtitle="Your own plan, outside OpenCode Harbor" action={<SourceChip source={source} />}>
       {limits ? <PlanBars limits={limits} app={app} /> : (
         <p className="muted text-sm">Plan limits not reported yet. Run <code>{command}</code> to see them here.</p>
       )}
@@ -81,7 +81,7 @@ export default function Summary() {
   const perDay = (k: 'requests' | 'input_tokens' | 'output_tokens' | 'errors' | 'tokens') =>
     days.map((d) => (stats.data?.rows ?? []).filter((r) => r.day === d)
       .reduce((a, r) => a + (k === 'tokens' ? r.input_tokens + r.output_tokens : r[k]), 0))
-  // Everything used today, whatever the app: what went through OC Manager, plus Claude Code and Codex on their own plans.
+  // Everything used today, whatever the app: what went through OpenCode Harbor, plus Claude Code and Codex on their own plans.
   const own = outsideTotals(stats.data, 'quota_day', 'all', false)
   const t = live.data?.totals.quota_day
   const requests = (t?.requests ?? 0) + own.reduce((s, m) => s + m.turns, 0)
@@ -100,11 +100,11 @@ export default function Summary() {
   ].sort((x, y) => y.at - x.at)
 
   const sections: Record<string, JSX.Element> = {
-    'claude-code': <PlanSection key="claude-code" app="claude-code" title="Claude Code" source="claude-app" limits={claude} stats={stats.data} command="oc-manager claude limits install" />,
-    codex: <PlanSection key="codex" app="codex" title="Codex" source="codex-app" limits={codex} stats={stats.data} command="oc-manager codex office install" />,
+    'claude-code': <PlanSection key="claude-code" app="claude-code" title="Claude Code" source="claude-app" limits={claude} stats={stats.data} command="och claude limits install" />,
+    codex: <PlanSection key="codex" app="codex" title="Codex" source="codex-app" limits={codex} stats={stats.data} command="och codex office install" />,
     opencode: (
       <Card key="opencode" title="OpenCode" subtitle={live.data ? `${available} of ${accs.length} accounts available. Last used first.` : 'Loading...'}
-        action={<><SourceChip source="ocm" /><a className="link text-xs" href="#accounts">Manage</a></>}>
+        action={<><SourceChip source="och" /><a className="link text-xs" href="#accounts">Manage</a></>}>
         {live.data && accs.length === 0 ? (
           <div>
             <p className="muted mb-3 text-sm">Get a free API key from Google AI Studio (Gemini) or OpenRouter in a few minutes, add it here and its models appear in OpenCode.</p>
@@ -136,7 +136,7 @@ export default function Summary() {
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         <StatTile label="Requests" value={requests} icon="bolt" hint="today, all apps" spark={<Sparkline id="req" values={perDay('requests')} />} />
         <StatTile label="Tokens" value={tokens} icon="usage" hint="today, all apps" spark={<Sparkline id="tok" values={perDay('tokens')} color="var(--accent-2)" />} />
-        <StatTile href={errorsHref()} label="Errors" value={t?.errors ?? 0} icon="alert" hint="today, OC Manager" spark={<Sparkline id="err" values={perDay('errors')} color="var(--series-2)" />} />
+        <StatTile href={errorsHref()} label="Errors" value={t?.errors ?? 0} icon="alert" hint="today, OpenCode Harbor" spark={<Sparkline id="err" values={perDay('errors')} color="var(--series-2)" />} />
       </div>
       {trouble.length > 0 && (
         <div className="card flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm" role="status" style={{ borderColor: 'color-mix(in srgb, var(--warn) 50%, transparent)' }}>

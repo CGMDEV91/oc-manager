@@ -8,7 +8,7 @@ import { useLoad } from '../hooks/useLoad'
 import { api, type Alias } from '../services/api'
 import { claudeCommand, save, shellLauncher, shortcutCommand, type AppInfo } from '../services/launchers'
 
-const APP = 'node scripts/oc-manager.mjs claude'
+const APP = 'node scripts/och.mjs claude'
 
 const STATE = { ready: 'Enabled', off: 'Not enabled', unsupported: 'Not supported', disabled: 'Model disabled', key_rejected: 'Key rejected' } as const
 
@@ -68,7 +68,7 @@ function Install({ kind, app, model }: { kind: Launcher; app: AppInfo; model: Al
       <p>Run this in <b>Command Prompt</b> or <b>PowerShell</b>: Claude Code starts with <b>{model.display_name}</b> in that terminal.</p>
       {where('C:\\Users\\you\\my-project')}
       <Command text={claudeCommand(model.alias_id, folder, true)} />
-      <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running. No <code>oc-manager</code> command? Run <code>oc-manager setup</code> in WSL once.</p>
+      <p className="modal-hint">When you close Claude, the same terminal goes back to your subscription. This app must be running. No <code>och</code> command? Run <code>och setup</code> in WSL once.</p>
     </>
   )
   return (
@@ -109,10 +109,10 @@ export default function ClaudeCode() {
   const [picked, setPicked] = useState('')
   const [kind, setKind] = useState<Launcher>('linux')
   const [failed, setFailed] = useState<string | null>(null)
-  // OC Manager Autoswitch is one more model to open Claude Code with, while it is on in Settings.
+  // OpenCode Harbor Autoswitch is one more model to open Claude Code with, while it is on in Settings.
   const autoswitch: Alias[] = settings?.auto_switch_free ? [{
-    id: -1, alias_id: AUTOSWITCH_MODEL, qualified_id: AUTOSWITCH_MODEL, section: 'OC Manager Autoswitch', account_id: -1, account_name: 'Autoswitch',
-    quota_scope: '', upstream_model: AUTOSWITCH_MODEL, display_name: 'OC Manager Autoswitch (your free accounts, one after another)',
+    id: -1, alias_id: AUTOSWITCH_MODEL, qualified_id: AUTOSWITCH_MODEL, section: 'OpenCode Harbor Autoswitch', account_id: -1, account_name: 'Autoswitch',
+    quota_scope: '', upstream_model: AUTOSWITCH_MODEL, display_name: 'OpenCode Harbor Autoswitch (your free accounts, one after another)',
     context_limit: 128000, output_limit: 8192, cap_tools: true, cap_vision: false, cap_reasoning: false, enabled: true, claude_code: 'ready',
   }] : []
   const ready = [...autoswitch, ...(aliases?.filter((a) => a.claude_code === 'ready') ?? [])]

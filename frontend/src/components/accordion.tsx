@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 /** The app's rule for anything that unfolds: opening one folds the others of its group, so the page stays readable. */
-const OPENED = 'ocm-accordion'
+const OPENED = 'och-accordion'
 type Opened = { group: string; id: string }
 
 export function useAccordion(group = 'page') {

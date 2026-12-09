@@ -1,7 +1,7 @@
 /** How this browser likes to see the room: the light, the activity words and the funny moments. */
 import { PHASES, type Phase } from './daylight'
 
-const KEY = 'ocm-office-view'
+const KEY = 'och-office-view'
 export type View = { time: Phase | 'now'; words: boolean; calm: boolean }
 
 /** What a browser that never chose anything sees; Demo always starts from it. */

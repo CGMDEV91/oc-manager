@@ -26,7 +26,7 @@ from app.services.limit_messages import limit_message, request_too_big
 from app.services.usage_tracker import UsageRecord, usage_from_openai
 from app.utils import as_utc, utcnow
 
-logger = logging.getLogger("ocm.proxy")
+logger = logging.getLogger("och.proxy")
 
 # What makes another FREE account worth trying. A request that is too big for the model, or that the model cannot do,
 # would fail the same way anywhere.
@@ -172,7 +172,7 @@ class Proxy:
         with session_scope() as s:
             alias = model_registry.resolve(s, alias_id) if isinstance(alias_id, str) else None
             if alias is None:
-                return openai_error(404, f"Model '{alias_id}' does not exist in OC Manager.",
+                return openai_error(404, f"Model '{alias_id}' does not exist in OpenCode Harbor.",
                              "invalid_request_error", "model_not_found")
             acc: Account = alias.account
             if acc.provider.value != provider:

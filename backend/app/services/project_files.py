@@ -20,9 +20,9 @@ from app.logging_setup import log
 from app.models import Bundle, BundleProject, StoreInstall
 from app.services import library
 
-logger = logging.getLogger("ocm.bundles")
+logger = logging.getLogger("och.bundles")
 
-EXCLUDE_START, EXCLUDE_END = "# >>> oc-manager bundles (written by OC Manager, do not edit)", "# <<< oc-manager bundles"
+EXCLUDE_START, EXCLUDE_END = "# >>> och bundles (written by OpenCode Harbor, do not edit)", "# <<< och bundles"
 MAX_DIRS = 400
 
 
@@ -74,7 +74,7 @@ def shown(settings: Settings, rel: str) -> dict:
 def browse(settings: Settings, rel: str) -> dict:
     """Subfolders of a folder inside the projects folder. Hidden folders and symlinks are not listed."""
     if not enabled(settings):
-        raise ProjectError("No projects folder is set up. Run `oc-manager setup` and choose one.")
+        raise ProjectError("No projects folder is set up. Run `och setup` and choose one.")
     rel = relative(settings, rel) if rel.strip() else ""
     here = folder(settings, rel)
     if not here.is_dir():
@@ -198,7 +198,7 @@ def apply(settings: Settings, project: BundleProject, want: dict[str, bytes]) ->
         if path.exists():
             current = _sha(path.read_bytes())
             if rel not in written and current != _sha(data):
-                problems.append(f"{rel} already exists and is not from OC Manager: not written.")
+                problems.append(f"{rel} already exists and is not from OpenCode Harbor: not written.")
                 continue
             if rel in written and current not in (written[rel], _sha(data)):
                 problems.append(f"{rel} was edited by hand: left as it is.")

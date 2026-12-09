@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { localPath, officialSettings, SUBSCRIPTION, usageOf, eventsFor } from './claude-hook.mjs'
-import { hookCommand, installPlugin, pluginFiles, pluginState, PLUGIN, removePlugin } from './claude-office-plugin.mjs'
+import { hookCommand, installPlugin, legacyPluginState, removeLegacyPlugin, pluginFiles, pluginState, PLUGIN, removePlugin } from './claude-office-plugin.mjs'
 
 const line = (o) => JSON.stringify(o)
 const msg = (id, model, usage, extra = {}) => line({ type: 'assistant', ...extra, message: { id, model, role: 'assistant', content: [{ type: 'text', text: 'SECRET' }], usage } })
@@ -37,12 +37,13 @@ test('the turn end of the own Claude Code carries its tokens, nothing else of th
   assert.equal(eventsFor({ session_id: 'abc', hook_event_name: 'SessionStart', model: 'claude-opus-5-5' }, {}, official)[1].provider, SUBSCRIPTION)
 })
 
-test('settings come from the app .env; a session started by oc-manager claude is left to its own hook', () => {
-  const text = '# c\nOCM_API_TOKEN=ocm-x\nOCM_PORT=9000\n'
-  assert.deepEqual(officialSettings({}, text), { token: 'ocm-x', office: 'http://127.0.0.1:9000/office/events', off: undefined, provider: SUBSCRIPTION, counts: true })
-  assert.equal(officialSettings({ OCM_OFFICE_URL: 'http://127.0.0.1:8787/office/events' }, text), null)
+test('settings come from the app .env; a session started by och claude is left to its own hook', () => {
+  const text = '# c\nOCH_API_TOKEN=och-x\nOCH_PORT=9000\n'
+  assert.deepEqual(officialSettings({}, text), { token: 'och-x', office: 'http://127.0.0.1:9000/office/events', off: undefined, provider: SUBSCRIPTION, counts: true })
+  assert.equal(officialSettings({ OCH_OFFICE_URL: 'http://127.0.0.1:8787/office/events' }, text), null)
   assert.equal(officialSettings({}, 'FAM_API_TOKEN=old\n').token, 'old')
-  assert.equal(officialSettings({}, 'OCM_PORT=1\n'), null)
+  assert.equal(officialSettings({}, 'OCM_API_TOKEN=ocm\nOCM_PORT=9001\n').office, 'http://127.0.0.1:9001/office/events')
+  assert.equal(officialSettings({}, 'OCH_PORT=1\n'), null)
   assert.equal(officialSettings({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }, text).counts, true)   // the desktop app
   assert.equal(officialSettings({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com.evil.test' }, text).counts, false)
   assert.equal(officialSettings({ ANTHROPIC_API_KEY: 'k' }, text).counts, false)
@@ -68,7 +69,7 @@ test('hook commands for each side', () => {
 })
 
 test('install writes only its own folder, refreshes, and removes only what it wrote', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocm-claude-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
   const claude = path.join(home, '.claude')
   const files = pluginFiles({ command: 'node hook.mjs --official' }, '1.0.0')
   assert.equal(installPlugin(claude, files), 'no Claude Code here')
@@ -79,14 +80,14 @@ test('install writes only its own folder, refreshes, and removes only what it wr
   assert.equal(pluginState(claude), 'ours')
   const hooks = JSON.parse(fs.readFileSync(path.join(claude, 'skills', PLUGIN, 'hooks', 'hooks.json'), 'utf8')).hooks
   assert.equal(hooks.Stop[0].hooks[0].async, true)
-  assert.ok(!fs.readFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8').includes('ocm-'))
+  assert.ok(!fs.readFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8').match(/och-[A-Za-z0-9_-]{16,}/))   // no secret in it (the plugin name is och-office)
   assert.equal(removePlugin(claude), true)
   assert.equal(pluginState(claude), 'absent')
   assert.ok(fs.existsSync(path.join(claude, 'skills', 'mine')))
   assert.equal(fs.readFileSync(path.join(claude, 'settings.json'), 'utf8'), '{"keep":true}')
   // A folder with that name that is not ours is never touched.
   fs.mkdirSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin'), { recursive: true })
-  fs.writeFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), '{"name":"oc-manager-office"}')
+  fs.writeFileSync(path.join(claude, 'skills', PLUGIN, '.claude-plugin', 'plugin.json'), '{"name":"och-office"}')
   assert.equal(pluginState(claude), 'other')
   assert.match(installPlugin(claude, files), /not ours/)
   assert.equal(removePlugin(claude), false)
@@ -95,7 +96,7 @@ test('install writes only its own folder, refreshes, and removes only what it wr
 
 test('the status line: written only where there is none or it is ours, and only that key changes', async () => {
   const { installStatusLine, removeStatusLine, statusLineState } = await import('./claude-office-plugin.mjs')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocm-sl-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-sl-'))
   const file = path.join(dir, 'settings.json')
   fs.writeFileSync(file, JSON.stringify({ theme: 'dark', hooks: { Stop: [] } }))
   assert.equal(statusLineState(dir), 'absent')
@@ -112,4 +113,18 @@ test('the status line: written only where there is none or it is ours, and only 
   assert.match(installStatusLine(dir, 'x claude-statusline.mjs'), /not plain JSON/)
   fs.rmSync(dir, { recursive: true })
   assert.equal(installStatusLine(path.join(dir, 'nope'), 'x'), 'no Claude Code here')
+})
+
+test('a plugin written under the old name (oc-manager-office) is recognised as ours and removed, a stranger is not', () => {
+  const claude = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'och-legacy-')), '.claude')
+  const dir = path.join(claude, 'skills', 'oc-manager-office')
+  fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true })
+  fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'oc-manager-office', author: { name: 'OC Manager' } }))
+  assert.equal(legacyPluginState(claude), 'ours')
+  assert.equal(removeLegacyPlugin(claude), true)
+  assert.ok(!fs.existsSync(dir))
+  fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true })
+  fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'oc-manager-office', author: { name: 'someone' } }))
+  assert.equal(legacyPluginState(claude), 'other')
+  assert.equal(removeLegacyPlugin(claude), false)
 })

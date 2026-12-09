@@ -1,6 +1,14 @@
 # Changelog
 
-`oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
+`och start` and `och update` show the sections newer than the version you had. Newest first.
+
+## 0.15.0 - OC Manager is now OpenCode Harbor
+
+- **New name, new command, new address.** The project is **OpenCode Harbor**, the command is `och` (`och start`, `och status`, `och claude`, `och codex`...), the website is `opencodeharbor.dev` and the dashboard is `http://och.localhost:8788`.
+- **Nothing to do by hand.** The first `och start` (or the old `oc-manager start`) on an existing install backs up your data and settings to `backups/before-och-<date>/`, renames the `OCM_*`/`FAM_*` settings in `.env` to `OCH_*` keeping every value, moves the containers to `och-backend` and `och-frontend`, rewrites the `och` and `oc-manager` commands (Linux, WSL and Windows), and refreshes the Office plugin and hooks of Claude Code and Codex if you had them. Your accounts, keys, usage, agents and pets stay as they were: the database and the master key are not touched.
+- **The old command still works** until 1.0: `oc-manager start` runs `och start` and says that from now on `och start` is the one to use. The old dashboard address `oc-manager.localhost` redirects to `och.localhost`; sign in once at the new address (browser preferences such as theme start fresh there, everything stored by the app stays).
+- **Old names keep working until 1.0**: `OCM_*`/`FAM_*` variables, the `ocm-autoswitch` model id, the old cookie and header names and the old OpenCode plugin folders are still read, so a terminal or a shortcut made before the update does not break.
+- Remote access now always uses `opencodeharbor.dev`: the address box is gone from the Remote page (an address saved for the old site is replaced; one you typed for your own test site is kept).
 
 ## 0.14.0 - OC Manager Autoswitch
 

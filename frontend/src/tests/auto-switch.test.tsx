@@ -12,18 +12,18 @@ beforeEach(() => {
   puts = []
   vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
     if (init.method === 'PUT') { const v = JSON.parse(init.body ?? '{}'); puts.push(v); stored = { ...stored, ...v }; return Response.json(stored) }
-    if (String(url).endsWith('/claude/launcher')) return Response.json({ dir: '/opt/ocm', node: '/usr/bin/node', distro: 'Ubuntu' })
+    if (String(url).endsWith('/claude/launcher')) return Response.json({ dir: '/opt/och', node: '/usr/bin/node', distro: 'Ubuntu' })
     return Response.json(stored)
   })
 })
 
-describe('OC Manager Autoswitch', () => {
+describe('OpenCode Harbor Autoswitch', () => {
   it('is off until the person turns it on, and says what happens meanwhile', async () => {
     render(<AutoSwitch />)
-    const sw = await screen.findByRole('switch', { name: 'OC Manager Autoswitch' })
+    const sw = await screen.findByRole('switch', { name: 'OpenCode Harbor Autoswitch' })
     expect(sw.getAttribute('aria-checked')).toBe('false')
     expect(screen.getByText(/answers with an error that says it is off/)).toBeTruthy()
-    expect(screen.queryByText(/oc-manager claude/)).toBeNull()
+    expect(screen.queryByText(/och claude/)).toBeNull()
     fireEvent.click(sw)
     await waitFor(() => expect(puts).toEqual([{ auto_switch_free: true }]))
     expect(await screen.findByText(/It never uses a paid account/)).toBeTruthy()
@@ -33,7 +33,7 @@ describe('OC Manager Autoswitch', () => {
   it('when on, gives the command for Claude Code and a script to download', async () => {
     stored.auto_switch_free = true
     render(<AutoSwitch />)
-    expect(await screen.findByText('oc-manager claude --model ocm-autoswitch')).toBeTruthy()
+    expect(await screen.findByText('och claude --model och-autoswitch')).toBeTruthy()
     expect(await screen.findByRole('button', { name: /Download script/ })).toBeTruthy()
     expect(screen.getByText(/pick/i)).toBeTruthy()
   })
@@ -42,7 +42,7 @@ describe('OC Manager Autoswitch', () => {
     stored.auto_switch_free = true
     render(<AutoSwitch compact />)
     await screen.findByRole('switch')
-    expect(screen.queryByText(/oc-manager claude/)).toBeNull()
+    expect(screen.queryByText(/och claude/)).toBeNull()
   })
 })
 

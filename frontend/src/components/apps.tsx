@@ -53,17 +53,17 @@ export function AppDot({ color }: { color: string }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
 }
 
-/** Where a number comes from: your own Claude app on its plan, an account added to OC Manager (through its proxy), or
+/** Where a number comes from: your own Claude app on its plan, an account added to OpenCode Harbor (through its proxy), or
  *  one of OpenCode's own providers. Shown next to each block of the Usage page. */
-export type Source = 'claude-app' | 'codex-app' | 'ocm' | 'opencode-provider'
+export type Source = 'claude-app' | 'codex-app' | 'och' | 'opencode-provider'
 export const SOURCES: Record<Source, { label: string; hint: string; style: CSSProperties }> = {
-  'claude-app': { label: 'Claude app', hint: 'Your own Claude Code on your Claude subscription. It does not go through OC Manager.',
+  'claude-app': { label: 'Claude app', hint: 'Your own Claude Code on your Claude subscription. It does not go through OpenCode Harbor.',
     style: { color: 'var(--series-2)', borderColor: 'color-mix(in srgb, var(--series-2) 45%, transparent)' } },
-  'codex-app': { label: 'Codex app', hint: 'Your own Codex on your ChatGPT plan. It does not go through OC Manager.',
+  'codex-app': { label: 'Codex app', hint: 'Your own Codex on your ChatGPT plan. It does not go through OpenCode Harbor.',
     style: { color: 'var(--series-6)', borderColor: 'color-mix(in srgb, var(--series-6) 45%, transparent)' } },
-  ocm: { label: 'OC Manager', hint: 'An account you added to OC Manager, used through its proxy.',
+  och: { label: 'OpenCode Harbor', hint: 'An account you added to OpenCode Harbor, used through its proxy.',
     style: { color: 'var(--accent)', borderColor: 'color-mix(in srgb, var(--accent) 45%, transparent)' } },
-  'opencode-provider': { label: 'OpenCode provider', hint: "One of OpenCode's own providers (Qwen, DeepSeek...). It does not go through OC Manager.", style: {} },
+  'opencode-provider': { label: 'OpenCode provider', hint: "One of OpenCode's own providers (Qwen, DeepSeek...). It does not go through OpenCode Harbor.", style: {} },
 }
 export function SourceChip({ source }: { source: Source }) {
   const s = SOURCES[source]

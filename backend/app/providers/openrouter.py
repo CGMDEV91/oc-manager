@@ -59,7 +59,7 @@ class OpenRouterAdapter(ProviderAdapter):
 
     def headers(self, api_key: str) -> dict:
         return {"Authorization": f"Bearer {api_key}", "content-type": "application/json",
-                "X-OpenRouter-Title": "OC Manager"}
+                "X-OpenRouter-Title": "OpenCode Harbor"}
 
     def build_chat_request(self, client: httpx.AsyncClient, api_key: str, body: dict, path: str = "/chat/completions") -> httpx.Request:
         if body.get("stream"):  # usage in the final chunk, so every request is counted

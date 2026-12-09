@@ -8,4 +8,4 @@ where node >nul 2>nul || (
   echo.
   exit /b 1
 )
-node "%~dp0scripts\install-oc-manager.mjs" %*
+node "%~dp0scripts\install-och.mjs" %*

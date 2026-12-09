@@ -53,7 +53,7 @@ test('own Claude Code (desktop app too): the model shows during the first turn, 
   assert.deepEqual(types(tool), ['tool.start', 'usage'])
   assert.equal(tool[1].tokens, undefined)                                   // shown, never counted
   assert.deepEqual(types(eventsFor(input('PreToolUse', { tool_name: 'Read' }), {}, { ...official, model: () => null })), ['tool.start'])
-  assert.deepEqual(types(eventsFor(input('PreToolUse', { tool_name: 'Read' }))), ['tool.start'])   // oc-manager claude: its own hook
+  assert.deepEqual(types(eventsFor(input('PreToolUse', { tool_name: 'Read' }))), ['tool.start'])   // och claude: its own hook
 })
 
 test('the model of the last answer in a transcript', () => {
@@ -96,9 +96,9 @@ test('run as a hook: posts to this computer only, prints nothing, always exits 0
     p.on('close', (code) => resolve({ code, out }))
     p.stdin.end(stdin)
   })
-  const env = { OCM_OFFICE_URL: `http://127.0.0.1:${server.address().port}/office/events`, OCM_API_TOKEN: 't' }
-  for (const [e, stdin] of [[env, JSON.stringify(input('Stop'))], [env, 'not json'], [{ ...env, OCM_OFFICE: 'off' }, JSON.stringify(input('Stop'))],
-    [{ ...env, OCM_OFFICE_URL: 'http://example.com/office/events' }, JSON.stringify(input('Stop'))]]) {
+  const env = { OCH_OFFICE_URL: `http://127.0.0.1:${server.address().port}/office/events`, OCH_API_TOKEN: 't' }
+  for (const [e, stdin] of [[env, JSON.stringify(input('Stop'))], [env, 'not json'], [{ ...env, OCH_OFFICE: 'off' }, JSON.stringify(input('Stop'))],
+    [{ ...env, OCH_OFFICE_URL: 'http://example.com/office/events' }, JSON.stringify(input('Stop'))]]) {
     assert.deepEqual(await run(e, stdin), { code: 0, out: '' })
   }
   server.close()
@@ -108,8 +108,9 @@ test('run as a hook: posts to this computer only, prints nothing, always exits 0
   assert.match(got[0].body.src, /^[0-9a-f]{8}$/)
 })
 
-test('reads the names from before 0.4.0 when the new ones are missing (launchers saved by an older version)', () => {
+test('reads the names from before the rename when the new ones are missing (launchers saved by an older version)', () => {
   assert.equal(envOf({ FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'old')
-  assert.equal(envOf({ OCM_API_TOKEN: 'new', FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'new')
+  assert.equal(envOf({ OCM_API_TOKEN: 'ocm', FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'ocm')
+  assert.equal(envOf({ OCH_API_TOKEN: 'new', FAM_API_TOKEN: 'old' }, 'API_TOKEN'), 'new')
   assert.equal(envOf({}, 'OFFICE'), undefined)
 })

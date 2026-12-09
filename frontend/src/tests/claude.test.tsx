@@ -21,32 +21,32 @@ it('enables a model and offers its shortcut without leaving the page', async () 
   await waitFor(() => expect(first.getAttribute('aria-expanded')).toBe('true'))
   expect((second as HTMLButtonElement).disabled).toBe(true)
   const enable = await screen.findByRole('button', { name: 'Enable Demo Flash' })
-  expect(screen.queryByRole('button', { name: /^Copy oc-manager/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Copy och/ })).toBeNull()
   fireEvent.click(enable)
   expect(await screen.findByRole('button', { name: 'Disable Demo Flash' })).toBeTruthy()
   fireEvent.click(second)
   expect(first.getAttribute('aria-expanded')).toBe('false')
   expect((screen.getByRole('combobox', { name: 'Launcher' }) as HTMLSelectElement).value).toBe('linux')   // the CLI command is the default
-  expect(screen.getByRole('button', { name: 'Copy oc-manager claude --model flash' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Copy och claude --model flash' })).toBeTruthy()
   expect((screen.getByRole('combobox', { name: 'Model' }) as HTMLSelectElement).value).toBe('flash')
   fireEvent.change(screen.getByRole('combobox', { name: 'Launcher' }), { target: { value: 'windows' } })
-  expect(screen.getByRole('button', { name: 'Copy oc-manager claude shortcut --model flash' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Copy och claude shortcut --model flash' })).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: 'Launcher' }), { target: { value: 'terminal' } })
   expect(screen.getByRole('textbox')).toBeTruthy()
-  expect(screen.getByText('oc-manager claude --model flash')).toBeTruthy()
+  expect(screen.getByText('och claude --model flash')).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: 'Launcher' }), { target: { value: 'linux' } })
   expect(screen.getByRole('button', { name: 'Download script' })).toBeTruthy()
   expect(sent[0]).toMatchObject({ url: expect.stringContaining('/aliases/3/claude-code'), body: { enabled: true } })
 })
 
 it('copies the same short command for every terminal, and the shortcut one', () => {
-  expect(claudeCommand('flash')).toBe('oc-manager claude --model flash')
-  expect(claudeCommand('flash', '  "C:\\My Projects\\x"\n', true)).toBe('oc-manager claude --model flash --dir "C:\\My Projects\\x"')
-  expect(claudeCommand('flash', "/a b/it's")).toBe("oc-manager claude --model flash --dir '/a b/it'\\''s'")
-  expect(shortcutCommand('flash')).toBe('oc-manager claude shortcut --model flash')
+  expect(claudeCommand('flash')).toBe('och claude --model flash')
+  expect(claudeCommand('flash', '  "C:\\My Projects\\x"\n', true)).toBe('och claude --model flash --dir "C:\\My Projects\\x"')
+  expect(claudeCommand('flash', "/a b/it's")).toBe("och claude --model flash --dir '/a b/it'\\''s'")
+  expect(shortcutCommand('flash')).toBe('och claude shortcut --model flash')
 })
 
-it('lists OC Manager Autoswitch in the launcher only while it is on in Settings', async () => {
+it('lists OpenCode Harbor Autoswitch in the launcher only while it is on in Settings', async () => {
   let on = true
   vi.stubGlobal('fetch', async (url: string) => {
     const data = url.includes('/claude/launcher') ? { dir: '/home/a/app', node: '/usr/bin/node', distro: 'Ubuntu' } : url.includes('/settings') ? { claude_bridge: false, auto_switch_free: on } : []
@@ -56,9 +56,9 @@ it('lists OC Manager Autoswitch in the launcher only while it is on in Settings'
   const second = await screen.findByRole('button', { name: /Create a launcher/ })
   await waitFor(() => expect((second as HTMLButtonElement).disabled).toBe(false))
   if (second.getAttribute('aria-expanded') !== 'true') fireEvent.click(second)
-  expect(((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value).toBe('ocm-autoswitch')
+  expect(((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value).toBe('och-autoswitch')
   fireEvent.change(await screen.findByRole('combobox', { name: 'Launcher' }), { target: { value: 'windows' } })
-  expect(await screen.findByRole('button', { name: 'Copy oc-manager claude shortcut --model ocm-autoswitch' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Copy och claude shortcut --model och-autoswitch' })).toBeTruthy()
   cleanup()
   on = false
   render(<ClaudeCode />)

@@ -18,12 +18,12 @@ from app.config import Settings
 from app.logging_setup import log
 from app.services import library, mcp_store, model_registry, project_files, sections
 
-logger = logging.getLogger("ocm.opencode_sync")
+logger = logging.getLogger("och.opencode_sync")
 SCHEMA_URL = "https://opencode.ai/config.json"
-CLAUDE_MCP_FILE = "claude-mcp.json"   # passed to Claude Code by `oc-manager claude`
+CLAUDE_MCP_FILE = "claude-mcp.json"   # passed to Claude Code by `och claude`
 PLUGIN_SOURCE = Path(__file__).resolve().parent.parent / "opencode_plugin"
-PLUGIN_ENTRY = "./plugins/ocm-office"   # relative to the config file that names it, so a copy works anywhere
-LEGACY_PLUGIN = "plugins/fam-office"     # its folder before 0.4.0: removed, only the files the app wrote
+PLUGIN_ENTRY = "./plugins/och-office"   # relative to the config file that names it, so a copy works anywhere
+LEGACY_PLUGINS = ("plugins/ocm-office", "plugins/fam-office")   # its folder before 0.15.0 and 0.4.0: removed, only the files the app wrote
 
 
 @dataclass
@@ -219,13 +219,14 @@ def install_plugin(settings: Settings, config_path: Path) -> None:
 
 
 def remove_legacy_plugin(config_path: Path) -> None:
-    old = config_path.parent / LEGACY_PLUGIN
-    try:
-        for name in ("index.js", "package.json", "config.json"):
-            (old / name).unlink(missing_ok=True)
-        old.rmdir()
-    except OSError:
-        pass   # absent, not a folder, or holds files that are not ours
+    for legacy in LEGACY_PLUGINS:
+        old = config_path.parent / legacy
+        try:
+            for name in ("index.js", "package.json", "config.json"):
+                (old / name).unlink(missing_ok=True)
+            old.rmdir()
+        except OSError:
+            pass   # absent, not a folder, or holds files that are not ours
 
 
 def _write_if_changed(path: Path, text: str) -> None:

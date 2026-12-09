@@ -16,7 +16,7 @@ from app.security.auth import require_admin
 from app.services import library, opencode_sync, project_files
 from app.services.project_files import ProjectError
 
-logger = logging.getLogger("ocm.bundles")
+logger = logging.getLogger("och.bundles")
 router = APIRouter(prefix="/api/bundles", tags=["bundles"], dependencies=[Depends(require_admin)])
 
 Target = Literal["opencode", "claude-code"]
@@ -178,7 +178,7 @@ def browse(path: str = "", settings: Settings = Depends(get_app_settings)):
 
 def _checked(settings: Settings, typed: str) -> str:
     if not project_files.enabled(settings):
-        raise HTTPException(409, "No projects folder is set up. Run `oc-manager setup` and choose one.")
+        raise HTTPException(409, "No projects folder is set up. Run `och setup` and choose one.")
     try:
         return project_files.relative(settings, typed)
     except ProjectError as exc:

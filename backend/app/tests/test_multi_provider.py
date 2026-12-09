@@ -72,7 +72,7 @@ def test_opencode_sections(client, upstream, settings):
     assert prov["free-accounts"]["options"]["baseURL"] == "http://127.0.0.1:8787/v1"
     assert {"free-accounts", "fam-claude", "fam-openai"} <= set(cfg["enabled_providers"])
     text = settings.opencode_config_path.read_text()
-    assert KEY_CLAUDE not in text and KEY_OPENAI not in text and "{env:OCM_API_TOKEN}" in text
+    assert KEY_CLAUDE not in text and KEY_OPENAI not in text and "{env:OCH_API_TOKEN}" in text
 
 
 def test_tier_required_only_for_gemini(client):

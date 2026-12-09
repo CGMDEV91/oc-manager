@@ -2,7 +2,7 @@
 // a settings file of our own. No file of Claude Code is read or changed, and the token is never written (ADR-027/028).
 import { HOOK_EVENTS } from './claude-hook.mjs'
 
-export const CLIENT_HEADER = 'X-OCM-Client: claude-code'
+export const CLIENT_HEADER = 'X-OCH-Client: claude-code'
 const SECTION = 'Claude'
 const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable']
 
@@ -19,12 +19,12 @@ export function parseArgs(args) {
 }
 
 /** Chooses one account and its models. It never picks between accounts on its own (rule 1). */
-export const AUTOSWITCH = 'ocm-autoswitch'
+export const AUTOSWITCH = 'och-autoswitch'
 
 export function choose(aliases, { account = null, model = null, bridge = false, autoswitch = false } = {}) {
-  if (model === AUTOSWITCH) {   // the virtual model that uses the free accounts one after another (backend/services/autoswitch.py)
-    if (!autoswitch) return { error: 'OC Manager Autoswitch is turned off. Turn it on in the dashboard (Settings > Free accounts), or choose a model of one account.' }
-    const main = { alias_id: AUTOSWITCH, display_name: 'OC Manager Autoswitch', context_limit: 128000 }
+  if (model === AUTOSWITCH || model === 'ocm-autoswitch') {   // the id before the rename keeps working for saved shortcuts   // the virtual model that uses the free accounts one after another (backend/services/autoswitch.py)
+    if (!autoswitch) return { error: 'OpenCode Harbor Autoswitch is turned off. Turn it on in the dashboard (Settings > Free accounts), or choose a model of one account.' }
+    const main = { alias_id: AUTOSWITCH, display_name: 'OpenCode Harbor Autoswitch', context_limit: 128000 }
     return { account: 'free accounts (Autoswitch)', main, families: Object.fromEntries(FAMILIES.map((f) => [f, AUTOSWITCH])), bridged: true }
   }
   // A model of another provider is only used when it is named and the translation is on: one model for everything.
@@ -61,7 +61,7 @@ export function choose(aliases, { account = null, model = null, bridge = false, 
 export function claudeEnv(base, { url, token, choice }) {
   const env = { ...base }
   delete env.ANTHROPIC_API_KEY   // a personal key must not travel to the proxy
-  const headers = (base.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((h) => h && !/^x-(ocm|fam)-client:/i.test(h))
+  const headers = (base.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((h) => h && !/^x-(och|fam)-client:/i.test(h))
   Object.assign(env, {
     ANTHROPIC_BASE_URL: url,
     ANTHROPIC_AUTH_TOKEN: token,
@@ -94,14 +94,14 @@ export function pluginArgs(dir, exists) {
   return exists(`${dir}/.claude-plugin/plugin.json`) ? [`--plugin-dir=${dir}`] : []
 }
 
-export const DELEGATE_MARK = '<!-- written by oc-manager: claude delegate -->'
+export const DELEGATE_MARK = '<!-- written by och: claude delegate -->'
 
 /** A skill for the user's own Claude Code: ask one of the dashboard's models something, from a normal session. */
 export function delegateSkill(node, script) {
   const run = `"${node.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}" claude`
   return `---
 name: ask-other-model
-description: Ask a model from OC Manager (Gemini, OpenRouter, OpenAI or another Claude account) for a second opinion or a task. Use only when the user explicitly asks for another model.
+description: Ask a model from OpenCode Harbor (Gemini, OpenRouter, OpenAI or another Claude account) for a second opinion or a task. Use only when the user explicitly asks for another model.
 ---
 ${DELEGATE_MARK}
 

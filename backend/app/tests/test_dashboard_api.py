@@ -9,7 +9,7 @@ from app.security.crypto import CredentialCipher
 from app.tests.conftest import ADMIN, KEY_PERSONAL, MASTER_KEY, PROXY, fixture
 
 PASSWORD = "test-password-123"
-CSRF = {"x-ocm-csrf": "1"}
+CSRF = {"x-och-csrf": "1"}
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_stats(client, two_accounts, gemini):
 
 def test_encrypted_backup(client, two_accounts, logged):
     r = client.post("/api/backup/export", headers=CSRF)
-    assert r.status_code == 200 and "ocm-backup-" in r.headers["content-disposition"]
+    assert r.status_code == 200 and "och-backup-" in r.headers["content-disposition"]
     assert b"Personal" not in r.content and KEY_PERSONAL.encode() not in r.content
     data = json.loads(CredentialCipher(MASTER_KEY).decrypt_bytes(r.content))
     assert len(data["tables"]["accounts"]) == 2

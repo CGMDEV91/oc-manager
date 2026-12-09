@@ -194,8 +194,8 @@ def test_live_stream_over_http(settings):
 
 def test_sync_installs_the_plugin_next_to_the_generated_config_and_can_switch_it_off(client, settings):
     path = settings.opencode_config_path
-    folder = path.parent / "plugins" / "ocm-office"
-    assert json.loads(path.read_text())["plugin"] == ["./plugins/ocm-office"]
+    folder = path.parent / "plugins" / "och-office"
+    assert json.loads(path.read_text())["plugin"] == ["./plugins/och-office"]
     assert (folder / "index.js").read_text().startswith("// OpenCode plugin")
     assert json.loads((folder / "package.json").read_text())["main"] == "index.js"
     assert json.loads((folder / "config.json").read_text()) == {"url": "http://127.0.0.1:8787/office/events"}

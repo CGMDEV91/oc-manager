@@ -19,7 +19,7 @@ class Section:
     package: str     # OpenCode 2.x (V2) package, checked with OpenCode 2.4.5 (research §8)
 
 
-AUTOSWITCH = Section("fam-autoswitch", "OC Manager Autoswitch", "/autoswitch/v1", "@ai-sdk/openai-compatible",
+AUTOSWITCH = Section("fam-autoswitch", "OpenCode Harbor Autoswitch", "/autoswitch/v1", "@ai-sdk/openai-compatible",
                      "@opencode/ai/providers/openai-compatible")
 
 

@@ -190,7 +190,7 @@ describe('office colour picker', () => {
       return new Response(JSON.stringify(url.endsWith('/prefs') ? saved : url.endsWith('/agents') ? { agents: ['build'] } : { sessions: [] }))
     }))
     HTMLCanvasElement.prototype.getContext = () => null
-    localStorage.removeItem('ocm-office-view')
+    localStorage.removeItem('och-office-view')
     render(<Office />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
@@ -199,7 +199,7 @@ describe('office colour picker', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Calm mode' }))
     await new Promise((r) => setTimeout(r, 700))
     expect(writes).toHaveLength(0)
-    expect(localStorage.getItem('ocm-office-view') ?? '').not.toContain('"calm":true')
+    expect(localStorage.getItem('och-office-view') ?? '').not.toContain('"calm":true')
     fireEvent.click(screen.getByRole('button', { name: 'Live' }))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Scene' }).textContent).toContain('Night shift'))
     expect((screen.getByRole('checkbox', { name: 'Calm mode' }) as HTMLInputElement).checked).toBe(false)
@@ -211,7 +211,7 @@ describe('office colour picker', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
       new Response(JSON.stringify(url.endsWith('/prefs') ? saved : url.endsWith('/agents') ? { agents: ['build'] } : { sessions: [] }))))
     HTMLCanvasElement.prototype.getContext = () => null
-    localStorage.setItem('ocm-office-view', JSON.stringify({ time: 'now', words: true, calm: true }))
+    localStorage.setItem('och-office-view', JSON.stringify({ time: 'now', words: true, calm: true }))
     const scene = () => screen.getByRole('combobox', { name: 'Scene' }).textContent
     const calm = () => (screen.getByRole('checkbox', { name: 'Calm mode' }) as HTMLInputElement).checked
     render(<Office />)
@@ -236,7 +236,7 @@ describe('office colour picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
     expect(scene()).toContain('Office')
     expect(scene()).not.toContain('Rooftop')
-    localStorage.removeItem('ocm-office-view')
+    localStorage.removeItem('och-office-view')
   })
 })
 

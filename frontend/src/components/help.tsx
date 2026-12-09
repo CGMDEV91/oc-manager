@@ -5,7 +5,7 @@ export const HELP = {
       <p>Everything used <b>today</b>, whatever the app, in one place. Each block says where its numbers come from: <b>Claude Code</b> and <b>Codex</b> run on your own plans, outside this app; <b>OpenCode</b> uses the accounts you added here, through its proxy.</p>
       <ul>
         <li><b>Top figures</b>: requests and tokens add up all three. Errors are only those of the accounts you added.</li>
-        <li><b>Claude Code and Codex</b>: how much of your 5-hour session and your week is used and when each resets, and today's tokens by model. They show once you connect them (<code>oc-manager claude limits install</code>, <code>oc-manager codex office install</code>).</li>
+        <li><b>Claude Code and Codex</b>: how much of your 5-hour session and your week is used and when each resets, and today's tokens by model. They show once you connect them (<code>och claude limits install</code>, <code>och codex office install</code>).</li>
         <li><b>OpenCode</b>: one row per account, the one used last first. The bar is its quota (for Gemini, the daily one; it only shows when the provider reports the limit). Open a row for that account's details.</li>
       </ul>
       <p>Per-minute limits refill by themselves and OpenCode waits for them. All figures are local estimates.</p>
@@ -18,9 +18,9 @@ export const HELP = {
         <li><b>Period</b> (top right): quota day, 7 days, 30 days or all time. It changes the totals, not the limit bars.</li>
         <li><b>App</b> (top right): everything, only the OpenCode section or only the Claude section. Limit bars always count every app, because the provider does.</li>
         <li><b>OpenCode</b> section: what OpenCode used of your accounts, by account and by model, and its own providers when they are counted (Settings &gt; OpenCode). <b>Details</b> opens an account's quota windows and history.</li>
-        <li><b>Claude</b> section: your plan's limits and what your own Claude Code spent on it (marked <b>Claude app</b>, outside OC Manager), then what Claude Code ran through OC Manager (for example a free OpenRouter or NVIDIA model started from the Claude Code page), by account and by model.</li>
+        <li><b>Claude</b> section: your plan's limits and what your own Claude Code spent on it (marked <b>Claude app</b>, outside OpenCode Harbor), then what Claude Code ran through OpenCode Harbor (for example a free OpenRouter or NVIDIA model started from the Claude Code page), by account and by model.</li>
         <li>An account both apps used shows in each section with that app's numbers only, and an <b>also OpenCode</b> or <b>also Claude Code</b> mark.</li>
-        <li>A Claude API account you added shows in both sections when OpenCode used it, marked <b>OC Manager</b>: it is not your Claude subscription.</li>
+        <li>A Claude API account you added shows in both sections when OpenCode used it, marked <b>OpenCode Harbor</b>: it is not your Claude subscription.</li>
       </ul>
       <p>When a model runs out of quota, OpenCode tells you which other models still have quota. You switch with <code>/models</code>. Nothing switches automatically.</p>
     </>
@@ -74,12 +74,12 @@ export const HELP = {
   claude: <p>The shortcut opens Claude Code in its own terminal window (not the Claude desktop app) that uses the chosen model and your API key for it. Free models have small daily limits and may handle files and commands worse than Claude. Subscription models never go through this app.</p>,
   autoSwitch: (
     <>
-      <p><b>OC Manager Autoswitch</b> is a model of its own, not a setting of your accounts. While it is on, choosing it in OpenCode or Claude Code sends each request to your <b>free</b> accounts one after another: when one cannot answer (daily or per-minute limit, down, or key rejected), the same request goes to the next one, even of another provider.</p>
+      <p><b>OpenCode Harbor Autoswitch</b> is a model of its own, not a setting of your accounts. While it is on, choosing it in OpenCode or Claude Code sends each request to your <b>free</b> accounts one after another: when one cannot answer (daily or per-minute limit, down, or key rejected), the same request goes to the next one, even of another provider.</p>
       <ul>
         <li><b>You decide each time:</b> pick Autoswitch to use the pool, or any other model to use one account only. Off, Autoswitch answers with an error that says it is off.</li>
         <li><b>Never paid:</b> only accounts marked <b>Free</b> take part.</li>
         <li><b>Stays put:</b> it keeps using the account that answers until that one is limited, so a conversation does not change model every turn.</li>
-        <li><b>Honest numbers:</b> the failed try stays on the first account in Usage, the answer is counted on the one that gave it, and the reply names it in <code>x-ocm-routed-via</code>.</li>
+        <li><b>Honest numbers:</b> the failed try stays on the first account in Usage, the answer is counted on the one that gave it, and the reply names it in <code>x-och-routed-via</code>.</li>
         <li><b>Not moved mid-answer:</b> once an answer has started streaming it is not changed.</li>
       </ul>
       <p>Each account must be yours, with its own legitimate use: it helps you across <i>your</i> accounts and providers, it is not a reason to open more to get around a limit. Two keys from one Google project share one quota and are never listed as two.</p>
@@ -87,7 +87,7 @@ export const HELP = {
   ),
   codex: (
     <>
-      <p>Codex is OpenAI's coding agent. Your own Codex, signed in with ChatGPT, talks to OpenAI directly, so it never goes through this app. What you see here comes from <b>hooks</b> that Codex runs, which you add with <code>oc-manager codex office install</code> and trust once with <code>/hooks</code>.</p>
+      <p>Codex is OpenAI's coding agent. Your own Codex, signed in with ChatGPT, talks to OpenAI directly, so it never goes through this app. What you see here comes from <b>hooks</b> that Codex runs, which you add with <code>och codex office install</code> and trust once with <code>/hooks</code>.</p>
       <ul>
         <li><b>Office</b>: each Codex session is a character, like Claude Code's.</li>
         <li><b>Plan limits</b>: how much of your 5-hour and weekly windows is used, read from Codex's own session file when a turn ends. That file's format is not official, so it may stop working after a Codex update.</li>
@@ -154,16 +154,16 @@ export const HELP = {
         <li>Press a card to <b>review before installing</b>: the safety notes, what you have to fill in, every file or the exact text that will be written, and the license.</li>
         <li><b>Official</b> and <b>Community</b> say who published it. Neither means the code was reviewed.</li>
         <li><b>Copy for a model</b> puts a prompt and the files on your clipboard to ask Claude Code or OpenCode about them. <b>Import an edited copy</b> shows what would change before using it.</li>
-        <li>Installing writes only to this app's own files. In Claude Code it is available when you start it with <code>oc-manager claude</code>.</li>
+        <li>Installing writes only to this app's own files. In Claude Code it is available when you start it with <code>och claude</code>.</li>
       </ul>
     </>
   ),
-  installed: <><p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p><p><b>Own bundles</b> group agents and skills. A global bundle loads in every project; a project bundle writes its files only into the projects you add (inside the projects folder chosen in the installer), after showing them. Files that are not from OC Manager are never overwritten, and git ignores the ones written.</p></>,
+  installed: <><p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p><p><b>Own bundles</b> group agents and skills. A global bundle loads in every project; a project bundle writes its files only into the projects you add (inside the projects folder chosen in the installer), after showing them. Files that are not from OpenCode Harbor are never overwritten, and git ignores the ones written.</p></>,
   remote: (
     <>
       <p>Reach this dashboard from another computer or your phone, without opening ports or running commands.</p>
       <ul>
-        <li><b>Turn on remote access</b>: this dashboard connects out to the OC Manager website and makes a <b>token</b>.</li>
+        <li><b>Turn on remote access</b>: this dashboard connects out to the OpenCode Harbor website and makes a <b>token</b>.</li>
         <li>On the website, paste the token and click <b>Connect</b>. You then see this dashboard's sign-in page, and your password is still needed.</li>
         <li><b>New token</b>, <b>Turn off</b> or changing the website address signs out everyone connected from outside, and their browser goes back to the website. Your session here stays.</li>
         <li>Opened from outside, the dashboard has no Remote page: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
@@ -172,7 +172,7 @@ export const HELP = {
       </ul>
     </>
   ),
-  settings: <p>Most values come from the <code>.env</code> file and change only by running <code>oc-manager setup</code>. The OpenCode and notification options below are saved here.</p>,
+  settings: <p>Most values come from the <code>.env</code> file and change only by running <code>och setup</code>. The OpenCode and notification options below are saved here.</p>,
   server: (
     <ul>
       <li><b>Listen host / port</b>: where the proxy runs, reachable only from this computer.</li>
@@ -187,5 +187,5 @@ export const HELP = {
     </ul>
   ),
   notificationSettings: <p><b>Thresholds</b>: warn when an account reaches these percentages of a known limit. <b>Keep logs</b>: events and failed requests are deleted after 7 days unless you choose 30 days, or clearing them every time the app starts. <b>Notify me about</b>: untick a kind to stop receiving it.</p>,
-  backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>OCM_MASTER_KEY</code> (<code>oc-manager restore &lt;file&gt;</code>).</p>,
+  backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>OCH_MASTER_KEY</code> (<code>och restore &lt;file&gt;</code>).</p>,
 }

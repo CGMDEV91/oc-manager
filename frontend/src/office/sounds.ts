@@ -5,7 +5,7 @@ import type { OfficeEvent, SessionSnapshot } from './types'
 export type Cue = 'permission' | 'question' | 'done'
 export type SoundPrefs = { on: boolean; volume: number }
 
-const KEY = 'ocm-office-sound'
+const KEY = 'och-office-sound'
 const GAP_MS = 1500
 /** [frequency in Hz, start in s] */
 const NOTES: Record<Cue, [number, number][]> = {

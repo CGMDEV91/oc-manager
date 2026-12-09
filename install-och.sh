@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installer for Linux / WSL / macOS. On Windows use install-oc-manager.cmd.
+# Installer for Linux / WSL / macOS. On Windows use install-och.cmd.
 if ! command -v node >/dev/null; then
   printf '\n  x Node.js 18 or newer is missing. Install it before running the installer:\n'
   printf '      nvm install --lts          (https://github.com/nvm-sh/nvm)\n'
@@ -7,4 +7,4 @@ if ! command -v node >/dev/null; then
   printf '    Then open a new terminal and run this installer again.\n\n'
   exit 1
 fi
-exec node "$(cd "$(dirname "$0")" && pwd)/scripts/install-oc-manager.mjs" "$@"
+exec node "$(cd "$(dirname "$0")" && pwd)/scripts/install-och.mjs" "$@"

@@ -64,10 +64,10 @@ export default function Settings() {
     const res = await request('/backup/export', 'POST')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(await res.blob())
-    a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'ocm-backup.enc'
+    a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'och-backup.enc'
     a.click()
     URL.revokeObjectURL(a.href)
-    return 'Backup downloaded. It can only be read with your OCM_MASTER_KEY: keep that key somewhere safe.'
+    return 'Backup downloaded. It can only be read with your OCH_MASTER_KEY: keep that key somewhere safe.'
   })
 
   return (
@@ -101,7 +101,7 @@ export default function Settings() {
             <label className="mt-4 flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
               <span>Count the usage of models outside this app
-                <span className="muted block text-xs">Your own Claude Code on its plan, and OpenCode's own models (Qwen, DeepSeek...). Shown in Usage, apart from this app's totals. Only token counts are kept. Your Claude Code needs <span className="mono">oc-manager claude office install</span>.</span>
+                <span className="muted block text-xs">Your own Claude Code on its plan, and OpenCode's own models (Qwen, DeepSeek...). Shown in Usage, apart from this app's totals. Only token counts are kept. Your Claude Code needs <span className="mono">och claude office install</span>.</span>
               </span>
             </label>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>

@@ -1,11 +1,11 @@
-// What version of the code the running containers were built from, so `oc-manager start` notices an update (after a
+// What version of the code the running containers were built from, so `och start` notices an update (after a
 // git pull or a new download), rebuilds, and says what is new. The database migrates itself when the backend starts.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const STATE = (root) => path.join(root, 'data', '.oc-manager.json')
+const STATE = (root) => path.join(root, 'data', '.och.json')
 const SKIP = new Set(['node_modules', 'dist', '__pycache__', '.venv', '.pytest_cache', 'data', 'backups', '.git'])
 
 /** The version written in CHANGELOG.md (the first "## x.y.z" heading). */
@@ -35,7 +35,10 @@ export function fingerprint(root) {
 }
 
 export function readState(root) {
-  try { return JSON.parse(fs.readFileSync(STATE(root), 'utf8')) } catch { return null }
+  for (const file of [STATE(root), path.join(root, 'data', '.oc-manager.json')]) {   // the old name until 1.0
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { /* try the next */ }
+  }
+  return null
 }
 
 /** Remembers that the containers now run this code. */

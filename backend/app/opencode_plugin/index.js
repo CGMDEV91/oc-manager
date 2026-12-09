@@ -1,4 +1,4 @@
-// OpenCode plugin of OC Manager: tells the local Office tab what each session is doing.
+// OpenCode plugin of OpenCode Harbor: tells the local Office tab what each session is doing.
 // This file is copied next to the app's own OpenCode config by "sync". Do not edit the copy.
 //
 // Privacy: everything outgoing is built field by field. Only states, opaque ids, agent/tool/skill/provider/model
@@ -56,9 +56,10 @@ const remember = (map, key, value) => {
 
 // Where to report, or nothing when switched off, without a token or for another computer.
 function target(options) {
-  // FAM_* were the names before 0.4.0: an OpenCode started from an older terminal still has them.
-  if ((process.env.OCM_OFFICE ?? process.env.FAM_OFFICE ?? '').toLowerCase() === 'off') return null
-  const token = process.env.OCM_API_TOKEN || process.env.FAM_API_TOKEN
+  // OCM_* (before OpenCode Harbor) and FAM_* (before 0.4.0) are the older names: an OpenCode started from a terminal
+  // opened before the update still has them.
+  if ((process.env.OCH_OFFICE ?? process.env.OCM_OFFICE ?? process.env.FAM_OFFICE ?? '').toLowerCase() === 'off') return null
+  const token = process.env.OCH_API_TOKEN || process.env.OCM_API_TOKEN || process.env.FAM_API_TOKEN
   const url = options?.url ?? JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8')).url
   // The token only ever goes to this computer.
   if (!token || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) return null
@@ -438,4 +439,4 @@ function setup(ctx) {
   }
 }
 
-export default { id: 'ocm-office', setup, server }
+export default { id: 'och-office', setup, server }

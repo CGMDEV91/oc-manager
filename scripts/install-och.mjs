@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Console installer: one run configures the server and every OpenCode it finds (Windows and WSL/Linux).
-//   install-oc-manager.sh | install-oc-manager.cmd              interactive install / update
-//   install-oc-manager.sh --check                    check requirements and detect OpenCode, changes nothing
-//   install-oc-manager.sh --uninstall                remove everything the installer added; asks about your data
+//   install-och.sh | install-och.cmd              interactive install / update
+//   install-och.sh --check                    check requirements and detect OpenCode, changes nothing
+//   install-och.sh --uninstall                remove everything the installer added; asks about your data
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
@@ -14,7 +14,7 @@ import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './clau
 import { codexOffice } from './codex-office-plugin.mjs'
 import { DEFAULT_USER, PASSWORD_NOTICE, passwordProblem, userName } from './dashboard-account.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
-import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
+import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './och-migration.mjs'
 import { currentVersion, writeState } from './version.mjs'
 import { nativeWindowsCommand, wslWindowsCommand } from './windows-command.mjs'
 
@@ -22,9 +22,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENV_FILE = path.join(ROOT, '.env')
 const args = new Set(process.argv.slice(2))
 const CHECK = args.has('--check'), UNINSTALL = args.has('--uninstall')
+const COMMANDS_ONLY = args.has('--commands')   // only the och / oc-manager commands: what `och start` runs after an update
 const HOST = process.platform === 'win32' ? 'windows' : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
-const VARS = ['OCM_API_TOKEN', 'OPENCODE_CONFIG']
-const LEGACY_VARS = ['FAM_API_TOKEN']   // its name before 0.4.0: removed when the installer sets the new one
+const VARS = ['OCH_API_TOKEN', 'OPENCODE_CONFIG']
+const LEGACY_VARS = ['OCM_API_TOKEN', 'FAM_API_TOKEN']   // its names before OpenCode Harbor and before 0.4.0: removed when the installer sets the new one
 const MARK = ['# >>> opencode-accounts-manager >>>', '# <<< opencode-accounts-manager <<<']
 
 // ---------------------------------------------------------------- console
@@ -106,13 +107,13 @@ async function api(method, route, token, body) {
 const serverUp = () => fetch(`http://127.0.0.1:${port()}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
 
 // ---------------------------------------------------------------- .env
-/** The .env settings; names from before 0.4.0 (FAM_*) read as OCM_*. */
+/** The .env settings; names from before 0.4.0 (FAM_*) read as OCH_*. */
 function readEnv() {
   if (!fs.existsSync(ENV_FILE)) return {}
   return withLegacy(Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])))
 }
-const port = () => readEnv().OCM_PORT || '8787'
+const port = () => readEnv().OCH_PORT || '8787'
 function writeEnv(values) {
   let text = fs.readFileSync(fs.existsSync(ENV_FILE) ? ENV_FILE : path.join(ROOT, '.env.example'), 'utf8')
   for (const [k, v] of Object.entries(values)) {
@@ -125,8 +126,8 @@ const urlSafe = () => randomBytes(32).toString('base64').replace(/\+/g, '-').rep
 
 // ---------------------------------------------------------------- client environment
 function setWindowsVar(name, value) {
-  return powershell(`[Environment]::SetEnvironmentVariable('${name}', $(if ($env:OCM_SET_VALUE) { $env:OCM_SET_VALUE } else { $null }), 'User')`,
-    { OCM_SET_VALUE: value }).ok
+  return powershell(`[Environment]::SetEnvironmentVariable('${name}', $(if ($env:OCH_SET_VALUE) { $env:OCH_SET_VALUE } else { $null }), 'User')`,
+    { OCH_SET_VALUE: value }).ok
 }
 function setUnixVars(values) {
   const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`
@@ -135,58 +136,67 @@ function setUnixVars(values) {
     for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
       [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
       touch "$f"; sed -i '/^${MARK[0]}$/,/^${MARK[1]}$/d' "$f"
-      ${block ? `cat >> "$f" <<'OCM_BLOCK'\n${block}\nOCM_BLOCK` : ':'}
+      ${block ? `cat >> "$f" <<'OCH_BLOCK'\n${block}\nOCH_BLOCK` : ':'}
     done`).ok
 }
 
-// ---------------------------------------------------------------- oc-manager command
-const CMD_MARK = ['# >>> oc-manager command >>>', '# <<< oc-manager command <<<']
-const HOME_VAR = 'OC_MANAGER_HOME' // where this copy lives, so nobody has to remember the folder
+// ---------------------------------------------------------------- och command
+const CMD_MARK = ['# >>> och command >>>', '# <<< och command <<<']
+const OLD_CMD_MARK = ['# >>> oc-manager command >>>', '# <<< oc-manager command <<<']   // before OpenCode Harbor
+const OLD_HOME_VAR = 'OC_MANAGER_HOME'
+const HOME_VAR = 'OCH_HOME' // where this copy lives, so nobody has to remember the folder
 const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`
 const winBin = (win) => `${win.home}\\.local\\bin`
 
-/** Puts `oc-manager` on the PATH of every side that exists. Each wrapper runs the CLI where the server lives. */
+/** Puts `och` on the PATH of every side that exists. Each wrapper runs the CLI where the server lives. */
 function installCommand(win, unix) {
   const done = []
   if (unix) {
     const folder = HOST === 'windows' ? wslPath(ROOT) : ROOT
     const target = HOST === 'windows'
-      ? `cd /mnt/c && exec cmd.exe /c '${winBin(win)}\\oc-manager.cmd' "$@"`        // repository on Windows
-      : `exec ${shq(process.execPath)} ${shq(path.join(ROOT, 'scripts', 'oc-manager.mjs'))} "$@"`
+      ? `cd /mnt/c && exec cmd.exe /c '${winBin(win)}\\och.cmd' "$@"`        // repository on Windows
+      : `exec ${shq(process.execPath)} ${shq(path.join(ROOT, 'scripts', 'och.mjs'))} "$@"`
     const r = bash(`
       mkdir -p "$HOME/.local/bin"
-      cat > "$HOME/.local/bin/oc-manager" <<'OCM_WRAPPER'
+      cat > "$HOME/.local/bin/och" <<'OCH_WRAPPER'
 #!/usr/bin/env bash
 ${target}
-OCM_WRAPPER
+OCH_WRAPPER
+      chmod 755 "$HOME/.local/bin/och"
+      cat > "$HOME/.local/bin/oc-manager" <<'OCH_OLD_WRAPPER'
+#!/usr/bin/env bash
+${target.replace('och.cmd', 'oc-manager.cmd').replace('och.mjs', 'oc-manager.mjs')}
+OCH_OLD_WRAPPER
       chmod 755 "$HOME/.local/bin/oc-manager"
       for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
         [ -f "$f" ] || [ "$f" = "$HOME/.profile" ] || continue
-        touch "$f"; sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"
+        touch "$f"; sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d;/^${OLD_CMD_MARK[0]}$/,/^${OLD_CMD_MARK[1]}$/d' "$f"
         printf '%s\\n' '${CMD_MARK[0]}' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac' ${shq(`export ${HOME_VAR}=${shq(folder)}`)} '${CMD_MARK[1]}' >> "$f"
       done`)
     if (r.ok) done.push(unix.label)
   }
   if (win) {
     const text = HOST === 'windows'
-      ? nativeWindowsCommand({ node: process.execPath, script: path.join(ROOT, 'scripts', 'oc-manager.mjs') })
+      ? nativeWindowsCommand({ node: process.execPath, script: path.join(ROOT, 'scripts', 'och.mjs') })
       : wslWindowsCommand({ distro: process.env.WSL_DISTRO_NAME, root: ROOT, node: process.execPath })   // repository in WSL
     const dir = HOST === 'windows' ? winBin(win) : wslPath(winBin(win))
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'oc-manager.cmd'), text)
+    fs.writeFileSync(path.join(dir, 'och.cmd'), text)
+    fs.writeFileSync(path.join(dir, 'oc-manager.cmd'), text.replaceAll('och.mjs', 'oc-manager.mjs'))   // the old command, kept until 1.0
     const r = powershell(`
       $bin = Join-Path $env:USERPROFILE '.local\\bin'
       $p = [Environment]::GetEnvironmentVariable('Path','User')
       if (-not (($p -split ';') -contains $bin)) { [Environment]::SetEnvironmentVariable('Path', (@($p, $bin) | Where-Object { $_ }) -join ';', 'User') }`)
     setWindowsVar(HOME_VAR, HOST === 'windows' ? ROOT : run('wslpath', ['-w', ROOT]).out)
+    setWindowsVar(OLD_HOME_VAR, '')
     if (r.ok) done.push('Windows')
   }
   return done
 }
 function removeCommand(win, unix) {
-  if (unix) bash(`rm -f "$HOME/.local/bin/oc-manager"; for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do [ -f "$f" ] && sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d' "$f"; done; true`)
+  if (unix) bash(`rm -f "$HOME/.local/bin/och" "$HOME/.local/bin/oc-manager"; for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do [ -f "$f" ] && sed -i '/^${CMD_MARK[0]}$/,/^${CMD_MARK[1]}$/d;/^${OLD_CMD_MARK[0]}$/,/^${OLD_CMD_MARK[1]}$/d' "$f"; done; true`)
   if (win) {
-    fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), 'oc-manager.cmd'), { force: true })
+    for (const f of ['och.cmd', 'oc-manager.cmd']) fs.rmSync(path.join(HOST === 'windows' ? winBin(win) : wslPath(winBin(win)), f), { force: true })
     setWindowsVar(HOME_VAR, '')
   }
 }
@@ -196,13 +206,13 @@ function removeCommand(win, unix) {
  *  and never deletes the project folder (it may hold the user's own changes): it prints the command instead. */
 async function uninstall(win, unix) {
   const env = readEnv()
-  const configDirs = [path.join(env.OCM_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager'), env.OCM_EXTRA_OUT_DIR]
+  const configDirs = [path.join(env.OCH_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager'), env.OCH_EXTRA_OUT_DIR]
     .filter((d) => d && fs.existsSync(d))
   const data = ['.env', 'data', 'backups', 'accounts.local.json'].map((n) => path.join(ROOT, n)).filter((f) => fs.existsSync(f))
 
   step('What will be removed')
   console.log('  - The containers and images of the app')
-  console.log('  - The variables OCM_API_TOKEN and OPENCODE_CONFIG, and the oc-manager command')
+  console.log('  - The variables OCH_API_TOKEN and OPENCODE_CONFIG, and the och command')
   console.log('  - The Office plugin of your Claude Code, if you connected it')
   configDirs.forEach((d) => console.log(`  - The generated OpenCode config in ${d}`))
   console.log(dim('  Your opencode.json is not touched.'))
@@ -210,7 +220,7 @@ async function uninstall(win, unix) {
   step('Your local data')
   if (data.length) {
     data.forEach((f) => console.log(`  ${yellow('!')} ${f}`))
-    console.log(dim('  Accounts, encrypted API keys, usage history, backups and OCM_MASTER_KEY (needed to read them).'))
+    console.log(dim('  Accounts, encrypted API keys, usage history, backups and OCH_MASTER_KEY (needed to read them).'))
   } else ok('No local data in this folder')
   let keep = !data.length || await confirm('Keep these files?', true)
   if (!keep) {
@@ -230,14 +240,14 @@ async function uninstall(win, unix) {
     ok('Windows user variables removed')
   }
   if (unix) setUnixVars(null), ok(`${unix.label}: shell profile cleaned`)
-  removeCommand(win, unix), ok('oc-manager command removed')
+  removeCommand(win, unix), ok('och command removed')
   if (officePlugin('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Office plugin removed from Claude Code')
   if (limitsStatusLine('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Status line removed from Claude Code')
   if (codexOffice('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Hooks removed from Codex')
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
     // The Office plugin: only the files the app wrote.
-    for (const plugin of ['ocm-office', 'fam-office'].map((p) => path.join(dir, 'plugins', p))) {   // fam-office: before 0.4.0
+    for (const plugin of ['och-office', 'ocm-office', 'fam-office'].map((p) => path.join(dir, 'plugins', p))) {   // ocm-office and fam-office: the old names
       for (const name of ['index.js', 'package.json', 'config.json']) fs.rmSync(path.join(plugin, name), { force: true })
       for (const empty of [plugin, path.dirname(plugin)]) try { fs.rmdirSync(empty) } catch { /* absent, or has other files */ }
     }
@@ -262,25 +272,29 @@ async function uninstall(win, unix) {
 
 // ---------------------------------------------------------------- main
 async function main() {
-  banner(`OC Manager ${UNINSTALL ? 'uninstaller' : 'installer'}`)
+  if (COMMANDS_ONLY) {
+    const done = installCommand(HOST === 'linux' ? null : detectWindows(), detectUnix())
+    return done.length ? 0 : 1
+  }
+  banner(`OpenCode Harbor ${UNINSTALL ? 'uninstaller' : 'installer'}`)
 
   // A clone inside WSL must be installed from WSL: Windows Docker would start a second, conflicting server.
   const wslClone = HOST === 'windows' && /^(\\\\wsl(\.localhost|\$)\\|[A-Z]:\\home\\)/i.test(ROOT)
   if (wslClone && !CHECK) {
     fail('This copy lives inside WSL. Run the installer from WSL (it configures Windows too):')
-    console.log('    wsl --cd <repository folder in Linux> -- bash -ic ./install-oc-manager.sh')
+    console.log('    wsl --cd <repository folder in Linux> -- bash -ic ./install-och.sh')
     return 1
   }
 
   const up = await serverUp()
   if (!UNINSTALL) {
     step('Checking requirements')
-    const found = await checks({ ports: [port(), readEnv().OCM_DASHBOARD_PORT || '8788'], running: up })
+    const found = await checks({ ports: [port(), readEnv().OCH_DASHBOARD_PORT || '8788'], running: up })
     printChecks(found)
     const ready = printFixes(found)
     if (!ready && !CHECK) {
       fail('Nothing was changed. Install the items above, then close this terminal and open a new one (so it finds them) and run the installer again:')
-      console.log(`      ${HOST === 'windows' ? 'install-oc-manager.cmd' : './install-oc-manager.sh'}`)
+      console.log(`      ${HOST === 'windows' ? 'install-och.cmd' : './install-och.sh'}`)
       return 1
     }
   }
@@ -301,7 +315,7 @@ async function main() {
 
   // Checked before installing anything, so the command never points at a second, conflicting copy.
   let env = readEnv()
-  if (up && (!env.OCM_API_TOKEN || (await api('GET', '/v1/models', env.OCM_API_TOKEN)).status !== 200)) {
+  if (up && (!env.OCH_API_TOKEN || (await api('GET', '/v1/models', env.OCH_API_TOKEN)).status !== 200)) {
     fail(`Port ${port()} belongs to a server installed from another folder (maybe on the other side, Windows/WSL).`)
     console.log('    Run the installer from that folder: it configures both sides.')
     return 1
@@ -309,10 +323,10 @@ async function main() {
 
   // Installed first and without asking: it is how the app is managed and removed from any folder,
   // also when a later step fails.
-  step('The oc-manager command')
+  step('The och command')
   const command = installCommand(win, unix)
-  command.length ? ok(`Installed in ${command.join(' and ')}. Remove the app from any folder with: oc-manager uninstall`)
-    : warn(`Could not install it. Use ${path.join(ROOT, HOST === 'windows' ? 'install-oc-manager.cmd' : 'install-oc-manager.sh')} --uninstall`)
+  command.length ? ok(`Installed in ${command.join(' and ')}. Remove the app from any folder with: och uninstall`)
+    : warn(`Could not install it. Use ${path.join(ROOT, HOST === 'windows' ? 'install-och.cmd' : 'install-och.sh')} --uninstall`)
 
   const clients = []
   step('Choose where to enable the models')
@@ -323,32 +337,32 @@ async function main() {
   if (migrateBeforeStart({ root: ROOT, host: HOST, ok, warn, title: step }).changed) env = readEnv()
 
   step('Server configuration')
-  if (!env.OCM_MASTER_KEY) {
-    writeEnv({ OCM_MASTER_KEY: urlSafe(), OCM_API_TOKEN: `ocm-${urlSafe().replace(/=/g, '')}`, OCM_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
+  if (!env.OCH_MASTER_KEY) {
+    writeEnv({ OCH_MASTER_KEY: urlSafe(), OCH_API_TOKEN: `och-${urlSafe().replace(/=/g, '')}`, OCH_ADMIN_TOKEN: `adm-${urlSafe().replace(/=/g, '')}` })
     ok('.env created with new secrets')
-    warn('Keep a copy of OCM_MASTER_KEY: without it, stored keys and backups cannot be read')
-    writeEnv({ OCM_TIMEZONE: await ask('Time zone', { def: Intl.DateTimeFormat().resolvedOptions().timeZone }) })
+    warn('Keep a copy of OCH_MASTER_KEY: without it, stored keys and backups cannot be read')
+    writeEnv({ OCH_TIMEZONE: await ask('Time zone', { def: Intl.DateTimeFormat().resolvedOptions().timeZone }) })
   } else ok('.env found: secrets kept')
 
   const home = os.homedir()
   const configDir = path.join(home, '.config')
   const majors = new Set(clients.filter((c) => c.version).map((c) => (parseInt(c.version, 10) >= 2 ? 'v2' : 'v1')))
   if (majors.size > 1) warn('OpenCode 1.x and 2.x found: generating the 1.x format (change it in dashboard Settings)')
-  const values = { OCM_OPENCODE_FORMAT: majors.size === 1 ? [...majors][0] : 'v1', OCM_HOST_CONFIG_DIR: configDir.replace(/\\/g, '/'), OCM_EXTRA_OUT_DIR: '', OCM_EXTRA_GLOBAL_DIR: '' }
+  const values = { OCH_OPENCODE_FORMAT: majors.size === 1 ? [...majors][0] : 'v1', OCH_HOST_CONFIG_DIR: configDir.replace(/\\/g, '/'), OCH_EXTRA_OUT_DIR: '', OCH_EXTRA_GLOBAL_DIR: '' }
   // Server in WSL + OpenCode on Windows: write a native Windows copy of the config too.
   if (HOST === 'wsl' && clients.includes(win)) {
-    values.OCM_EXTRA_OUT_DIR = `${wslPath(win.home)}/.config/opencode-accounts-manager`
-    values.OCM_EXTRA_GLOBAL_DIR = `${wslPath(win.home)}/.config/opencode`
+    values.OCH_EXTRA_OUT_DIR = `${wslPath(win.home)}/.config/opencode-accounts-manager`
+    values.OCH_EXTRA_GLOBAL_DIR = `${wslPath(win.home)}/.config/opencode`
   }
 
   console.log(dim('\n  Inside the open project OpenCode already reads files. For folders it considers external (e.g. WSL paths in'))
   console.log(dim('  Windows Desktop) you can pre-authorize ONE development folder: every model can then read and edit it without'))
   console.log(dim('  asking, and free tiers may send that content to the provider. Empty or "none" = keep asking.'))
-  const previous = readEnv().OCM_OPENCODE_ALLOWED_DIRS || ''
+  const previous = readEnv().OCH_OPENCODE_ALLOWED_DIRS || ''
   const answer = await ask('Folder to authorize', { def: previous })
   const folder = answer && answer !== 'none' ? path.resolve(answer.replace(/^~(?=$|\/|\\)/, home)) : ''
   if (folder && [path.parse(folder).root, home].includes(folder)) { fail('Choose a project folder, not the disk root or your home'); return 1 }
-  values.OCM_OPENCODE_ALLOWED_DIRS = folder
+  values.OCH_OPENCODE_ALLOWED_DIRS = folder
   // Search tools skip git-excluded folders; a parent .ignore re-includes .ai for every repo below, without touching git.
   if (folder && await confirm(`Let searches see git-excluded .ai folders under ${folder}?`)) {
     const file = path.join(folder, '.ignore')
@@ -358,23 +372,23 @@ async function main() {
   }
   console.log(dim('\n  Own bundles (Installed page) can put agents and skills into chosen projects only. They are written inside'))
   console.log(dim('  ONE projects folder, which the server then reads and writes (only its own files). Empty or "none" = bundles are global only.'))
-  const lastProjects = readEnv().OCM_PROJECTS_DIR || folder || ''
+  const lastProjects = readEnv().OCH_PROJECTS_DIR || folder || ''
   const projectsAnswer = await ask('Projects folder', { def: lastProjects })
   const projects = projectsAnswer && projectsAnswer !== 'none' ? path.resolve(projectsAnswer.replace(/^~(?=$|\/|\\)/, home)) : ''
   if (projects && [path.parse(projects).root, home].includes(projects)) { fail('Choose the folder that holds your projects, not the disk root or your home'); return 1 }
   if (projects) fs.mkdirSync(projects, { recursive: true })
-  values.OCM_PROJECTS_DIR = projects.replace(/\\/g, '/')
-  values.OCM_OPENCODE_EXTRA_ALLOWED_DIRS = ''
+  values.OCH_PROJECTS_DIR = projects.replace(/\\/g, '/')
+  values.OCH_OPENCODE_EXTRA_ALLOWED_DIRS = ''
   if (folder && HOST === 'wsl' && clients.includes(win)) {
     // Windows sees WSL folders in two spellings (CLI: \\wsl.localhost\..., Desktop: C:\wsl.localhost\...).
     const unc = run('wslpath', ['-w', folder]).out
-    values.OCM_OPENCODE_EXTRA_ALLOWED_DIRS = unc.startsWith('\\\\') ? `${unc};C:${unc.slice(1)}` : unc
+    values.OCH_OPENCODE_EXTRA_ALLOWED_DIRS = unc.startsWith('\\\\') ? `${unc};C:${unc.slice(1)}` : unc
   }
-  if (process.getuid) Object.assign(values, { OCM_UID: process.getuid(), OCM_GID: process.getgid() })
-  if (readEnv().OCM_OPENCODE_TOKEN_ENV) values.OCM_OPENCODE_TOKEN_ENV = 'OCM_API_TOKEN'   // set again below for every OpenCode
+  if (process.getuid) Object.assign(values, { OCH_UID: process.getuid(), OCH_GID: process.getgid() })
+  if (readEnv().OCH_OPENCODE_TOKEN_ENV) values.OCH_OPENCODE_TOKEN_ENV = 'OCH_API_TOKEN'   // set again below for every OpenCode
   writeEnv(values)
   for (const dir of [path.join(ROOT, 'data', 'extra-out'), path.join(ROOT, 'data', 'extra-global'), path.join(configDir, 'opencode'),
-    path.join(configDir, 'opencode-accounts-manager'), values.OCM_EXTRA_OUT_DIR, values.OCM_EXTRA_GLOBAL_DIR]) if (dir) fs.mkdirSync(dir, { recursive: true })
+    path.join(configDir, 'opencode-accounts-manager'), values.OCH_EXTRA_OUT_DIR, values.OCH_EXTRA_GLOBAL_DIR]) if (dir) fs.mkdirSync(dir, { recursive: true })
 
   step('Building and starting containers (first time takes a few minutes)')
   const legacy = removeLegacyContainers(ROOT)
@@ -383,7 +397,7 @@ async function main() {
   if (compose.status !== 0) { fail('docker compose failed (see the output above)'); return 1 }
   ok('Backend and dashboard healthy')
   removeLegacyImages()
-  writeState(ROOT)   // oc-manager start rebuilds only when the code changes after this
+  writeState(ROOT)   // och start rebuilds only when the code changes after this
   env = readEnv()
 
   step('Dashboard user')
@@ -407,10 +421,10 @@ async function main() {
       if (set.status === 0) user = name
       else warn('The password was not saved, try again')
     }
-    user ? ok(`Dashboard user '${user}' ready`) : warn('No password set. Run later: oc-manager password [user]')
+    user ? ok(`Dashboard user '${user}' ready`) : warn('No password set. Run later: och password [user]')
   } else ok('Dashboard user already configured')
 
-  const admin = env.OCM_ADMIN_TOKEN
+  const admin = env.OCH_ADMIN_TOKEN
   const accounts = (await api('GET', '/api/accounts', admin)).body || []
 
   step('Connecting OpenCode')
@@ -426,10 +440,10 @@ async function main() {
     if (t.config && t.config !== file && !(await confirm(`${t.label} already uses OPENCODE_CONFIG=${t.config}. Replace it?`, false))) {
       results.push([t.label, 'skipped: kept your OPENCODE_CONFIG']); continue
     }
-    console.log(dim(`  This sets OCM_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
-    console.log(dim('  Your opencode.json is not modified. Undo with oc-manager uninstall.'))
+    console.log(dim(`  This sets OCH_API_TOKEN and OPENCODE_CONFIG permanently for your user in ${t.label}.`))
+    console.log(dim('  Your opencode.json is not modified. Undo with och uninstall.'))
     if (!(await confirm('Continue?'))) { results.push([t.label, 'skipped']); continue }
-    const vars = { OCM_API_TOKEN: env.OCM_API_TOKEN, OPENCODE_CONFIG: file }
+    const vars = { OCH_API_TOKEN: env.OCH_API_TOKEN, OPENCODE_CONFIG: file }
     const set = t === win ? VARS.every((v) => setWindowsVar(v, vars[v])) && LEGACY_VARS.every((v) => setWindowsVar(v, '')) : setUnixVars(vars)
     if (!set) { results.push([t.label, red('could not set the variables')]); continue }
     results.push([t.label, verify(t, vars)])
@@ -443,18 +457,18 @@ async function main() {
     let action = installed ? 'refresh' : null
     if (!installed) {
       console.log(`  Found in ${claudeHere.map((h) => h.label).join(' and ')} (desktop app and terminal).`)
-      console.log(dim('  OC Manager can show its sessions in the Office and count the tokens of your subscription in Usage.'))
-      console.log(dim('  It adds a hooks-only plugin in ~/.claude/skills/oc-manager-office; your settings are not changed and no token'))
-      console.log(dim('  is written. Only numbers are sent, never your messages. Undo with: oc-manager claude office remove'))
+      console.log(dim('  OpenCode Harbor can show its sessions in the Office and count the tokens of your subscription in Usage.'))
+      console.log(dim('  It adds a hooks-only plugin in ~/.claude/skills/och-office; your settings are not changed and no token'))
+      console.log(dim('  is written. Only numbers are sent, never your messages. Undo with: och claude office remove'))
       if (await confirm('Connect your Claude Code to the Office and Usage?')) action = 'install'
     }
-    // `oc-manager start` asks those who installed before this question existed; answered here, it never asks.
+    // `och start` asks those who installed before this question existed; answered here, it never asks.
     try { fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'data', '.claude-office.json'), `${JSON.stringify({ answer: action ? 'yes' : 'no', at: new Date().toISOString() })}\n`) } catch { /* asked once more by start */ }
     if (action) {
       for (const [where, r] of officePlugin(action, { host: HOST, root: ROOT, version: currentVersion(ROOT) }))
         ['written', 'same'].includes(r) ? ok(`${where}: connected`) : warn(`${where}: ${r}`)
       results.push(['Claude Code', green('connected to the Office') + dim(' (new sessions)')])
-    } else results.push(['Claude Code', dim('not connected (oc-manager claude office install)')])
+    } else results.push(['Claude Code', dim('not connected (och claude office install)')])
   }
 
   // Asked once: the setting stays unset until answered (Settings > OpenCode changes it later).
@@ -470,13 +484,13 @@ async function main() {
   }
 
   step('Summary')
-  const url = `http://${env.OCM_DASHBOARD_HOST || 'oc-manager.localhost'}:${env.OCM_DASHBOARD_PORT || 8788}`
+  const url = `http://${env.OCH_DASHBOARD_HOST || 'och.localhost'}:${env.OCH_DASHBOARD_PORT || 8788}`
   console.log(`  Dashboard      ${cyan(url)}`)
-  console.log(`  Login          ${user ? `user '${user}' and the password you chose` : 'your dashboard user (reset it with: oc-manager password)'}`)
+  console.log(`  Login          ${user ? `user '${user}' and the password you chose` : 'your dashboard user (reset it with: och password)'}`)
   console.log(`  Proxy          http://127.0.0.1:${port()}/v1`)
   console.log(`  Accounts       ${accounts.length}, models: ${sync.models.join(', ') || 'none'}`)
   results.forEach(([label, text]) => console.log(`  ${label.padEnd(14)} ${text}`))
-  if (command.length) console.log(`  Commands       oc-manager describe, oc-manager help`)
+  if (command.length) console.log(`  Commands       och describe, och help`)
   console.log(`\n  ${bold('Next:')}`)
   console.log(`  1. Open ${cyan(url)} and add your accounts in ${bold('Accounts > Add account')}.`)
   console.log('  2. Close and reopen your terminals and quit OpenCode Desktop completely.')
@@ -492,7 +506,7 @@ function verify(t, vars) {
   if (!reachable) return red('cannot reach the server (WSL: enable Docker Desktop WSL integration or mirrored networking)')
   if (!t.cli) return yellow('configured (desktop only, check /models in the app)')
   const r = unixSide
-    ? bash(`cd /tmp; OPENCODE_CONFIG='${vars.OPENCODE_CONFIG}' OCM_API_TOKEN='${vars.OCM_API_TOKEN}' timeout 60 '${t.cli}' models </dev/null`)
+    ? bash(`cd /tmp; OPENCODE_CONFIG='${vars.OPENCODE_CONFIG}' OCH_API_TOKEN='${vars.OCH_API_TOKEN}' timeout 60 '${t.cli}' models </dev/null`)
     : powershell('Set-Location $env:TEMP; opencode models', vars)
   const n = r.out.split('\n').filter((l) => /^(free-accounts|fam-claude|fam-openai)\//.test(l)).length
   return n ? green(`ready, ${n} models visible`) + (t.desktop ? dim(' (desktop: check /models in the app)') : '') : green('configured') + dim(', models appear after you add accounts')

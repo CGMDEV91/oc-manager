@@ -1,4 +1,4 @@
-// Codex hook of OC Manager: tells the local Office tab what a Codex session is doing and counts the tokens and plan
+// Codex hook of OpenCode Harbor: tells the local Office tab what a Codex session is doing and counts the tokens and plan
 // limits of the user's own Codex on their ChatGPT plan. Codex runs it once per event, in the background, with the
 // event as JSON on stdin (https://developers.openai.com/codex/hooks).
 //
@@ -117,7 +117,7 @@ function readTail(file, distro) {
 /** The settings of the user's own Codex, from this app's .env. Codex with an API key or another endpoint is shown in the
  *  Office, but its tokens are not counted as the plan's. */
 export function codexSettings(env, envText) {
-  const base = officialSettings({ ...env, OCM_OFFICE_URL: undefined, FAM_OFFICE_URL: undefined }, envText)
+  const base = officialSettings({ ...env, OCH_OFFICE_URL: undefined, OCM_OFFICE_URL: undefined, FAM_OFFICE_URL: undefined }, envText)
   if (!base) return null
   let plan = !env.OPENAI_API_KEY && !env.CODEX_API_KEY
   try { if (env.OPENAI_BASE_URL) plan &&= /(^|\.)(openai|chatgpt)\.com$/.test(new URL(env.OPENAI_BASE_URL).hostname) } catch { plan = false }

@@ -1,5 +1,5 @@
 // The Office for the user's own Codex (CLI, desktop app and IDE, on their ChatGPT plan): our entries in
-// <home>/.codex/hooks.json. Only written when the user says yes (`oc-manager codex office install`). The file is merged,
+// <home>/.codex/hooks.json. Only written when the user says yes (`och codex office install`). The file is merged,
 // never replaced: hooks of your own are kept, and removing takes out only the entries that run our script.
 // Codex asks you to review new hooks once (`/hooks` in the CLI) before it runs them.
 import fs from 'node:fs'

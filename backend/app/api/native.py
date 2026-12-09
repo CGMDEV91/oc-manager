@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.security.auth import require_proxy_token
 from app.services import anthropic_bridge, clients
-from app.services.autoswitch import AUTOSWITCH_ID, OFF_MESSAGE
+from app.services.autoswitch import AUTOSWITCH_ID, AUTOSWITCH_IDS, OFF_MESSAGE
 from app.services.errors import openai_error
 from app.services.passthrough import anthropic_error
 
@@ -42,7 +42,7 @@ async def messages(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
-    if body["model"] == AUTOSWITCH_ID:
+    if body["model"] in AUTOSWITCH_IDS:
         return await request.app.state.autoswitch.messages(body, clients.detect(request.headers))
     provider, refused = _bridged(request, body["model"])
     if refused:
@@ -59,7 +59,7 @@ async def count_tokens(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
-    if body["model"] == AUTOSWITCH_ID:
+    if body["model"] in AUTOSWITCH_IDS:
         if not request.app.state.settings.auto_switch_free:
             return anthropic_error(403, OFF_MESSAGE, "permission_error", "autoswitch_disabled")
         return {"input_tokens": anthropic_bridge.estimate_tokens(body)}
@@ -112,6 +112,6 @@ async def autoswitch_chat(request: Request):
     body = await _json(request)
     if body is None or not isinstance(body.get("messages"), list):
         return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
-    if body["model"] != AUTOSWITCH_ID:
+    if body["model"] not in AUTOSWITCH_IDS:
         return openai_error(400, f"This section only has the model '{AUTOSWITCH_ID}'.", "invalid_request_error", "wrong_section")
     return await request.app.state.autoswitch.chat(body, clients.detect(request.headers))

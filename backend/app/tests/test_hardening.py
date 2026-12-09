@@ -13,7 +13,7 @@ from app.security.rate_limit import LoginLimiter
 from app.services import backup
 from app.tests.conftest import ADMIN, KEY_PERSONAL, MASTER_KEY, PROXY
 
-CSRF = {"x-ocm-csrf": "1"}
+CSRF = {"x-och-csrf": "1"}
 
 
 def test_validation_errors_do_not_echo_input(client):
@@ -31,7 +31,7 @@ def test_tracebacks_are_redacted():
     buf = io.StringIO()
     handler = logging.StreamHandler(buf)
     handler.setFormatter(JsonFormatter())
-    logger = logging.getLogger("ocm.test.exc")
+    logger = logging.getLogger("och.test.exc")
     logger.addHandler(handler)
     try:
         try:
@@ -73,7 +73,7 @@ def test_security_headers_and_no_docs(client):
 def test_unknown_host_is_rejected(client):
     assert client.get("/health", headers={"host": "evil.example"}).status_code == 400
     assert client.get("/v1/models", headers={**PROXY, "host": "127.0.0.1:8787"}).status_code == 200
-    assert client.get("/health", headers={"host": "oc-manager.localhost:8788"}).status_code == 200  # dashboard name
+    assert client.get("/health", headers={"host": "och.localhost:8788"}).status_code == 200  # dashboard name
 
 
 def test_backup_restore_roundtrip(client, two_accounts):
@@ -89,5 +89,5 @@ def test_backup_restore_roundtrip(client, two_accounts):
     assert len(client.get("/api/accounts", headers=ADMIN).json()) == 2
     assert len(client.get("/v1/models", headers=PROXY).json()["data"]) == 2
     from cryptography.fernet import Fernet
-    with session_scope() as s, pytest.raises(backup.BackupError, match="OCM_MASTER_KEY"):
+    with session_scope() as s, pytest.raises(backup.BackupError, match="OCH_MASTER_KEY"):
         backup.restore_blob(s, CredentialCipher(Fernet.generate_key().decode()), blob, replace=True)

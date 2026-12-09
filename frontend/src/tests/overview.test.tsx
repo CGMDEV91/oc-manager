@@ -38,14 +38,14 @@ beforeEach(() => {
 })
 
 describe('the overview covers every app', () => {
-  it('adds up what OC Manager proxied and what Claude Code and Codex used on their own plans', async () => {
+  it('adds up what OpenCode Harbor proxied and what Claude Code and Codex used on their own plans', async () => {
     render(<Summary />)
     await screen.findByText('Latest')
     // 10 proxied + 4 + 2 + 1 turns; 1500 proxied + 23000 + 7000 + 600 tokens (the exact figure is the tile's title).
     expect(screen.getByTitle('17')).toBeTruthy()
     expect(screen.getByTitle('32,100')).toBeTruthy()
     expect(screen.getAllByText('today, all apps').length).toBe(2)
-    expect(screen.getByText('today, OC Manager')).toBeTruthy()   // errors are only the proxy's
+    expect(screen.getByText('today, OpenCode Harbor')).toBeTruthy()   // errors are only the proxy's
   })
 
   it('shows Claude Code and Codex with their plan windows and the models used today', async () => {
@@ -93,8 +93,8 @@ describe('the overview covers every app', () => {
     render(<Summary />)
     await screen.findByText('Blocked')
     // In the two blocks (the help panel names the commands too).
-    expect(screen.getAllByText('oc-manager claude limits install').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('oc-manager codex office install').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('och claude limits install').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('och codex office install').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Needs attention')).toBeTruthy()
     expect(screen.getByRole('link', { name: /Blocked: limited/ }).getAttribute('href')).toBe('#usage/1')
   })

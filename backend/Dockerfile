@@ -11,8 +11,8 @@ COPY . .
 CMD ["pytest", "-q"]
 
 FROM base AS runtime
-RUN useradd --create-home --uid 1000 ocm && mkdir -p /data && chown ocm /data
+RUN useradd --create-home --uid 1000 och && mkdir -p /data && chown och /data
 COPY . .
-USER ocm
+USER och
 EXPOSE 8787
 CMD ["python", "-m", "app.main"]

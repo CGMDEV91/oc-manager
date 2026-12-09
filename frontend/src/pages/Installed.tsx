@@ -40,7 +40,7 @@ export default function InstalledPage() {
   return (
     <Page title="Installed" help={HELP.installed} subtitle="What you added from the Store. Your own configuration files are never changed.">
       <ErrorBox error={error ?? failed} />
-      {changed && <p role="status" className="muted text-sm">Saved. Restart OpenCode, or start Claude Code again with oc-manager claude.</p>}
+      {changed && <p role="status" className="muted text-sm">Saved. Restart OpenCode, or start Claude Code again with och claude.</p>}
       {data?.installed.length === 0 && <Card><Empty icon="download">Nothing installed yet. <a className="underline" href="#store">Open the Store</a>.</Empty></Card>}
       {data && <OwnBundles installed={data.installed} onChanged={() => { setChanged(true); void reload() }} />}
       {KINDS.map((k) => {

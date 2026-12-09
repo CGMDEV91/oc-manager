@@ -32,7 +32,7 @@ from app.services.autoswitch import AutoSwitch
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.proxy import Proxy
 
-logger = logging.getLogger("ocm")
+logger = logging.getLogger("och")
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -91,14 +91,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.http.aclose()
 
     # No interactive docs: they would load third-party scripts and describe the API to anyone local.
-    app = FastAPI(title="OC Manager", version="0.1.0", lifespan=lifespan,
+    app = FastAPI(title="OpenCode Harbor", version="0.1.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                       allow_headers=["content-type", "x-ocm-csrf", "x-fam-csrf"])
+                       allow_headers=["content-type", "x-och-csrf", "x-ocm-csrf", "x-fam-csrf"])
 
-    hosts = [*settings.allowed_hosts, settings.dashboard_host, urlsplit(settings.public_base_url).hostname or "127.0.0.1"]
+    hosts = [*settings.allowed_hosts, settings.dashboard_host, "oc-manager.localhost", urlsplit(settings.public_base_url).hostname or "127.0.0.1"]   # the old name only redirects (nginx)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(SecurityHeadersMiddleware)
 
@@ -134,7 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(ProxyAuthError)
     async def _proxy_auth(request: Request, __: ProxyAuthError):
         if request.url.path.startswith("/anthropic/"):
-            return anthropic_error(401, "Invalid local token. Check OCM_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
+            return anthropic_error(401, "Invalid local token. Check OCH_API_TOKEN in OpenCode's environment (after an update, open a new terminal).",
                                    "authentication_error")
         return proxy_auth_response()
 

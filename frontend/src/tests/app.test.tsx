@@ -245,7 +245,7 @@ describe('dashboard', () => {
   it('sends the CSRF header on writes', async () => {
     go('models')
     fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
-    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.headers['x-ocm-csrf'] === '1')).toBe(true))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.headers['x-och-csrf'] === '1')).toBe(true))
   })
 
   it('lists errors by model and filters them by level', async () => {

@@ -5,7 +5,7 @@ import Remote, { RemoteState, browserUrl, type RemoteView } from '../pages/Remot
 
 const TOKEN = 'a'.repeat(43)
 const OFF: RemoteView = {
-  enabled: false, relay_url: 'https://oc-manager.me.workers.dev', default_relay_url: 'https://oc-manager.me.workers.dev',
+  enabled: false, relay_url: 'https://och.me.workers.dev', default_relay_url: 'https://och.me.workers.dev',
   has_access_key: false, has_token: false, tunnel: null, state: 'off', error: null, since: null,
 }
 
@@ -51,7 +51,7 @@ describe('the Remote page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(field.type).toBe('text')
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: true })
-    expect(screen.getByRole('link', { name: /Open the website/ }).getAttribute('href')).toBe('https://oc-manager.me.workers.dev')
+    expect(screen.getByRole('link', { name: /Open the website/ }).getAttribute('href')).toBe('https://och.me.workers.dev')
     fireEvent.click(screen.getByRole('button', { name: /Turn off/ }))
     expect(await screen.findByText(/can no longer reach this dashboard/)).toBeTruthy()
   })
@@ -71,27 +71,20 @@ describe('the Remote page', () => {
     expect(field.type).toBe('text')
   })
 
-  it('asks for the website address first when there is none, then lets you turn it on', async () => {
-    view = { ...OFF, relay_url: '', default_relay_url: '' }
+  it('has no address to type: the website is opencodeharbor.dev, shown as text', async () => {
+    view = { ...OFF, relay_url: 'https://opencodeharbor.dev', default_relay_url: 'https://opencodeharbor.dev' }
     render(<Remote />)
-    expect(await screen.findByText(/where is the OC Manager website/)).toBeTruthy()
-    expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByLabelText(/Access key/)).toBeNull()
-    fireEvent.change(screen.getByPlaceholderText('https://'), { target: { value: 'http://host.docker.internal:8798' } })
-    calls = []
-    const original = view
-    view = { ...original, relay_url: 'http://host.docker.internal:8798' }
-    fireEvent.click(screen.getByRole('button', { name: /Save address/ }))
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ relay_url: 'http://host.docker.internal:8798' }))
-    await waitFor(() => expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(false))
-    expect(screen.queryByText(/where is the OC Manager website/)).toBeNull()
+    expect(await screen.findByText('https://opencodeharbor.dev')).toBeTruthy()
+    expect(screen.queryByPlaceholderText('https://')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Save address/ })).toBeNull()
+    expect((screen.getByRole('button', { name: /Turn on remote access/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
 
 describe('the website link', () => {
   it('opens the local test website on localhost, where the browser can reach it', () => {
     expect(browserUrl('http://host.docker.internal:8798')).toBe('http://localhost:8798')
-    expect(browserUrl('https://oc-manager.me.workers.dev')).toBe('https://oc-manager.me.workers.dev')
+    expect(browserUrl('https://och.me.workers.dev')).toBe('https://och.me.workers.dev')
   })
 })
 

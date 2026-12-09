@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
-API=http://127.0.0.1:8787; ADM=(-H "Authorization: Bearer ${OCM_ADMIN_TOKEN:-${FAM_ADMIN_TOKEN:-}}" -H "content-type: application/json")
+API=http://127.0.0.1:8787; ADM=(-H "Authorization: Bearer ${OCH_ADMIN_TOKEN:-${FAM_ADMIN_TOKEN:-}}" -H "content-type: application/json")
 
 echo "== import accounts"
 python3 scripts/import_accounts.py "${1:-accounts.local.json}"

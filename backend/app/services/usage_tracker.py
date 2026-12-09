@@ -6,7 +6,7 @@ from app.database import session_scope
 from app.logging_setup import log
 from app.models import UsageEvent
 
-logger = logging.getLogger("ocm.usage")
+logger = logging.getLogger("och.usage")
 
 
 @dataclass

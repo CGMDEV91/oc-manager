@@ -106,9 +106,9 @@ def test_autoswitch_goes_from_a_limited_gemini_account_to_a_groq_one(cclient, gr
     groq.post(f"{GEMINI}/chat/completions").mock(return_value=httpx.Response(
         429, json={"error": {"message": "quota", "status": "RESOURCE_EXHAUSTED"}}, headers={"retry-after": "30"}))
     groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b", "from groq")))
-    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "ocm-autoswitch", **MSG})
+    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "och-autoswitch", **MSG})
     assert r.status_code == 200 and r.json()["choices"][0]["message"]["content"] == "from groq"
-    assert "B / " in r.headers["x-ocm-routed-via"]
+    assert "B / " in r.headers["x-och-routed-via"]
 
 
 def test_a_paid_groq_account_is_never_a_destination(cclient, groq):
@@ -118,5 +118,5 @@ def test_a_paid_groq_account_is_never_a_destination(cclient, groq):
     cclient.put("/api/settings", headers=ADMIN, json={"auto_switch_free": True})
     route = groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(
         429, json={"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}}, headers={"retry-after": "30"}))
-    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "ocm-autoswitch", **MSG})
+    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "och-autoswitch", **MSG})
     assert r.status_code == 429 and route.call_count == 1

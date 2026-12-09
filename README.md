@@ -2,11 +2,11 @@
 
 <img src="frontend/public/favicon.svg" alt="" width="72" height="72">
 
-# OpenCode Manager
+# OpenCode Harbor
 
 **Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral and NVIDIA API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
-<sub>OC Manager is an independent project. It is not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI or OpenRouter.</sub>
+<sub>OpenCode Harbor is an independent project. It is not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI or OpenRouter.</sub>
 
 <p>
   <img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-1.x%20%7C%202.x-7c3aed?style=for-the-badge">
@@ -30,12 +30,12 @@
 
 ## ✨ In short
 
-OpenCode normally uses one key per provider. OC Manager runs a small **local proxy** on your computer, so every key you own becomes its own model:
+OpenCode normally uses one key per provider. OpenCode Harbor runs a small **local proxy** on your computer, so every key you own becomes its own model:
 
 - 🧩 **Each account is a model.** `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`, `Team Claude - Claude Sonnet 5`… Pick one and go.
 - 📊 **Usage at a glance.** Requests, tokens and limits per account, per minute and per day.
 - 🚦 **Clear limits.** When an account runs out, OpenCode tells you which limit, when it refills and which of your other models still have quota.
-- ✋ **You stay in control.** Your models never switch accounts by themselves. If you want a pool, you turn on **OC Manager Autoswitch**, a model of its own that you pick when you want it.
+- ✋ **You stay in control.** Your models never switch accounts by themselves. If you want a pool, you turn on **OpenCode Harbor Autoswitch**, a model of its own that you pick when you want it.
 - 🕹 **The Office.** Your OpenCode agents as pixel-art characters working live, with a pet that levels up as they work.
 - 🔒 **Private.** Runs only on `127.0.0.1`, keys are encrypted, prompts are never stored, your `opencode.json` is never edited.
 
@@ -49,11 +49,11 @@ Nothing else: the app runs inside Docker.
 **1. Download it**
 
 ```bash
-git clone https://github.com/CGMDEV91/oc-manager.git
+git clone https://github.com/CGMDEV91/och.git
 ```
 
 ```bash
-cd oc-manager
+cd och
 ```
 
 **2. Run the installer** (Docker must be running)
@@ -61,26 +61,26 @@ cd oc-manager
 WSL / Linux:
 
 ```bash
-./install-oc-manager.sh
+./install-och.sh
 ```
 
 Windows (PowerShell or cmd):
 
 ```bash
-.\install-oc-manager.cmd
+.\install-och.cmd
 ```
 
 It asks for your dashboard **user name** (press Enter to keep `[admin]`) and a **password**, typed twice. No strength rule is forced: protecting your local environment is up to you, so choose a long, unique one, above all if you will use [Remote access](#-remote-access).
 
 **3. Open the dashboard and add your keys**
 
-When it finishes, open **http://oc-manager.localhost:8788**, log in, and go to **Accounts → Add account**. Then **restart OpenCode** and type `/models`.
+When it finishes, open **http://och.localhost:8788**, log in, and go to **Accounts → Add account**. Then **restart OpenCode** and type `/models`.
 
 > [!NOTE]
 > **Something missing?** The installer checks first and changes nothing if a requirement is missing. It tells you exactly what to install. Install it, **open a new terminal**, and run the installer again.
 
 > [!CAUTION]
-> The installer creates a `.env` file with **`OCM_MASTER_KEY`**. It decrypts your stored keys and backups. **Save a copy in your password manager.**
+> The installer creates a `.env` file with **`OCH_MASTER_KEY`**. It decrypts your stored keys and backups. **Save a copy in your password manager.**
 
 <details>
 <summary><b>What the installer asks, step by step</b></summary>
@@ -91,7 +91,7 @@ Press **Enter** to accept the suggested answer in brackets.
 |:-:|---|---|
 | 1 | **Checking requirements** | Nothing. If something is missing it stops and says what to install. |
 | 2 | **Looking for OpenCode** | Nothing, it just looks (Windows, WSL or both). |
-| 3 | **The `oc-manager` command** | Nothing. Installed so you can manage the app from any folder. |
+| 3 | **The `och` command** | Nothing. Installed so you can manage the app from any folder. |
 | 4 | **Where to enable the models** | `y` for each OpenCode it found. |
 | 5 | **Server configuration** | Your time zone (the suggestion is usually right). Secrets are generated for you. |
 | 6 | **Folder to authorize** *(optional)* | Your development folder (e.g. `~/devel`) so models can read your repos without asking, or `none`. |
@@ -103,7 +103,7 @@ Press **Enter** to accept the suggested answer in brackets.
 
 Afterwards, close and reopen your terminals and quit OpenCode Desktop completely (also from the system tray) before opening it again.
 
-You can run the installer again at any time (`oc-manager setup`): to enable the other side (Windows/WSL) or change settings. It keeps your data.
+You can run the installer again at any time (`och setup`): to enable the other side (Windows/WSL) or change settings. It keeps your data.
 
 </details>
 
@@ -126,10 +126,10 @@ Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** ca
 <details>
 <summary><b>Other ways to install</b> (no Git, project in WSL from a Windows terminal)</summary>
 
-- **No Git:** on GitHub click **Code → Download ZIP**, unzip it and open a terminal in that folder. To update later, download a new ZIP into the same folder and run `oc-manager start`.
-- **Project inside WSL, Windows terminal:** `wsl --cd ~/oc-manager -- bash -ic ./install-oc-manager.sh`
+- **No Git:** on GitHub click **Code → Download ZIP**, unzip it and open a terminal in that folder. To update later, download a new ZIP into the same folder and run `och start`.
+- **Project inside WSL, Windows terminal:** `wsl --cd ~/och -- bash -ic ./install-och.sh`
 - **Windows and WSL at the same time:** install **once**, on either side. The installer finds OpenCode on both and configures both.
-- **Check requirements only:** `./install-oc-manager.sh --check` (or `oc-manager check`).
+- **Check requirements only:** `./install-och.sh --check` (or `och check`).
 
 </details>
 
@@ -138,11 +138,11 @@ Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** ca
 
 | Where | Change |
 |---|---|
-| Windows | User variables `OCM_API_TOKEN`, `OPENCODE_CONFIG` and `OC_MANAGER_HOME`; `oc-manager.cmd` in `%USERPROFILE%\.local\bin` (added to your `Path`); folder `%USERPROFILE%\.config\opencode-accounts-manager` |
-| WSL / Linux | Marked blocks in `~/.profile`, `~/.bashrc`, `~/.zshrc`; `~/.local/bin/oc-manager`; folder `~/.config/opencode-accounts-manager` |
+| Windows | User variables `OCH_API_TOKEN`, `OPENCODE_CONFIG` and `OCH_HOME`; `och.cmd` in `%USERPROFILE%\.local\bin` (added to your `Path`); folder `%USERPROFILE%\.config\opencode-accounts-manager` |
+| WSL / Linux | Marked blocks in `~/.profile`, `~/.bashrc`, `~/.zshrc`; `~/.local/bin/och`; folder `~/.config/opencode-accounts-manager` |
 | Your `opencode.json` | **Nothing.** |
 
-`OPENCODE_CONFIG` points OpenCode to an extra config file that is **merged on top of** yours. `OCM_API_TOKEN` only works with this local proxy; it is not a provider key.
+`OPENCODE_CONFIG` points OpenCode to an extra config file that is **merged on top of** yours. `OCH_API_TOKEN` only works with this local proxy; it is not a provider key.
 
 </details>
 
@@ -153,10 +153,10 @@ Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** ca
 **Every day:** start it when you need it. It doesn't start with the computer.
 
 ```bash
-oc-manager start
+och start
 ```
 
-It installs the app the first time, applies updates if there are any, and ends with a summary (addresses, containers, requirements). Stop it with `oc-manager stop`; your data stays.
+It installs the app the first time, applies updates if there are any, and ends with a summary (addresses, containers, requirements). Stop it with `och stop`; your data stays.
 
 **In OpenCode:** type `/models`, search for **`free-accounts`** (Gemini), **`fam-claude`**, **`fam-openai`** or **`fam-openrouter`**, and pick a model. Your own models are still there.
 
@@ -167,7 +167,7 @@ It installs the app the first time, applies updates if there are any, and ends w
 
 ## 📊 What you can do
 
-The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`). Every page has a **How does this work?** panel with a short explanation.
+The dashboard lives at **http://och.localhost:8788** (`och open`). Every page has a **How does this work?** panel with a short explanation.
 
 | Menu entry | What it's for |
 |---|---|
@@ -221,9 +221,9 @@ Group the agents and skills you use together into a **bundle**, in **Installed �
 <details>
 <summary><b>How bundles work in a project</b></summary>
 
-- Projects must be inside the **projects folder** chosen in the installer (`oc-manager setup` changes it). Without one, bundles can only be global.
+- Projects must be inside the **projects folder** chosen in the installer (`och setup` changes it). Without one, bundles can only be global.
 - Before a project is added you see the files that will be written: `.opencode/agents/` and `.opencode/skills/` for OpenCode, `.claude/agents/` and `.claude/skills/` for Claude Code.
-- Only OC Manager's own files are written or deleted. A file that is already there is left alone (shown as a conflict), and one you edited by hand is never overwritten.
+- Only OpenCode Harbor's own files are written or deleted. A file that is already there is left alone (shown as a conflict), and one you edited by hand is never overwritten.
 - Git ignores them through `.git/info/exclude` of that repository; `.gitignore` is not touched.
 - **Install** loads everything the bundle holds and lists it under Installed. **Uninstall** unloads it (also from every project) and keeps the bundle, unless another installed bundle holds the same item.
 - Disabling or removing an agent or skill in the list below shows in the bundle's card.
@@ -275,7 +275,7 @@ A small plugin, written next to **this app's own** OpenCode config, reports what
 - **Never sent:** prompts, replies, code, file names or paths, tool arguments or output, error messages, keys.
 - A session leaves the office 2 minutes after it was last used.
 - **Errors say what happened:** a rate or usage limit shows as 429, an overloaded provider as 529, a refused key as 401. An agent that stops on an error, or keeps retrying the same one for 90 seconds (an exhausted quota or plan limit), stops working, says why and leaves like one that finished. It comes back when it works again.
-- **Switch it off:** `oc-manager office off` (then restart OpenCode) or `OCM_OFFICE=off`. **Check it:** `oc-manager office status`, or `oc-manager office demo`.
+- **Switch it off:** `och office off` (then restart OpenCode) or `OCH_OFFICE=off`. **Check it:** `och office status`, or `och office demo`.
 
 </details>
 
@@ -325,16 +325,16 @@ A character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`
 |---|---|---|
 | ⏱ **Per minute** | A short wait while OpenCode retries the **same** model. | Nothing. |
 | 📅 **Per day / month** | Which limit, **when it refills**, and **your other models that still have quota**. | Pick one with `/models`. |
-| 🔀 **Autoswitch** | Nothing: the model *OC Manager Autoswitch* moved the request to another free account of yours. | Nothing. |
+| 🔀 **Autoswitch** | Nothing: the model *OpenCode Harbor Autoswitch* moved the request to another free account of yours. | Nothing. |
 | 🛑 **No free model left** | When the next refill is, in your time zone. | Use a paid model, or wait. |
 
 > [!IMPORTANT]
-> **OC Manager Autoswitch is a model you choose, and only while you turn it on.** In **Settings → Free accounts** you switch it on; then pick **OC Manager Autoswitch** in OpenCode's `/models`, or start Claude Code with `oc-manager claude --model ocm-autoswitch` (the setting shows the command to copy and a script to download). It uses your **free** accounts, also across providers, and moves to the next one when one hits a limit: never a paid one, always shown in Usage. Off, it answers with an error that says so. Every other model uses only its own account. Keep to each provider's terms: every account must be yours.
+> **OpenCode Harbor Autoswitch is a model you choose, and only while you turn it on.** In **Settings → Free accounts** you switch it on; then pick **OpenCode Harbor Autoswitch** in OpenCode's `/models`, or start Claude Code with `och claude --model och-autoswitch` (the setting shows the command to copy and a script to download). It uses your **free** accounts, also across providers, and moves to the next one when one hits a limit: never a paid one, always shown in Usage. Off, it answers with an error that says so. Every other model uses only its own account. Keep to each provider's terms: every account must be yours.
 
 <details>
 <summary><b>When do quotas refill?</b></summary>
 
-Gemini limits are **per project and per model**, in requests and tokens **per minute** and **per day**. The daily quota refills at **midnight Pacific time** (shown in your time zone, e.g. 09:00 in Madrid). OpenRouter free models allow 20 requests per minute and 50 a day (1000 once you have bought 10 credits), reset at midnight UTC. OC Manager reads which of the two applies from your key, so free OpenRouter models show a bar; all your free models share that count.
+Gemini limits are **per project and per model**, in requests and tokens **per minute** and **per day**. The daily quota refills at **midnight Pacific time** (shown in your time zone, e.g. 09:00 in Madrid). OpenRouter free models allow 20 requests per minute and 50 a day (1000 once you have bought 10 credits), reset at midnight UTC. OpenCode Harbor reads which of the two applies from your key, so free OpenRouter models show a bar; all your free models share that count.
 
 </details>
 
@@ -344,9 +344,9 @@ Gemini limits are **per project and per model**, in requests and tokens **per mi
 
 Open your dashboard from another computer or your phone, without commands and without opening ports.
 
-1. In the dashboard, go to **Remote** and click **Turn on remote access**. If the address of the OC Manager website is not filled in yet, paste it first (and the access key, if the website gave you one).
+1. In the dashboard, go to **Remote** and click **Turn on remote access**. If the address of the OpenCode Harbor website is not filled in yet, paste it first (and the access key, if the website gave you one).
 2. Copy the **token**.
-3. On the OC Manager website, paste the token and click **Connect**. You see your dashboard's sign-in page at `/dashboard/`; sign in as usual. The website's home page stays where it was, with **Open my dashboard** and **Disconnect** while you are connected.
+3. On the OpenCode Harbor website, paste the token and click **Connect**. You see your dashboard's sign-in page at `/dashboard/`; sign in as usual. The website's home page stays where it was, with **Open my dashboard** and **Disconnect** while you are connected.
 
 How it works: your computer connects out to the website (a Cloudflare Worker) and keeps that connection open. The website passes your browser's requests along it. Only the dashboard goes through; the model proxy that OpenCode and Claude Code use stays on your computer.
 
@@ -361,7 +361,7 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 Your **Claude API key** accounts also work in Claude Code. From your project folder:
 
 ```bash
-oc-manager claude
+och claude
 ```
 
 A plain `claude` keeps working as before: only that process gets the settings.
@@ -369,16 +369,16 @@ A plain `claude` keeps working as before: only that process gets the settings.
 <details>
 <summary><b>Options, desktop app and other providers</b></summary>
 
-- Several Claude accounts? Choose one: `oc-manager claude --account "Work"`. `--model <ID>` picks another model, `--dir <folder>` where it starts; other options go to Claude Code (`oc-manager claude -p "hello"`).
+- Several Claude accounts? Choose one: `och claude --account "Work"`. `--model <ID>` picks another model, `--dir <folder>` where it starts; other options go to Claude Code (`och claude -p "hello"`).
 - **On Windows** the same command works in Command Prompt and PowerShell and starts the Windows Claude Code, also when the app runs in WSL.
-- **Desktop app:** `oc-manager claude desktop` prints what to type in its third-party inference form.
-- **Shortcuts:** `oc-manager claude shortcut --model <ID>` asks for a project folder and puts a Claude shortcut on the Windows desktop. The **Claude Code** page shows each command ready to copy. None holds a key.
-- **Ask another model from your subscription:** `node scripts/oc-manager.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
+- **Desktop app:** `och claude desktop` prints what to type in its third-party inference form.
+- **Shortcuts:** `och claude shortcut --model <ID>` asks for a project folder and puts a Claude shortcut on the Windows desktop. The **Claude Code** page shows each command ready to copy. None holds a key.
+- **Ask another model from your subscription:** `node scripts/och.mjs claude delegate install` adds one skill to `~/.claude/skills` (`delegate remove` takes it away).
 - **Other providers (experimental):** on the **Claude Code** page, **Enable** a Gemini, OpenRouter or OpenAI model. Requests are translated, so tools may work worse; thinking and web search aren't available, and Codex models aren't supported.
-- Sessions started with `oc-manager claude` show up in the Office. The Usage page keeps **OpenCode** and **Claude** apart, and its App filter shows one of them. A Claude API account you added shows in both when OpenCode used it, marked *OC Manager*.
-- **Your own Claude Code (Pro/Max subscription)** can show up in the Office too, from the desktop app and the terminal, in Windows and WSL. The installer asks; or run `oc-manager claude office install` (`remove`, `status`). It adds a hooks-only plugin to `~/.claude/skills/oc-manager-office`, changes none of your settings and writes no token. When a turn ends it sends the token counts of the session (numbers only, never your messages), shown on the Usage page in the **Claude** section, marked *Claude app*. OpenCode's own models (Qwen, DeepSeek...) show in the **OpenCode** section when you turn on *Count the usage of models outside this app* (installer, or Settings > OpenCode). In the Office, its main conversation is `build` (or `plan` in plan mode) and each subagent is its own character.
-- **Your Claude plan's limits** (current session and this week, with when they reset) show on the Usage page and in the Office details once you run `oc-manager claude limits install`. It sets Claude Code's status line (model and limits under the prompt), the only change this app makes to `~/.claude/settings.json`; a status line of your own is never replaced. Claude Code runs it only in folders you trusted (not in your home folder), and the numbers arrive with the first answer of a session. `oc-manager claude limits remove` takes it away.
-- Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `OCM_CLAUDE_BIN`.
+- Sessions started with `och claude` show up in the Office. The Usage page keeps **OpenCode** and **Claude** apart, and its App filter shows one of them. A Claude API account you added shows in both when OpenCode used it, marked *OpenCode Harbor*.
+- **Your own Claude Code (Pro/Max subscription)** can show up in the Office too, from the desktop app and the terminal, in Windows and WSL. The installer asks; or run `och claude office install` (`remove`, `status`). It adds a hooks-only plugin to `~/.claude/skills/och-office`, changes none of your settings and writes no token. When a turn ends it sends the token counts of the session (numbers only, never your messages), shown on the Usage page in the **Claude** section, marked *Claude app*. OpenCode's own models (Qwen, DeepSeek...) show in the **OpenCode** section when you turn on *Count the usage of models outside this app* (installer, or Settings > OpenCode). In the Office, its main conversation is `build` (or `plan` in plan mode) and each subagent is its own character.
+- **Your Claude plan's limits** (current session and this week, with when they reset) show on the Usage page and in the Office details once you run `och claude limits install`. It sets Claude Code's status line (model and limits under the prompt), the only change this app makes to `~/.claude/settings.json`; a status line of your own is never replaced. Claude Code runs it only in folders you trusted (not in your home folder), and the numbers arrive with the first answer of a session. `och claude limits remove` takes it away.
+- Claude Pro and Max subscriptions stay inside Claude Code. If Claude Code isn't found, set `OCH_CLAUDE_BIN`.
 
 </details>
 
@@ -386,13 +386,13 @@ A plain `claude` keeps working as before: only that process gets the settings.
 
 ## 🧩 Codex on your ChatGPT plan
 
-Your own **Codex** (the ChatGPT coding agent, signed in with ChatGPT) talks to OpenAI directly, so it never goes through OC Manager. Like Claude Code, it can still show up here:
+Your own **Codex** (the ChatGPT coding agent, signed in with ChatGPT) talks to OpenAI directly, so it never goes through OpenCode Harbor. Like Claude Code, it can still show up here:
 
 ```bash
-oc-manager codex office install
+och codex office install
 ```
 
-Then open Codex, run `/hooks` once to review and trust the new hooks (Codex does not run new hooks before that) and start a session. It adds entries to `~/.codex/hooks.json`, keeps yours and marks its own; `oc-manager codex office remove` takes only those away, `status` shows them.
+Then open Codex, run `/hooks` once to review and trust the new hooks (Codex does not run new hooks before that) and start a session. It adds entries to `~/.codex/hooks.json`, keeps yours and marks its own; `och codex office remove` takes only those away, `status` shows them.
 
 - **Office:** each Codex session is a character, like Claude Code's.
 - **Usage and Overview:** tokens by model (marked *Codex app*) and how much of your 5-hour and weekly windows is used. A turn ending sends numbers only (states, tool and model names, token counts, limit percentages), never your messages, files or keys. Counting is off when Codex uses an API key or another endpoint, since that is not your plan.
@@ -401,10 +401,10 @@ Then open Codex, run `/hooks` once to review and trust the new hooks (Codex does
 ## ⬆️ Updates
 
 ```bash
-oc-manager update
+och update
 ```
 
-That downloads the latest version (`git pull`) and applies it. If you update yourself (`git pull`, or a new ZIP), just run **`oc-manager start`**: it notices the new code and does the same.
+That downloads the latest version (`git pull`) and applies it. If you update yourself (`git pull`, or a new ZIP), just run **`och start`**: it notices the new code and does the same.
 
 Applying an update:
 
@@ -416,7 +416,7 @@ Applying an update:
 Then restart OpenCode (and Claude Code) so they load the new model list and plugin. Your accounts, usage and settings are kept.
 
 > [!NOTE]
-> **Updating from 0.3.x or older:** settings were called `FAM_*` and the containers `fam-backend`/`fam-frontend`. The first `oc-manager start` renames them to `OCM_*` and `ocm-*` by itself and says so: same values (your `OCM_MASTER_KEY` is your old `FAM_MASTER_KEY`), a copy of the old `.env` in `backups/env-before-rename-<date>`, `OCM_API_TOKEN` added where OpenCode reads it, old containers and images removed. Then close your terminals and restart OpenCode.
+> **Updating from OC Manager (0.14 or older) or from 0.3.x:** the project is now **OpenCode Harbor** and the command is `och`. The first `och start` (or the old `oc-manager start`, which runs it) migrates the install by itself and says so: a backup of your data and settings in `backups/before-och-<date>/`, `OCM_*`/`FAM_*` in `.env` renamed to `OCH_*` with the same values (your master key, accounts, usage, agents and pets are untouched), containers now `och-backend`/`och-frontend`, the `och` command installed next to the old one, `OCH_API_TOKEN` added where OpenCode reads it, Office plugin and hooks refreshed. The dashboard moves to `http://och.localhost:8788` (the old address redirects). Then close your terminals and restart OpenCode. The old names keep working until 1.0.
 
 ---
 
@@ -426,47 +426,47 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows.
 
 | Command | What it does |
 |---|---|
-| `oc-manager start` | ▶️ Start (installs the first time, applies updates) and show a summary |
-| `oc-manager stop` | ⏹ Stop. Your data is kept |
-| `oc-manager status` | 🩺 Is it running? How is each account doing? |
-| `oc-manager open` | 🌐 Open the dashboard |
-| `oc-manager update` | ⬆️ Download the latest version and apply it |
-| `oc-manager help` | ❓ Every command |
+| `och start` | ▶️ Start (installs the first time, applies updates) and show a summary |
+| `och stop` | ⏹ Stop. Your data is kept |
+| `och status` | 🩺 Is it running? How is each account doing? |
+| `och open` | 🌐 Open the dashboard |
+| `och update` | ⬆️ Download the latest version and apply it |
+| `och help` | ❓ Every command |
 
 <details>
 <summary><b>All commands</b></summary>
 
 | Command | What it does |
 |---|---|
-| `oc-manager restart` | Restart the containers |
-| `oc-manager describe` | URLs, containers and whether every requirement is installed |
-| `oc-manager check` | Check requirements and find OpenCode, changing nothing |
-| `oc-manager setup` | Run the installer again (reconfigure) |
-| `oc-manager sync` | Rewrite the OpenCode config (then restart OpenCode) |
-| `oc-manager password [user]` | Set or reset the dashboard password (`admin` by default) |
-| `oc-manager office [status\|on\|off\|demo]` | The Office and its OpenCode plugin |
-| `oc-manager claude` | Claude Code with your Claude accounts |
-| `oc-manager claude office [install\|remove\|status]` | Your own Claude Code (subscription) in the Office and Usage |
-| `oc-manager claude limits [install\|remove\|status]` | Your Claude plan's limits in Usage, through Claude Code's status line |
-| `oc-manager logs` | Follow the server log (`Ctrl+C` to leave) |
-| `oc-manager backup` | Encrypted backup into `backups/` |
-| `oc-manager restore <file> [--replace]` | Restore a backup |
-| `oc-manager uninstall` | Remove the app. Asks whether to keep your data |
+| `och restart` | Restart the containers |
+| `och describe` | URLs, containers and whether every requirement is installed |
+| `och check` | Check requirements and find OpenCode, changing nothing |
+| `och setup` | Run the installer again (reconfigure) |
+| `och sync` | Rewrite the OpenCode config (then restart OpenCode) |
+| `och password [user]` | Set or reset the dashboard password (`admin` by default) |
+| `och office [status\|on\|off\|demo]` | The Office and its OpenCode plugin |
+| `och claude` | Claude Code with your Claude accounts |
+| `och claude office [install\|remove\|status]` | Your own Claude Code (subscription) in the Office and Usage |
+| `och claude limits [install\|remove\|status]` | Your Claude plan's limits in Usage, through Claude Code's status line |
+| `och logs` | Follow the server log (`Ctrl+C` to leave) |
+| `och backup` | Encrypted backup into `backups/` |
+| `och restore <file> [--replace]` | Restore a backup |
+| `och uninstall` | Remove the app. Asks whether to keep your data |
 
-No `oc-manager` on your PATH? From the project folder: `node scripts/oc-manager.mjs <command>`.
+No `och` on your PATH? From the project folder: `node scripts/och.mjs <command>`.
 
 </details>
 
 <details>
 <summary><b>Backups</b></summary>
 
-`oc-manager backup` writes accounts, models, usage, limits and settings (not the dashboard user) to `backups/`, encrypted with your `OCM_MASTER_KEY`. Only the same key can restore it.
+`och backup` writes accounts, models, usage, limits and settings (not the dashboard user) to `backups/`, encrypted with your `OCH_MASTER_KEY`. Only the same key can restore it.
 
 ```bash
-oc-manager restore "$OC_MANAGER_HOME/backups/ocm-backup-20261204-1030.enc"
+och restore "$OCH_HOME/backups/och-backup-20261204-1030.enc"
 ```
 
-Restore refuses to overwrite existing data unless you add `--replace`. On a new machine, run `oc-manager password` afterwards.
+Restore refuses to overwrite existing data unless you add `--replace`. On a new machine, run `och password` afterwards.
 
 </details>
 
@@ -475,7 +475,7 @@ Restore refuses to overwrite existing data unless you add `--replace`. On a new 
 ## 🔒 Security and privacy
 
 - 🏠 **Local only:** both ports listen on `127.0.0.1`; unknown `Host` headers are rejected. Don't expose it to a network. The only way in from outside is [Remote access](#-remote-access), which you turn on yourself.
-- 🔐 **Keys encrypted at rest** with `OCM_MASTER_KEY`. Never in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
+- 🔐 **Keys encrypted at rest** with `OCH_MASTER_KEY`. Never in logs, in the OpenCode config or in API responses (only the last 4 characters are shown).
 - 🎫 **OpenCode never sees your provider keys:** it gets a local token that only works with this proxy.
 - 🙈 **Prompts are never stored:** only time, model, token counts and errors.
 - 🧾 **Official APIs only.** No subscription logins, scraping or cookies.
@@ -484,7 +484,7 @@ Restore refuses to overwrite existing data unless you add `--replace`. On a new 
 <details>
 <summary><b>Optional: let models read your repositories</b></summary>
 
-During install you can authorize **one development folder** (e.g. `~/devel`). OpenCode then lets every model read and edit files there without asking each time, which helps when OpenCode Desktop on Windows opens a repository that lives in WSL. Your own "deny" rules still apply. To turn it off, run `oc-manager setup` and answer `none`.
+During install you can authorize **one development folder** (e.g. `~/devel`). OpenCode then lets every model read and edit files there without asking each time, which helps when OpenCode Desktop on Windows opens a repository that lives in WSL. Your own "deny" rules still apply. To turn it off, run `och setup` and answer `none`.
 
 The installer also offers to add `!.ai` to a `.ignore` file in that folder, so git-excluded `.ai/` folders are searchable by OpenCode. Delete that line to undo it.
 
@@ -498,25 +498,25 @@ The installer also offers to add `!.ai` to a `.ignore` file in that folder, so g
 
 | Command | What it tells you |
 |---|---|
-| `oc-manager describe` | Whether it runs, the state of each container and any missing requirement |
-| `oc-manager logs` | The server log (`Ctrl+C` to leave) |
-| `oc-manager check` | Requirements and the OpenCode installs found, changing nothing |
+| `och describe` | Whether it runs, the state of each container and any missing requirement |
+| `och logs` | The server log (`Ctrl+C` to leave) |
+| `och check` | Requirements and the OpenCode installs found, changing nothing |
 
 <details>
 <summary><b>Common problems and fixes</b></summary>
 
 | Symptom | Fix |
 |---|---|
-| The models don't appear in `/models` | Reopen the terminal, fully quit and reopen OpenCode. Then `oc-manager check` and `oc-manager sync`. |
-| `oc-manager: command not found` | Reopen the terminal. Still missing? `node scripts/oc-manager.mjs help` from the project folder. |
-| `'.\install-oc-manager.cmd' is not recognized` | You're not in the project folder, or the project lives in WSL: use `wsl --cd …` (see *Other ways to install*). |
+| The models don't appear in `/models` | Reopen the terminal, fully quit and reopen OpenCode. Then `och check` and `och sync`. |
+| `och: command not found` | Reopen the terminal. Still missing? `node scripts/och.mjs help` from the project folder. |
+| `'.\install-och.cmd' is not recognized` | You're not in the project folder, or the project lives in WSL: use `wsl --cd …` (see *Other ways to install*). |
 | The installer stops with "missing" | Install what it lists, open a **new** terminal, run the installer again. |
-| `Not running. Start it with: oc-manager start` | Start Docker first, then `oc-manager start`. |
+| `Not running. Start it with: och start` | Start Docker first, then `och start`. |
 | `401` errors in OpenCode | The local token changed: close and reopen OpenCode and the terminal. |
 | An account shows `auth_failed` | The key was revoked or mistyped: update it on **Accounts**. |
-| Forgot the dashboard password | `oc-manager password` |
+| Forgot the dashboard password | `och password` |
 | A long chat fails although quota is left | That's the model's **context size**: start a new session or compact it. |
-| Windows OpenCode can't reach the server in WSL | WSL and the containers must be running: `oc-manager status`. |
+| Windows OpenCode can't reach the server in WSL | WSL and the containers must be running: `och status`. |
 
 </details>
 
@@ -525,13 +525,13 @@ The installer also offers to add `!.ai` to a `.ignore` file in that folder, so g
 
 | Symptom | Fix |
 |---|---|
-| `oc-manager update` says `Already up to date`, but you expected a change | There is nothing newer to apply. The app is rebuilt only when the code changes: in a git clone, when the **commit** changes. |
-| You edited the code and `oc-manager start` doesn't apply it | Uncommitted edits are not detected in a git clone. Commit them, then `oc-manager start`. |
-| Did it really update? | An applied update prints `Updating OC Manager <old> -> <new>`. Without that line nothing was rebuilt. |
-| `git pull failed` | Nothing was changed. Run `git status`: usually you have local changes or commits. Set them aside or sort them out, then run `oc-manager update` again. |
-| The update could not be built or started | Read the error above the message, check Docker, and run `oc-manager start` again. Your data is untouched. |
+| `och update` says `Already up to date`, but you expected a change | There is nothing newer to apply. The app is rebuilt only when the code changes: in a git clone, when the **commit** changes. |
+| You edited the code and `och start` doesn't apply it | Uncommitted edits are not detected in a git clone. Commit them, then `och start`. |
+| Did it really update? | An applied update prints `Updating OpenCode Harbor <old> -> <new>`. Without that line nothing was rebuilt. |
+| `git pull failed` | Nothing was changed. Run `git status`: usually you have local changes or commits. Set them aside or sort them out, then run `och update` again. |
+| The update could not be built or started | Read the error above the message, check Docker, and run `och start` again. Your data is untouched. |
 | Updated, but the dashboard looks the same | Reload the page without cache (`Ctrl+F5`). |
-| Something went wrong after an update | Your database copy is in `backups/before-update-<date>/`. `oc-manager logs` shows the server log. |
+| Something went wrong after an update | Your database copy is in `backups/before-update-<date>/`. `och logs` shows the server log. |
 
 </details>
 
@@ -540,9 +540,9 @@ The installer also offers to add `!.ai` to a `.ignore` file in that folder, so g
 
 | Symptom | Fix |
 |---|---|
-| An agent, skill or MCP server you installed or removed hasn't changed in OpenCode | Quit and reopen OpenCode (or start Claude Code again with `oc-manager claude`). |
-| Bundles can only be global | No projects folder is set up: run `oc-manager setup` and choose the folder that holds your projects. |
-| The Office shows no activity | `oc-manager office status`. If it is off, `oc-manager office on`, then restart OpenCode. |
+| An agent, skill or MCP server you installed or removed hasn't changed in OpenCode | Quit and reopen OpenCode (or start Claude Code again with `och claude`). |
+| Bundles can only be global | No projects folder is set up: run `och setup` and choose the folder that holds your projects. |
+| The Office shows no activity | `och office status`. If it is off, `och office on`, then restart OpenCode. |
 
 </details>
 
@@ -567,7 +567,7 @@ Yes, terminal and desktop. Install once; the installer configures every OpenCode
 <details>
 <summary><b>Does it switch to the next free account by itself?</b></summary>
 
-Not unless you choose it. Your models stay on their own account, and the message lists alternatives and when the quota refills. If you want a pool of your own free accounts, turn on **OC Manager Autoswitch** and pick that model: it is your choice each time, it never uses a paid account, and every account must be yours (it is not a way to open accounts to get around a limit).
+Not unless you choose it. Your models stay on their own account, and the message lists alternatives and when the quota refills. If you want a pool of your own free accounts, turn on **OpenCode Harbor Autoswitch** and pick that model: it is your choice each time, it never uses a paid account, and every account must be yours (it is not a way to open accounts to get around a limit).
 
 </details>
 
@@ -601,7 +601,7 @@ In `data/fam.db` inside the project folder. It survives restarts and updates. Lo
 ## 🧹 Uninstall
 
 ```bash
-oc-manager uninstall
+och uninstall
 ```
 
 It shows what it will remove (containers, images, environment variables, the command, the generated OpenCode config) and asks whether to **keep your data** (`.env`, `data/`, `backups/`). Keeping it is the default. Your `opencode.json` is never touched, and the project folder stays (the last message shows how to delete it).
@@ -618,18 +618,18 @@ It shows what it will remove (containers, images, environment variables, the com
 ```
 backend/    FastAPI app: proxy, quota tracking, OpenCode sync, management API
 frontend/   React dashboard and the Office
-scripts/    installer, oc-manager CLI, OpenCode plugin, helpers
+scripts/    installer, och CLI, OpenCode plugin, helpers
 docs/       decisions (ADRs), research, OpenCode setup notes
 ```
 
 Backend tests (in Docker):
 
 ```bash
-docker build --target dev -t ocm-backend-dev backend
+docker build --target dev -t och-backend-dev backend
 ```
 
 ```bash
-docker run --rm -v "$PWD":/srv -u $(id -u):$(id -g) -e HOME=/tmp -w /srv/backend ocm-backend-dev pytest -q -p no:cacheprovider
+docker run --rm -v "$PWD":/srv -u $(id -u):$(id -g) -e HOME=/tmp -w /srv/backend och-backend-dev pytest -q -p no:cacheprovider
 ```
 
 Frontend (`npm run dev` proxies `/api` to the backend; stop the `frontend` container first, both use port 8788):
@@ -644,7 +644,7 @@ Scripts and the OpenCode plugin:
 node --test scripts/
 ```
 
-**Releases:** add a `## x.y.z - title` section at the top of [`CHANGELOG.md`](CHANGELOG.md). `oc-manager start` and `update` show it to people updating. Database changes go in an Alembic migration; it runs when the server starts.
+**Releases:** add a `## x.y.z - title` section at the top of [`CHANGELOG.md`](CHANGELOG.md). `och start` and `update` show it to people updating. Database changes go in an Alembic migration; it runs when the server starts.
 
 Configuration variables are in [`.env.example`](.env.example). More: [OpenCode setup and management API](docs/opencode-setup.md) · [Architecture decisions](docs/decisions.md) · [Research notes](docs/research.md)
 
@@ -659,3 +659,7 @@ Configuration variables are in [`.env.example`](.env.example). More: [OpenCode s
 <div align="center">
 <sub>Not affiliated with Google, Anthropic, OpenAI, OpenRouter or OpenCode. Use it with accounts you own and respect each provider's terms.</sub>
 </div>
+
+---
+
+Independent project. Not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI, OpenRouter or the OpenCode Manager project at opencodemanager.app.

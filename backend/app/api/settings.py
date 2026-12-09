@@ -69,7 +69,7 @@ _SAFE_PATH = re.compile(r"/[A-Za-z0-9 _.+@()/-]{1,300}")   # it is written into 
 
 @router.get("/claude/launcher")
 def launcher_info(settings: Settings = Depends(get_app_settings)):
-    """Where the app lives on the computer, as `oc-manager` noted it. {} until it has run once."""
+    """Where the app lives on the computer, as `och` noted it. {} until it has run once."""
     try:
         info = json.loads((settings.opencode_config_path.expanduser().parent / "app.json").read_text())
         folder, node, distro = str(info["dir"]), str(info["node"]), str(info.get("distro") or "")
@@ -107,6 +107,6 @@ def sync(db: Session = Depends(get_db), settings: Settings = Depends(get_app_set
 
 @router.post("/backup/export")
 def export_backup(db: Session = Depends(get_db), cipher: CredentialCipher = Depends(get_cipher)):
-    """All data, encrypted as a whole with OCM_MASTER_KEY. Credentials stay individually encrypted inside."""
+    """All data, encrypted as a whole with OCH_MASTER_KEY. Credentials stay individually encrypted inside."""
     return Response(content=backup.export_blob(db, cipher), media_type="application/octet-stream",
-                    headers={"content-disposition": f'attachment; filename="ocm-backup-{utcnow():%Y%m%d-%H%M%S}.enc"'})
+                    headers={"content-disposition": f'attachment; filename="och-backup-{utcnow():%Y%m%d-%H%M%S}.enc"'})

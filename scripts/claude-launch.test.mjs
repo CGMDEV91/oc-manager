@@ -35,13 +35,13 @@ test('no Claude model, an unknown one or a disabled one is an error', () => {
 })
 
 test('the environment points at the proxy and drops a personal API key', () => {
-  const env = claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'personal', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nx-ocm-client: old' },
+  const env = claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'personal', ANTHROPIC_CUSTOM_HEADERS: 'X-Team: a\nx-och-client: old' },
     { url: 'http://127.0.0.1:8787/anthropic', token: 'local', choice: choose(ONE) })
   assert.equal(env.ANTHROPIC_API_KEY, undefined)
   assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'local')
   assert.equal(env.ANTHROPIC_MODEL, 'sonnet-a')
   assert.equal(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'haiku-a')
-  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-OCM-Client: claude-code')
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'X-Team: a\nX-OCH-Client: claude-code')
   assert.equal(env.PATH, '/bin')
 })
 
@@ -72,10 +72,10 @@ test('another provider is used only when named and switched on', () => {
 })
 
 test('the delegate skill runs only on request and quotes the paths', () => {
-  const text = delegateSkill('C:\\Program Files\\node.exe', '/opt/a b/oc-manager.mjs')
+  const text = delegateSkill('C:\\Program Files\\node.exe', '/opt/a b/och.mjs')
   assert.ok(text.startsWith('---\nname: ask-other-model\n'))
   assert.ok(text.includes(DELEGATE_MARK))
-  assert.ok(text.includes('"C:/Program Files/node.exe" "/opt/a b/oc-manager.mjs" claude --model MODEL_ID -p'))
+  assert.ok(text.includes('"C:/Program Files/node.exe" "/opt/a b/och.mjs" claude --model MODEL_ID -p'))
   assert.match(text, /explicitly asks/)
 })
 
@@ -89,6 +89,6 @@ test('the Windows hook runs inside WSL and refuses odd paths', () => {
 test('Autoswitch is a model of its own: refused while it is off, one model for every family while it is on', () => {
   assert.match(choose(ONE, { model: AUTOSWITCH }).error, /turned off/)
   const c = choose(ONE, { model: AUTOSWITCH, autoswitch: true })
-  assert.equal(c.main.alias_id, 'ocm-autoswitch')
-  assert.deepEqual(new Set(Object.values(c.families)), new Set(['ocm-autoswitch']))
+  assert.equal(c.main.alias_id, 'och-autoswitch')
+  assert.deepEqual(new Set(Object.values(c.families)), new Set(['och-autoswitch']))
 })

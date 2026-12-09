@@ -80,7 +80,7 @@ test('a format that is not what it looks like is ignored', () => {
 })
 
 test('settings: the ChatGPT plan counts, an API key or another endpoint does not', () => {
-  const envText = 'OCM_API_TOKEN=secret-token\nOCM_PORT=8787\n'
+  const envText = 'OCH_API_TOKEN=secret-token\nOCH_PORT=8787\n'
   assert.deepEqual(codexSettings({}, envText), { token: 'secret-token', office: 'http://127.0.0.1:8787/office/events', off: undefined, provider: 'chatgpt-subscription', counts: true })
   assert.equal(codexSettings({ OPENAI_API_KEY: 'k' }, envText).counts, false)
   assert.equal(codexSettings({ OPENAI_BASE_URL: 'https://example.org/v1' }, envText).provider, 'openai-api')

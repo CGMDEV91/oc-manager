@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The status line of the user's own Claude Code, written only when they say yes (`oc-manager claude limits install`).
+// The status line of the user's own Claude Code, written only when they say yes (`och claude limits install`).
 // Claude Code gives it, among other things, how much of the plan's limits is used: the current 5-hour session and the
 // week, each as a percentage with when it resets. This prints a short line for the terminal and sends those numbers,
 // and nothing else, to this app on this computer so the dashboard can show them. No secret goes in settings.json: the
@@ -36,7 +36,7 @@ export function lineOf(input, limits) {
   return parts.filter(Boolean).join(' · ')
 }
 
-const CACHE = path.join(os.tmpdir(), 'oc-manager-claude-limits.json')
+const CACHE = path.join(os.tmpdir(), 'och-claude-limits.json')
 
 async function send(limits, root) {
   let text = ''
