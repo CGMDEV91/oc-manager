@@ -50,18 +50,21 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
   )
 }
 
-/** Brand mark: an H with a dot in a gradient tile. */
+/** Brand mark: a bold H with a dot, in a purple-to-cyan tile. Same drawing as public/favicon.svg. */
 export function Logo({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
       <defs>
         <linearGradient id="och-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--accent)" /><stop offset="1" stopColor="var(--accent-2)" />
+          <stop offset="0" stopColor="#a07bff" /><stop offset="1" stopColor="#00ecff" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx="11" fill="url(#och-logo)" />
-      <path d="M12 12v14M28 12v14M12 19h16" fill="none" stroke="var(--accent-ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="20" cy="29" r="2" fill="var(--accent-ink)" />
+      <rect width="40" height="40" rx="12" fill="url(#och-logo)" />
+      <g fill="none" stroke="#0b1229" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12.9 11.6V24M27.6 11.6V24" strokeWidth="4.4" />
+        <path d="M12.9 17.6H27.6" strokeWidth="3.8" />
+      </g>
+      <circle cx="20.2" cy="28.4" r="2.2" fill="#0b1229" />
     </svg>
   )
 }
