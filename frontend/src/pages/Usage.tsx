@@ -74,6 +74,8 @@ function useHash() {
 }
 
 
+const LEFT_LABEL = { rpm: 'requests this minute', tpm: 'tokens this minute', rpd: 'requests today', tpd: 'tokens today' } as const
+
 /** Live windows of one account, Claude Code "/usage" style. */
 export function LimitsCard({ account, resetsAt }: { account: LiveAccount; resetsAt: string }) {
   const now = useNow(15000)
@@ -91,6 +93,17 @@ export function LimitsCard({ account, resetsAt }: { account: LiveAccount; resets
                 <span className="mono min-w-0 [overflow-wrap:anywhere]">{m.model}</span>
                 {m.aliases.map((a) => <span key={a} className="chip mono">{a}</span>)}
               </div>
+              {(m.provider_left ?? []).length > 0 && (
+                <p className="muted flex flex-wrap gap-x-3 gap-y-1 text-xs" data-testid="provider-left">
+                  <span>The provider says, on its last answer:</span>
+                  {m.provider_left!.map((p) => (
+                    <span key={p.dimension} style={p.remaining <= 0 ? { color: 'var(--bad)' } : undefined}>
+                      <b>{fmtNum(p.remaining)}</b>{p.limit ? ` of ${fmtNum(p.limit)}` : ''} {LEFT_LABEL[p.dimension]} left
+                      {p.resets_at ? `, full again in ${fmtDuration(p.resets_at * 1000 - now)}` : ''}
+                    </span>
+                  ))}
+                </p>
+              )}
               {([['minute', 'Current minute', 'rolling 60 s'], ['quota_day', 'Quota day', `resets in ${until(resetsAt)}`]] as const).map(([w, title, hint]) => (
                 <div key={w} className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">

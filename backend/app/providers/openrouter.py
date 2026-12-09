@@ -114,6 +114,24 @@ class OpenRouterAdapter(ProviderAdapter):
             return ConnectionTestResult(True, ms, model)
         return ConnectionTestResult(False, ms, model, self.classify_error(r.status_code, r.content, dict(r.headers)))
 
+    def remaining_from_headers(self, headers) -> list:
+        """OpenRouter's `x-ratelimit-limit|remaining|reset` (reset in epoch ms). A limit of 50 or more is the daily one."""
+        from app.services.live_quota import Reading
+        try:
+            remaining = int(float(headers.get("x-ratelimit-remaining")))
+        except (TypeError, ValueError):
+            return []
+        try:
+            limit = int(float(headers.get("x-ratelimit-limit")))
+        except (TypeError, ValueError):
+            limit = None
+        try:
+            reset = float(headers.get("x-ratelimit-reset"))
+            reset = reset / 1000 if reset > 10**11 else reset
+        except (TypeError, ValueError):
+            reset = None
+        return [Reading("rpd" if limit and limit >= 50 else "rpm", limit, remaining, reset, time.time())]
+
     def classify_error(self, status: int, body, headers: dict | None = None) -> ClassifiedError:
         headers = {k.lower(): v for k, v in (headers or {}).items()}
         err = parse_error(body)

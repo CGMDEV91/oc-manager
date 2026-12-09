@@ -16,7 +16,7 @@ from app.database import session_scope
 from app.logging_setup import log
 from app.models import Account
 from app.providers.registry import get_adapter
-from app.services import model_registry, quota_manager, usage_tracker
+from app.services import live_quota, model_registry, quota_manager, tool_rescue, usage_tracker
 from app.services.error_classifier import network_error
 from app.services.passthrough import anthropic_error, to_anthropic
 from app.services.proxy import Proxy, Target
@@ -282,6 +282,7 @@ class Bridge:
         except httpx.HTTPError as exc:
             return to_anthropic(self.proxy._finish_error(target, base, network_error(exc), t0, needs_tools, request_body))
         limits = adapter.limits_from_headers(upstream.headers)
+        live_quota.observe(target.account_id, target.upstream_model, adapter.remaining_from_headers(upstream.headers))
         if limits:
             with session_scope() as s:
                 quota_manager.set_provider_limits(s, s.get(Account, target.account_id), target.upstream_model, limits)
@@ -291,14 +292,17 @@ class Bridge:
             ce = adapter.classify_error(upstream.status_code, raw, dict(upstream.headers))
             return to_anthropic(self.proxy._finish_error(target, base, ce, t0, needs_tools, request_body))
 
+        names = tool_rescue.tool_names(request_body) if self.proxy.settings.repair_tool_calls else set()
         if base.stream:
-            return StreamingResponse(self._relay(upstream, target, base, t0, adapter, request_body),
+            return StreamingResponse(self._relay(upstream, target, base, t0, adapter, request_body, names),
                                      media_type="text/event-stream",
                                      headers={"cache-control": "no-cache", "x-accel-buffering": "no"})
         try:
             data = json.loads(await upstream.aread())
             for choice in data.get("choices") or []:
                 adapter.observe_message(target.account_id, choice.get("message") or {})
+            if names and tool_rescue.rescue_message(data, names):
+                log(logger, logging.INFO, "tool_calls_repaired", alias=target.alias_id, count=len(data["choices"][0]["message"]["tool_calls"]))
             answer = from_openai(data, target.alias_id)
         except (ValueError, AttributeError, TypeError, httpx.HTTPError):
             return anthropic_error(502, f"{target.display_name}: the provider's answer could not be read.", "api_error")
@@ -318,8 +322,9 @@ class Bridge:
             rec.input_tokens, rec.output_tokens = len(json.dumps(body["messages"])) // 4, out_chars // 4
         return rec
 
-    async def _relay(self, upstream, target: Target, base: UsageRecord, t0: float, adapter, body: dict):
+    async def _relay(self, upstream, target: Target, base: UsageRecord, t0: float, adapter, body: dict, names: set[str] | None = None):
         stream = Stream(target.alias_id)
+        rescue = tool_rescue.StreamRescue(names) if names else None
         ce = None
         disconnected = False
         try:
@@ -338,12 +343,17 @@ class Bridge:
                     code = (error["error"] or {}).get("code") if isinstance(error["error"], dict) else None
                     ce = adapter.classify_error(int(code) if str(code).isdigit() else 500, obj)
                     break
-                for choice in error.get("choices") or []:
-                    adapter.observe_message(target.account_id, choice.get("delta") or {})
-                out = stream.chunk(error)
-                if out:
-                    yield out
+                for piece in rescue.feed(error) if rescue is not None else [error]:
+                    for choice in piece.get("choices") or []:
+                        adapter.observe_message(target.account_id, choice.get("delta") or {})
+                    out = stream.chunk(piece)
+                    if out:
+                        yield out
             if ce is None:
+                for piece in rescue.finish() if rescue is not None else []:
+                    out = stream.chunk(piece)
+                    if out:
+                        yield out
                 yield stream.end()
         except httpx.HTTPError as exc:
             ce = network_error(exc)
@@ -353,6 +363,8 @@ class Bridge:
         finally:
             with anyio.CancelScope(shield=True):
                 await upstream.aclose()
+                if rescue is not None and rescue.repaired:
+                    log(logger, logging.INFO, "tool_calls_repaired", alias=target.alias_id, count=rescue.repaired)
                 rec = self._record(base, t0, usage_from_openai(stream.usage), body, stream.out_chars, len(stream.calls),
                                    client_disconnected=disconnected)
                 if ce is None:

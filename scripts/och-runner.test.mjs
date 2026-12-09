@@ -113,3 +113,30 @@ s.listen(0, '127.0.0.1', () => console.log('opencode server listening on http://
   assert.deepEqual(states, [true, false])
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+test('slash commands, shell, summary and undo go to OpenCode inside the allowed folder', async () => {
+  const oc = fakeOpenCode({
+    'GET /command': [{ name: 'review', description: 'review changes', source: 'command', template: 'x' }, { name: 'pdf', source: 'skill' }],
+    'GET /session/ses_mine/message': [{ info: { id: 'msg_1', role: 'user' } }, { info: { id: 'msg_2', role: 'assistant' } }],
+    'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' },
+    'GET /session/ses_other': { id: 'ses_other', directory: '/srv/secret' },
+  })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {})
+  const where = { directory: '/home/me/code/app', session: 'ses_mine' }
+  assert.deepEqual(await ops.commands({ directory: '/home/me/code' }),
+    [{ name: 'review', description: 'review changes', source: 'command' }, { name: 'pdf', description: '', source: 'skill' }])
+  await ops.command({ ...where, command: '/review', arguments: 'last commit', agent: 'build', model: { providerID: 'p', modelID: 'm' } })
+  assert.deepEqual(oc.calls.at(-1).slice(0, 3), ['POST', '/session/ses_mine/command?directory=%2Fhome%2Fme%2Fcode%2Fapp',
+    { command: 'review', arguments: 'last commit', agent: 'build', model: 'p/m' }])
+  await assert.rejects(ops.command({ ...where, command: 'rm -rf /' }), (e) => e.status === 400)
+  await assert.rejects(ops.command({ directory: '/home/me/code/app', session: 'ses_other', command: 'review' }), (e) => e.status === 403)
+  await ops.shell({ ...where, text: 'ls -la' })
+  assert.deepEqual(oc.calls.at(-1).slice(0, 3), ['POST', '/session/ses_mine/shell?directory=%2Fhome%2Fme%2Fcode%2Fapp', { command: 'ls -la', agent: 'build' }])
+  await assert.rejects(ops.compact(where), (e) => e.status === 400)   // a summary needs a model
+  await ops.compact({ ...where, model: { providerID: 'p', modelID: 'm' } })
+  assert.deepEqual(oc.calls.at(-1).slice(0, 3), ['POST', '/session/ses_mine/summarize?directory=%2Fhome%2Fme%2Fcode%2Fapp', { providerID: 'p', modelID: 'm' }])
+  await ops.undo(where)
+  assert.deepEqual(oc.calls.at(-1).slice(0, 3), ['POST', '/session/ses_mine/revert?directory=%2Fhome%2Fme%2Fcode%2Fapp', { messageID: 'msg_1' }])
+  await ops.undo({ ...where, redo: true })
+  assert.equal(oc.calls.at(-1)[1], '/session/ses_mine/unrevert?directory=%2Fhome%2Fme%2Fcode%2Fapp')
+})

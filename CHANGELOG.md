@@ -2,6 +2,18 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.18.0 - Free models that call tools, a smarter Autoswitch and eight more providers
+
+- **Tool calls written as text are repaired.** Some free models (Qwen, Llama, Kimi, DeepSeek, GLM) sometimes write a tool call as text instead of calling the tool, and OpenCode or Claude Code then stops. When that text is a call to one of the request's tools, it now reaches them as a real call, streamed or not. On by default; **Settings > OpenCode > Repair tool calls written as text** turns it off. Logs counts each repair.
+- **Autoswitch reads what the provider says is left.** Groq, Cerebras, Mistral, NVIDIA, OpenAI and OpenRouter say on every answer how many requests and tokens are left. Autoswitch now skips a model with nothing left until its reset, instead of spending a request to find out, and tries one with under 10% left after the others. **Usage** shows it under each model: "12 of 30 requests this minute left".
+- **Autoswitch order: Your order or Smart.** In **Settings > Free accounts**, **Smart** tries first the model that worked best in the last 24 hours (answers without error, speed and quota left, much lower for 10 minutes after a limit), and keeps a conversation on the same model for 30 minutes. The list shows the order it would use now and why.
+- **Optional note for the new model** when Autoswitch moves a conversation to another one (one system line, off by default).
+- **A model the provider removed, or one the free plan does not include, is switched off** with a notification, instead of being retried, and a "this model needs a subscription" answer no longer marks the whole account as a wrong key.
+- **Eight more providers:** Cohere (trial key), Z.ai (free GLM Flash models), Hugging Face, Ollama Cloud, LLM7, Kilo Gateway, Pollinations and Cloudflare Workers AI (with its account ID). Each has a guide with its own limits page: free tiers change, so check them there.
+- **Chat:** OpenCode's and Claude Code's commands (your own and your project's, and skills) are in the message box: type `/` to pick one. `/new`, `/compact` (and `/undo`, `/redo` in OpenCode) work too, and `!command` runs a shell command in OpenCode (through Remote only if bypass is allowed there).
+- **Chat:** a new conversation starts with the first model of the list, shown in the picker. With Autoswitch, the account and model that answered last appear next to the pickers.
+- **Chat:** it remembers where you were: OpenCode or Claude Code, the folder, the open session, the model and the agent. Go to another page and back, or reload, and it is all as you left it (kept in this browser only).
+
 ## 0.17.1 - The app's own confirmations and a clearer model picker
 
 - Every question the app asks before deleting or changing something (accounts, models, bundles, Store items, Remote token, notifications, achievements, chat sessions) now opens in one of the app's own windows instead of the browser's box. Delete buttons are red.

@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import Account, ModelAlias, QuotaState, UsageEvent
 from app.models.provider import QuotaDimension
 from app.services.error_classifier import TEMPORARY_LIMITS
-from app.services import quota_manager
+from app.services import live_quota, quota_manager
 from app.services.clients import UNRECORDED
 from app.services.windows import MINUTE_DIMS, window_bounds
 from app.utils import utcnow
@@ -133,7 +133,7 @@ def live(db: Session = Depends(get_db), settings: Settings = Depends(get_app_set
             for dim in LIVE_DIMS:
                 windows.append(quota_manager.window_status(db, acc.id, model, dim, states.get((model, dim)), now))
             out_models.append({"model": model, "aliases": [a.alias_id for a in aliases if a.upstream_model == model],
-                               "windows": windows,
+                               "windows": windows, "provider_left": live_quota.view(acc.id, model),
                                "totals": {k: by_pair[k].get((acc.id, model), empty) for k in periods},
                                "clients": apps(lambda key, a=acc.id, m=model: key[:2] == (a, m))})
         quota_manager.refresh_account_status(db, acc, now)

@@ -4,11 +4,14 @@ Adding one is an entry in CATALOG, a ProviderKind member, and a guide in the das
 here states a free limit: they change without notice, so the account's limit is read from the provider's own response
 headers when it sends them, or set by hand, and the guides point to the provider's page for the current ones.
 """
+import time
 from dataclasses import dataclass
 
 import httpx
 
+from app.providers.base import ConnectionTestResult
 from app.providers.openai import OpenAIAdapter
+from app.services.error_classifier import network_error
 
 # Models of an account that are not for chat (the lists also hold speech, embeddings, moderation and guard models).
 _NOT_CHAT = ("whisper", "tts", "playai", "embed", "moderation", "guard", "rerank", "transcribe", "orpheus", "image", "vision-preview")
@@ -24,6 +27,9 @@ class CatalogEntry:
     terms_url: str
     limits_url: str    # the provider's own page with the current free limits
     free_note: str     # one honest line for the guide: what the free tier asks for
+    timeout_s: float | None = None    # some think for long before the first byte (Z.ai) or queue (Ollama Cloud)
+    models_url: str | None = None     # a listing outside the OpenAI routes (Cohere's own /v1/models)
+    fixed_models: tuple[str, ...] = ()   # offered when the provider has no listing (Z.ai's free Flash models)
 
 
 CATALOG: dict[str, CatalogEntry] = {e.id: e for e in (
@@ -40,6 +46,36 @@ CATALOG: dict[str, CatalogEntry] = {e.id: e for e in (
                  "https://build.nvidia.com", "https://www.nvidia.com/en-us/about-nvidia/terms-of-service/",
                  "https://build.nvidia.com/docs",
                  "Free access for development and prototyping; it may ask to verify a phone number."),
+    # 0.21.0, each checked against the provider's own docs in 2026-12; free tiers change, the guides link the current page.
+    CatalogEntry("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1", "https://dashboard.cohere.com/api-keys",
+                 "https://dashboard.cohere.com", "https://cohere.com/terms-of-use", "https://docs.cohere.com/docs/rate-limits",
+                 "A trial key, free with a monthly cap on calls; trial keys are not for production use.",
+                 models_url="https://api.cohere.com/v1/models?endpoint=chat&page_size=1000"),
+    CatalogEntry("zai", "Z.ai", "https://api.z.ai/api/paas/v4", "https://z.ai/manage-apikey/apikey-list", "https://z.ai",
+                 "https://docs.z.ai/legal-agreement/terms-of-use", "https://docs.z.ai/guides/overview/pricing",
+                 "The GLM Flash models are free; the others are paid. They think before answering, so the first word takes a while.",
+                 timeout_s=60, fixed_models=("glm-4.7-flash", "glm-4.5-flash")),
+    CatalogEntry("huggingface", "Hugging Face", "https://router.huggingface.co/v1", "https://huggingface.co/settings/tokens",
+                 "https://huggingface.co/join", "https://huggingface.co/terms-of-service",
+                 "https://huggingface.co/docs/inference-providers/pricing",
+                 "A small monthly credit on the free plan (cents); once it is spent, free accounts stop until next month."),
+    CatalogEntry("ollama", "Ollama Cloud", "https://ollama.com/v1", "https://ollama.com/settings/keys", "https://ollama.com/signup",
+                 "https://ollama.com/terms", "https://ollama.com/pricing",
+                 "A free plan measured in GPU time, with limits per session (5 hours) and per week; some models need a paid plan.",
+                 timeout_s=120),
+    CatalogEntry("llm7", "LLM7", "https://api.llm7.io/v1", "https://token.llm7.io", "https://token.llm7.io",
+                 "https://llm7.io", "https://docs.llm7.io",
+                 "A free token from your email gives higher limits; it is a shared community service, so limits are not guaranteed."),
+    CatalogEntry("kilo", "Kilo Gateway", "https://api.kilo.ai/api/gateway", "https://app.kilo.ai", "https://app.kilo.ai",
+                 "https://kilo.ai/terms", "https://kilo.ai/docs/gateway",
+                 "A free plan with the models marked :free; the others use credit you buy."),
+    CatalogEntry("pollinations", "Pollinations", "https://gen.pollinations.ai/v1", "https://enter.pollinations.ai",
+                 "https://enter.pollinations.ai", "https://pollinations.ai/terms", "https://enter.pollinations.ai",
+                 "Free text models with a key from enter.pollinations.ai, limited by its own credit system."),
+    CatalogEntry("cloudflare", "Cloudflare Workers AI", "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+                 "https://dash.cloudflare.com/profile/api-tokens", "https://dash.cloudflare.com/sign-up",
+                 "https://www.cloudflare.com/website-terms/", "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+                 "A daily free allocation (Neurons) that resets at 00:00 UTC. The token needs the Workers AI permission."),
 )}
 
 
@@ -58,10 +94,25 @@ class CompatAdapter(OpenAIAdapter):
         return f"{self.kind}-key:{key_fingerprint[:16]}" if key_fingerprint else "unknown"
 
     def build_chat_request(self, client: httpx.AsyncClient, api_key: str, body: dict, path: str = "/chat/completions") -> httpx.Request:
-        return super().build_chat_request(client, api_key, body, path)
+        request = super().build_chat_request(client, api_key, body, path)
+        if self.entry.timeout_s:
+            request.extensions["timeout"] = httpx.Timeout(self.entry.timeout_s, connect=10.0).as_dict()
+        return request
 
     async def list_models(self, client: httpx.AsyncClient, api_key: str) -> list[str]:
         return [i["id"] for i in await self._listing(client, api_key)]
+
+    async def test_connection(self, client: httpx.AsyncClient, api_key: str, model: str) -> ConnectionTestResult:
+        """GET /models/{model}, or the listing for providers without that route."""
+        result = await super().test_connection(client, api_key, model)
+        if result.ok or result.error is None or result.error.upstream_status not in (404, 405):
+            return result
+        t0 = time.monotonic()
+        try:
+            found = model in await self.list_models(client, api_key)
+        except httpx.HTTPError as exc:
+            return ConnectionTestResult(False, int((time.monotonic() - t0) * 1000), model, network_error(exc))
+        return ConnectionTestResult(True, int((time.monotonic() - t0) * 1000), model) if found else result
 
     async def list_model_info(self, client: httpx.AsyncClient, api_key: str) -> list[dict]:
         out = []
@@ -72,8 +123,59 @@ class CompatAdapter(OpenAIAdapter):
         return out
 
     async def _listing(self, client: httpx.AsyncClient, api_key: str) -> list[dict]:
-        r = await client.get(f"{self.base_url}/models", headers=self.headers(api_key))
+        r = await client.get(self.entry.models_url or f"{self.base_url}/models", headers=self.headers(api_key))
+        if r.status_code in (404, 405) and self.entry.fixed_models:
+            return [{"id": m} for m in self.entry.fixed_models]
         r.raise_for_status()
-        rows = [m for m in r.json().get("data", []) if isinstance(m, dict) and isinstance(m.get("id"), str)]
+        data = r.json()
+        rows = data.get("data") or [{**m, "id": m.get("name")} for m in data.get("models") or [] if isinstance(m, dict)]
+        rows = [m for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str)]
         rows = [m for m in rows if not any(x in m["id"].lower() for x in _NOT_CHAT)]
         return sorted(rows, key=lambda m: m["id"])
+
+
+class CloudflareAdapter(CompatAdapter):
+    """Workers AI: the base URL carries the Cloudflare account id. The dashboard stores it with the token as
+    "<account_id>:<api_token>" (the account id is not secret, but every request needs both)."""
+
+    @staticmethod
+    def _split(api_key: str) -> tuple[str, str]:
+        account, sep, token = api_key.partition(":")
+        if not sep or not account or not token:
+            raise ValueError("Cloudflare needs the account id and the API token")
+        return account, token
+
+    def _base(self, api_key: str) -> str:
+        return self.base_url.replace("{account_id}", self._split(api_key)[0])
+
+    def headers(self, api_key: str) -> dict:
+        return super().headers(self._split(api_key)[1] if ":" in api_key else api_key)
+
+    def build_chat_request(self, client: httpx.AsyncClient, api_key: str, body: dict, path: str = "/chat/completions") -> httpx.Request:
+        return client.build_request("POST", f"{self._base(api_key)}{path}", json=body, headers=self.headers(api_key))
+
+    async def _listing(self, client: httpx.AsyncClient, api_key: str) -> list[dict]:
+        # Workers AI has no OpenAI model list: its own search, text generation models only.
+        root = self._base(api_key).rsplit("/ai/v1", 1)[0]
+        r = await client.get(f"{root}/ai/models/search", params={"task": "Text Generation", "per_page": 1000},
+                             headers=self.headers(api_key))
+        r.raise_for_status()
+        rows = [{"id": m["name"], **{p["property_id"]: p.get("value") for p in m.get("properties") or [] if isinstance(p, dict) and "property_id" in p}}
+                for m in r.json().get("result") or [] if isinstance(m, dict) and isinstance(m.get("name"), str)]
+        return sorted(rows, key=lambda m: m["id"])
+
+    async def test_connection(self, client: httpx.AsyncClient, api_key: str, model: str) -> ConnectionTestResult:
+        t0 = time.monotonic()
+        try:
+            found = model in await self.list_models(client, api_key)
+        except httpx.HTTPStatusError as exc:
+            r = exc.response
+            return ConnectionTestResult(False, int((time.monotonic() - t0) * 1000), model,
+                                        self.classify_error(r.status_code, r.content, dict(r.headers)))
+        except (httpx.HTTPError, ValueError) as exc:
+            return ConnectionTestResult(False, int((time.monotonic() - t0) * 1000), model, network_error(exc))
+        return ConnectionTestResult(found, int((time.monotonic() - t0) * 1000), model)
+
+
+def adapter_for(entry: CatalogEntry, base_url: str | None = None) -> CompatAdapter:
+    return (CloudflareAdapter if entry.id == "cloudflare" else CompatAdapter)(entry, base_url)

@@ -135,3 +135,21 @@ test('modes: what the runner answers by itself for OpenCode', () => {
   assert.equal(autoReply('acceptEdits', 'bash'), null)
   assert.equal(autoReply('bypass', 'bash'), 'once')
 })
+
+test('Claude Code commands come from the person, the project and their skills', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-cmd-'))
+  const project = path.join(home, 'code', 'app')
+  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  write(path.join(home, '.claude', 'commands', 'deploy.md'), '---\ndescription: "Ship it"\n---\nDeploy $ARGUMENTS')
+  write(path.join(project, '.claude', 'commands', 'db', 'migrate.md'), 'Run the migrations\nmore')
+  write(path.join(project, '.claude', 'commands', 'deploy.md'), '---\ndescription: Project deploy\n---\n')
+  write(path.join(home, '.claude', 'skills', 'pdf', 'SKILL.md'), '---\nname: pdf\ndescription: Work with PDF files\n---\n')
+  write(path.join(home, '.claude', 'skills', 'empty', 'README.md'), 'not a skill')
+  const claude = new ClaudeSessions({ home, dataDir: path.join(home, 'data'), configDir: path.join(home, 'cfg') })
+  assert.deepEqual(claude.commands(project), [
+    { name: 'db:migrate', description: 'Run the migrations', source: 'command' },
+    { name: 'deploy', description: 'Project deploy', source: 'command' },   // the project's wins over the person's
+    { name: 'pdf', description: 'Work with PDF files', source: 'skill' },
+  ])
+  fs.rmSync(home, { recursive: true, force: true })
+})

@@ -494,7 +494,7 @@ body {
 .chat-permission pre { max-height: 160px; overflow: auto; white-space: pre-wrap; }
 .chat-empty { display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 3rem 1rem; text-align: center; color: var(--muted); }
 
-.chat-composer { border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-solid); box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
+.chat-composer { position: relative; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-solid); box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
 .chat-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow); }
 .chat-composer textarea { display: block; width: 100%; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); padding: .8rem 1rem .3rem; font-size: 14.5px; line-height: 1.5; max-height: 240px; }
 .chat-tools { display: flex; align-items: flex-end; gap: .5rem; padding: .35rem .5rem .5rem .6rem; }
@@ -560,3 +560,16 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 
 /* Confirmations (components/confirm.tsx): a small window instead of the browser's. */
 .modal.modal-confirm { width: min(440px, calc(100vw - 2rem)); }
+
+/* "/" in the chat's message box: the folder's commands, over the box. */
+.cmd-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; max-height: min(320px, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: .35rem; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface-solid); box-shadow: 0 18px 48px -12px rgb(0 0 0 / .5); }
+.cmd-item { display: flex; align-items: baseline; gap: .7rem; width: 100%; padding: .45rem .6rem; border-radius: 9px; text-align: left; font-size: 13px; color: var(--ink); }
+.cmd-item[data-active="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+.cmd-name { flex: none; font-weight: 600; color: var(--accent-2); }
+.cmd-desc { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; }
+.cmd-tag { flex: none; padding: 0 .4rem; border-radius: 6px; font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); }
+@media (max-width: 640px) { .cmd-item { flex-direction: column; gap: .1rem; } .cmd-desc { width: 100%; } .cmd-tag { display: none; } }
+
+/* Which account and model answered for Autoswitch, next to the pickers. */
+.chat-via { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--muted); max-width: 16rem; }
+@media (max-width: 640px) { .chat-via { display: none; } }

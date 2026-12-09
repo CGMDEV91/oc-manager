@@ -217,3 +217,39 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
                                "mode": "acceptEdits", "claude_model": {"id": "och-autoswitch", "context": 128000}}
     assert seen[1]["args"]["mode"] == "bypass"
     assert seen[3]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "client": "opencode"}
+
+
+def test_commands_shell_compact_and_undo_reach_the_runner(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True, "remote_bypass": False})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 5:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                data = [{"name": "review", "description": "", "source": "command"}] if req["op"] == "commands" else {"ok": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        where = {"directory": "/home/me/code"}
+        base = f"/api/agents/{runner}"
+        assert client.get(f"{base}/commands", params=where, headers=ADMIN).json()[0]["name"] == "review"
+        r = client.post(f"{base}/sessions/ses_abc/command", headers=ADMIN,
+                        json={**where, "command": "/review", "arguments": "last commit", "provider": "p", "model": "m", "agent": "build"})
+        assert r.status_code == 202, r.text
+        assert client.post(f"{base}/sessions/ses_abc/command", headers=ADMIN, json={**where, "command": "rm -rf"}).status_code == 422
+        # "!ls" runs without asking: through Remote only once bypass is allowed there.
+        assert client.post(f"{base}/sessions/ses_abc/shell", headers=REMOTE, json={**where, "text": "ls"}).status_code == 403
+        assert client.post(f"{base}/sessions/ses_abc/shell", headers=ADMIN, json={**where, "text": "ls"}).status_code == 202
+        assert client.post(f"{base}/sessions/ses_abc/compact", headers=ADMIN, json={**where, "provider": "p", "model": "m"}).status_code == 202
+        assert client.post(f"{base}/sessions/ses_abc/undo", headers=ADMIN, json={**where, "redo": True}).status_code == 200
+        thread.join(5)
+    assert [s["op"] for s in seen] == ["commands", "command", "shell", "compact", "undo"]
+    assert seen[1]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "client": "opencode", "agent": "build",
+                               "model": {"providerID": "p", "modelID": "m"}, "command": "review", "arguments": "last commit"}
+    assert seen[4]["args"]["redo"] is True

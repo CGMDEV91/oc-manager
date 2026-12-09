@@ -4,7 +4,7 @@
 
 # OpenCode Harbor
 
-**Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral and NVIDIA API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
+**Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral, NVIDIA, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo, Pollinations and Cloudflare API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
 <sub>Independent project. Not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI, OpenRouter or the OpenCode Manager project at opencodemanager.app.</sub>
 
@@ -32,7 +32,8 @@
 
 OpenCode normally uses one key per provider. OpenCode Harbor runs a small **local proxy** on your computer, so every key you own becomes its own model:
 
-- 🌐 **Eight providers.** Google Gemini, Claude, OpenAI (Codex), OpenRouter, and the free tiers of **Groq**, **Cerebras**, **Mistral** and **NVIDIA NIM**, each with a step-by-step guide.
+- 🌐 **Sixteen providers.** Google Gemini, Claude, OpenAI (Codex), OpenRouter, and the free tiers of **Groq**, **Cerebras**, **Mistral**, **NVIDIA NIM**, **Cohere**, **Z.ai**, **Hugging Face**, **Ollama Cloud**, **LLM7**, **Kilo Gateway**, **Pollinations** and **Cloudflare Workers AI**, each with a step-by-step guide.
+- 🛠️ **Free models that call tools.** A tool call a model writes as text is turned into a real one, and Autoswitch skips a model the provider says has nothing left (or, with **Smart**, tries first the one that has worked best).
 - 🧩 **Each account is a model.** `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`, `Team Claude - Claude Sonnet 5`… Pick one and go.
 - 📊 **Usage at a glance.** Requests, tokens and limits per account, per minute and per day.
 - 🚦 **Clear limits.** When an account runs out, OpenCode tells you which limit, when it refills and which of your other models still have quota.
@@ -110,13 +111,13 @@ You can run the installer again at any time (`och setup`): to enable the other s
 </details>
 
 <details>
-<summary><b>Getting API keys</b> (Gemini, Claude, OpenAI, OpenRouter, Groq, Cerebras, Mistral, NVIDIA)</summary>
+<summary><b>Getting API keys</b> (Gemini, Claude, OpenAI, OpenRouter and the free-tier providers)</summary>
 
 - **Gemini:** [Google AI Studio → API keys](https://aistudio.google.com/apikey) → **Create API key**, and note its **project ID**. Quota belongs to the **project**, not the key: each account should come from a different project you legitimately own.
 - **Claude:** [console.anthropic.com](https://console.anthropic.com) API keys.
 - **OpenAI (Codex):** [platform.openai.com](https://platform.openai.com) API keys.
 - **OpenRouter:** [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
-- **Groq, Cerebras, Mistral, NVIDIA NIM:** each has a step-by-step page under **Guides** with its key page, its current free limits and its terms. They give no limit numbers here: free limits change, so read the provider's page, and set a limit by hand if you want a bar.
+- **Groq, Cerebras, Mistral, NVIDIA NIM, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo Gateway, Pollinations, Cloudflare Workers AI** (this one also needs its account ID): each has a step-by-step page under **Guides** with its key page, its current free limits and its terms. They give no limit numbers here: free limits change, so read the provider's page, and set a limit by hand if you want a bar.
 
 Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** can't be used here: their terms only allow the vendors' own apps.
 
@@ -180,7 +181,7 @@ The dashboard lives at **http://och.localhost:8788** (`och open`). Every page ha
 | **Claude & Codex** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
 | **Store** | Tabs **Store** and **Installed**: agents, skills and MCP servers, and your [own bundles](#-own-bundles). |
 | **Logs** | Tabs **Events** (limits, recoveries, rejected keys...) and **Failed requests**. |
-| **Guides** | Start for free: a card per provider (Gemini, OpenRouter, Groq, Cerebras, Mistral, NVIDIA) with the steps to create the account, get the API key and add it. Also linked from the Overview. |
+| **Guides** | Start for free: a card per provider (Gemini, OpenRouter and each free-tier provider) with the steps to create the account, get the API key and add it. Also linked from the Overview. |
 | **Settings** | Tabs **General** (OpenCode sync, notifications, backups) and **Remote**. |
 
 A clickable breadcrumb in the header shows where you are (`Overview › Accounts › Models`). Old links such as `#models` or `#guides` still work.

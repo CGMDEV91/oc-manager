@@ -49,7 +49,7 @@ def alias(client, acc, alias_id, model="llama-chat-70b"):
 
 
 def test_the_catalog_has_each_provider_with_what_a_guide_needs():
-    assert set(CATALOG) == {"groq", "cerebras", "mistral", "nvidia"}
+    assert set(CATALOG) == {"groq", "cerebras", "mistral", "nvidia", "cohere", "zai", "huggingface", "ollama", "llm7", "kilo", "pollinations", "cloudflare"}
     for e in CATALOG.values():
         assert e.base_url.startswith("https://") and e.keys_url.startswith("https://") and e.terms_url.startswith("https://")
         assert e.free_note and e.limits_url.startswith("https://")
@@ -120,3 +120,170 @@ def test_a_paid_groq_account_is_never_a_destination(cclient, groq):
         429, json={"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}}, headers={"retry-after": "30"}))
     r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "och-autoswitch", **MSG})
     assert r.status_code == 429 and route.call_count == 1
+
+
+def test_opencode_gets_real_tool_calls_when_llama_writes_them_as_text(cclient, groq):
+    import json
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    tools = {"tools": [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]}
+    said = '<function=bash>{"command": "ls"}</function>'
+    chunks = [{"id": "c", "choices": [{"index": 0, "delta": {"role": "assistant", "content": said[:5]}, "finish_reason": None}]},
+              {"id": "c", "choices": [{"index": 0, "delta": {"content": said[5:]}, "finish_reason": None}]},
+              {"id": "c", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}]
+    sse = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"}))
+    r = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", "stream": True, **tools, **MSG})
+    got = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:") and line[5:].strip() != "[DONE]"]
+    deltas = [c["choices"][0]["delta"] for c in got]
+    assert "".join(d.get("content") or "" for d in deltas) == ""
+    call = [t for d in deltas for t in d.get("tool_calls") or []][0]
+    assert call["function"]["name"] == "bash" and json.loads(call["function"]["arguments"]) == {"command": "ls"}
+    assert [c["choices"][0]["finish_reason"] for c in got if c["choices"][0]["finish_reason"]] == ["tool_calls"]
+    assert r.text.rstrip().endswith("data: [DONE]")
+    # Not streamed, and without tools in the request: untouched.
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(200, json={
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": said}, "finish_reason": "stop"}]}))
+    whole = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **tools, **MSG}).json()
+    assert whole["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "bash"
+    plain = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG}).json()
+    assert plain["choices"][0]["message"]["content"] == said
+
+
+def test_what_the_provider_says_is_left_steers_autoswitch_and_shows_in_usage(cclient, groq):
+    a, b = add(cclient, "A", KEY_1), add(cclient, "B", KEY_2)
+    alias(cclient, a, "groq-a-llama")
+    alias(cclient, b, "groq-b-llama")
+    cclient.put("/api/settings", headers=ADMIN, json={"auto_switch_free": True, "autoswitch_order": [a["id"], b["id"]]})
+    empty = {"x-ratelimit-limit-requests": "30", "x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "40s",
+             "x-ratelimit-limit-tokens": "6000", "x-ratelimit-remaining-tokens": "5800", "x-ratelimit-reset-tokens": "2s"}
+    route = groq.post(f"{GROQ}/chat/completions")
+    route.mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b", "from A"), headers=empty))
+    r = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    assert r.status_code == 200 and route.call_count == 1
+    # A said it has no request left this minute: Autoswitch goes straight to B, without trying A first.
+    route.mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b", "from B")))
+    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={"model": "och-autoswitch", **MSG})
+    assert "B / " in r.headers["x-och-routed-via"] and route.call_count == 2
+    assert b"Bearer " + KEY_2.encode() == route.calls[1].request.headers["authorization"].encode()
+    live = cclient.get("/api/usage/live", headers=ADMIN).json()
+    left = next(m for acc in live["accounts"] if acc["id"] == a["id"] for m in acc["models"])["provider_left"]
+    assert [(x["dimension"], x["limit"], x["remaining"]) for x in left] == [("rpm", 30, 0), ("tpm", 6000, 5800)]
+
+
+def test_a_model_with_little_left_is_tried_after_the_others():
+    import time
+    from app.services import live_quota
+    from app.services.live_quota import Reading
+    now = time.time()
+    live_quota.observe(1, "m", [Reading("rpd", 1000, 50, now + 3600, now)])
+    live_quota.observe(2, "m", [Reading("rpd", 1000, 0, now - 1, now)])   # its reset already passed: full again
+    assert live_quota.headroom(1, "m") == 0.05 and live_quota.headroom(2, "m") == 1.0
+    assert live_quota.exhausted_until(2, "m") is None and live_quota.headroom(3, "m") is None
+
+
+def test_smart_order_prefers_what_worked_and_keeps_a_conversation_on_its_model(cclient, groq):
+    import json
+    a, b = add(cclient, "A", KEY_1), add(cclient, "B", KEY_2)
+    alias(cclient, a, "groq-a-llama")
+    alias(cclient, b, "groq-b-llama")
+    cclient.put("/api/settings", headers=ADMIN, json={"auto_switch_free": True, "autoswitch_order": [a["id"], b["id"]]})
+    route = groq.post(f"{GROQ}/chat/completions")
+    # A fails three times with a server error, B answers well: "your order" still starts with A.
+    route.mock(return_value=httpx.Response(500, json={"error": {"message": "boom"}}))
+    for _ in range(3):
+        cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    route.mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b", "ok")))
+    for _ in range(3):
+        cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-b-llama", **MSG})
+    names = lambda: [x["alias_id"] for x in cclient.get("/api/autoswitch/scores", headers=ADMIN).json()]
+    assert names() == ["groq-a-llama", "groq-b-llama"]
+    cclient.put("/api/settings", headers=ADMIN, json={"autoswitch_smart": True, "autoswitch_note": True})
+    scores = cclient.get("/api/autoswitch/scores", headers=ADMIN).json()
+    assert [x["alias_id"] for x in scores] == ["groq-b-llama", "groq-a-llama"] and scores[0]["reliability"] == 1.0
+    talk = {"model": "och-autoswitch", "messages": [{"role": "user", "content": "fix the bug"}]}
+    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json=talk)
+    assert "B / " in r.headers["x-och-routed-via"]
+    # B is then limited: the same conversation moves to A, and A is told it takes over.
+    calls = route.call_count
+    route.mock(side_effect=[httpx.Response(429, json={"error": {"message": "Rate limit reached for requests"}}, headers={"retry-after": "30"}),
+                            httpx.Response(200, json=ok_body("llama-chat-70b", "from A"))])
+    r = cclient.post("/autoswitch/v1/chat/completions", headers=PROXY, json={**talk, "messages": [*talk["messages"], {"role": "assistant", "content": "ok"}, {"role": "user", "content": "go on"}]})
+    assert "A / " in r.headers["x-och-routed-via"]
+    sent = json.loads(route.calls[calls + 1].request.content)["messages"]
+    assert sent[0]["role"] == "system" and "taking over this conversation" in sent[0]["content"]
+    assert "taking over" not in json.loads(route.calls[calls].request.content)["messages"][0]["content"]
+
+
+def test_the_switch_note_goes_where_each_api_keeps_its_instructions():
+    from app.services.autoswitch import with_note
+    assert with_note({"messages": [{"role": "system", "content": "Be brief."}]}, False, "X")["messages"][0]["content"].startswith("Be brief.\n\nNote: you are X")
+    assert with_note({"system": [{"type": "text", "text": "s"}]}, True, "X")["system"][-1]["text"].startswith("Note: you are X")
+    assert with_note({}, True, "X")["system"].startswith("Note:")
+
+
+@pytest.mark.asyncio
+async def test_cohere_lists_from_its_own_route_and_zai_falls_back_to_its_free_models():
+    from app.providers.compat import CompatAdapter
+    with respx.mock() as mock:
+        mock.get("https://api.cohere.com/v1/models?endpoint=chat&page_size=1000").mock(return_value=httpx.Response(200, json={
+            "models": [{"name": "command-a", "context_length": 256000}, {"name": "embed-v4"}]}))
+        mock.get("https://api.z.ai/api/paas/v4/models").mock(return_value=httpx.Response(404))
+        async with httpx.AsyncClient() as c:
+            info = await CompatAdapter(CATALOG["cohere"]).list_model_info(c, "k")
+            assert [(m["id"], m["context"]) for m in info] == [("command-a", 256000)]
+            assert await CompatAdapter(CATALOG["zai"]).list_models(c, "k") == ["glm-4.7-flash", "glm-4.5-flash"]
+    req = CompatAdapter(CATALOG["zai"]).build_chat_request(httpx.AsyncClient(), "k", {})
+    assert req.extensions["timeout"]["read"] == 60
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_puts_the_account_id_in_the_url_and_sends_only_the_token():
+    from app.providers.compat import adapter_for
+    cf = adapter_for(CATALOG["cloudflare"])
+    req = cf.build_chat_request(httpx.AsyncClient(), "acc123:tok_SECRET", {"model": "@cf/meta/llama"})
+    assert str(req.url) == "https://api.cloudflare.com/client/v4/accounts/acc123/ai/v1/chat/completions"
+    assert req.headers["authorization"] == "Bearer tok_SECRET"
+    with respx.mock() as mock:
+        search = mock.get("https://api.cloudflare.com/client/v4/accounts/acc123/ai/models/search").mock(return_value=httpx.Response(
+            200, json={"result": [{"name": "@cf/meta/llama", "properties": [{"property_id": "context_window", "value": "8192"}]}]}))
+        async with httpx.AsyncClient() as c:
+            assert await cf.list_models(c, "acc123:tok_SECRET") == ["@cf/meta/llama"]
+            assert (await cf.test_connection(c, "acc123:tok_SECRET", "@cf/meta/llama")).ok
+        assert search.calls[0].request.url.params["task"] == "Text Generation"
+    with pytest.raises(ValueError):
+        cf.build_chat_request(httpx.AsyncClient(), "no-account", {})
+
+
+def test_a_removed_or_plan_only_model_is_switched_off_not_the_account(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    alias(cclient, a, "groq-a-small", "small-chat-8b")
+    route = groq.post(f"{GROQ}/chat/completions")
+    route.mock(return_value=httpx.Response(400, json={"error": {"message": "The model `llama-chat-70b` has been decommissioned and is no longer supported.", "code": "model_decommissioned"}}))
+    # Groq answers a removed model with a 400 model_decommissioned.
+    cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    assert {x["alias_id"]: x["enabled"] for x in cclient.get("/api/aliases", headers=ADMIN).json()}["groq-a-llama"] is False
+    route.mock(return_value=httpx.Response(404, json={"error": {"message": "The model `llama-chat-70b` does not exist", "code": "model_not_found"}}))
+    cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    aliases = {x["alias_id"]: x["enabled"] for x in cclient.get("/api/aliases", headers=ADMIN).json()}
+    assert aliases == {"groq-a-llama": False, "groq-a-small": True}
+    route.mock(return_value=httpx.Response(403, json={"error": {"message": "this model requires a subscription, upgrade your plan"}}))
+    cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-small", **MSG})
+    accounts = cclient.get("/api/accounts", headers=ADMIN).json()
+    assert accounts[0]["status"] != "auth_failed"
+    assert {x["alias_id"]: x["enabled"] for x in cclient.get("/api/aliases", headers=ADMIN).json()}["groq-a-small"] is False
+    notes = cclient.get("/api/notifications", headers=ADMIN).json()
+    items = notes["items"] if isinstance(notes, dict) else notes
+    assert any("switched off" in n["title"] for n in items)
+
+
+def test_autoswitch_remembers_who_answered(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    cclient.put("/api/settings", headers=ADMIN, json={"auto_switch_free": True})
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b", "hi")))
+    cclient.post("/autoswitch/v1/chat/completions", headers={**PROXY, "x-och-client": "opencode"}, json={"model": "och-autoswitch", **MSG})
+    got = cclient.get("/api/autoswitch/recent", params={"client": "opencode"}, headers=ADMIN).json()
+    assert got[-1]["alias_id"] == "groq-a-llama" and got[-1]["label"].startswith("A / ")
+    assert cclient.get("/api/autoswitch/recent", params={"client": "claude-code"}, headers=ADMIN).json() == []

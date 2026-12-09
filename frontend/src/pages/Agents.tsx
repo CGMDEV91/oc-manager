@@ -9,8 +9,8 @@ import { Select } from '../components/select'
 import { Banner, ErrorBox } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import {
-  applyEvent, emptyChat, MODE_HINT, MODE_LABEL, modesFor, placeholderTitle, titleFrom, toolLabel,
-  type ChatState, type Client, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
+  applyEvent, builtins, emptyChat, lastModel, matchCommands, MODE_HINT, MODE_LABEL, modesFor, parseInput, placeholderTitle, recall, remember, titleFrom,
+  toolLabel, type ChatState, type Client, type Command, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
 } from '../services/agentChat'
 import { api, apiUrl } from '../services/api'
 import { ask } from '../components/confirm'
@@ -46,10 +46,10 @@ export function modelGroups(models: Models | null, client: Client): PickGroup[] 
     label: p.name,
     items: p.models.map((m) => ({ value: client === 'claude' ? m.id : `${p.id}/${m.id}`, ...(p.id === AUTOSWITCH_PROVIDER || p.id === 'claude' ? { label: m.name } : splitName(m.name)) })),
   }))
-  if (client === 'opencode') groups.unshift({ label: '', items: [{ value: '', label: 'Model of the agent', hint: 'What the agent is set to use' }] })
   if (client === 'claude' && !groups.length) groups.push({ label: 'Claude Code', items: [{ value: '', label: 'Your Claude login' }] })
   return groups
 }
+const firstModel = (groups: PickGroup[]) => groups.find((g) => g.items.length)?.items[0]?.value ?? ''
 
 /** Wide screens show the list and the chat side by side; phones show one at a time, the chat on the whole screen. */
 function useWide() {
@@ -190,11 +190,19 @@ export function PermissionCard({ permission, remote, onReply }: { permission: Pe
   )
 }
 
-/** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. */
-export function Composer({ value, onChange, onSend, onStop, busy, disabled, children }: {
-  value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean; children?: ReactNode
+/** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. Typing "/" lists
+ *  the commands of the folder (OpenCode's or Claude Code's, skills too); "!" runs a shell command in OpenCode. */
+export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children }: {
+  value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean
+  commands?: Command[]; children?: ReactNode
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
+  const [active, setActive] = useState(0)
+  const [closed, setClosed] = useState('')
+  const matches = value === closed ? [] : matchCommands(value, commands)
+  useEffect(() => setActive(0), [value])
+  useEffect(() => { document.querySelector('.cmd-item[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [active])
+  const pick = (c: Command) => { onChange(`/${c.name} `); box.current?.focus() }
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -202,6 +210,15 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, chil
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`
   }, [value])
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (matches.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setActive((active + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
+        return
+      }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); pick(matches[active]); return }
+      if (e.key === 'Escape') { e.preventDefault(); setClosed(value); return }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       if (value.trim() && !disabled) onSend()
@@ -209,6 +226,18 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, chil
   }
   return (
     <div className="chat-composer">
+      {matches.length > 0 && (
+        <div className="cmd-menu" role="listbox" aria-label="Commands">
+          {matches.map((c, i) => (
+            <button key={`${c.source}-${c.name}`} type="button" role="option" aria-selected={i === active} data-active={i === active}
+              className="cmd-item" onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(c) }}>
+              <span className="mono cmd-name">/{c.name}</span>
+              <span className="cmd-desc truncate">{c.description}</span>
+              {c.source !== 'command' && <span className="cmd-tag">{c.source === 'builtin' ? 'chat' : 'skill'}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask anything..." title="Enter sends, Shift+Enter adds a line"
         value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled} />
       <div className="chat-tools">
@@ -236,10 +265,12 @@ function FullScreen({ on, children }: { on: boolean; children: ReactNode }) {
 export default function Agents() {
   const { data: settings, error, reload } = useLoad<AgentSettings>('/agents/settings', 15000)
   const wide = useWide()
+  const memory = useMemo(recall, [])
   const [runners, setRunners] = useState<Runner[] | null>(null)
   const [runner, setRunner] = useState('')
-  const [client, setClient] = useState<Client>('opencode')
-  const [dir, setDir] = useState('')
+  const [client, setClient] = useState<Client>(memory.client ?? 'opencode')
+  const [dir, setDir] = useState(memory.dir?.[memory.client ?? 'opencode'] ?? '')
+  const [commands, setCommands] = useState<Command[]>([])
   const [projects, setProjects] = useState<string[]>([])
   const [sessions, setSessions] = useState<Session[]>([])
   const [chat, setChat] = useState<ChatState>(emptyChat())
@@ -256,6 +287,7 @@ export default function Agents() {
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
   const bottom = useRef<HTMLDivElement>(null)
   const titled = useRef(new Set<string>())
+  const restored = useRef(new Set<string>())
 
   const blocked = !!settings && settings.from_remote && !settings.remote
   const list = runners ?? settings?.runners ?? []
@@ -269,7 +301,28 @@ export default function Agents() {
   const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
 
   const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...projects])], [settings?.allowed_dirs, projects])
-  useEffect(() => { if (!folders.includes(dir)) setDir(folders[0] ?? '') }, [folders, dir])
+  useEffect(() => {
+    if (!folders.length || folders.includes(dir)) return
+    const saved = recall().dir?.[client]
+    setDir(saved && folders.includes(saved) ? saved : folders[0])
+  }, [folders, dir, client])
+
+  // What the page remembers in this browser, so leaving the chat and coming back finds it as it was.
+  useEffect(() => { if (dir) remember((m) => ({ ...m, client, dir: { ...m.dir, [client]: dir } })) }, [client, dir])
+  useEffect(() => {
+    if (!dir) return
+    const key = `${client}|${dir}`
+    remember((m) => ({ ...m, open, session: chat.session ? { ...m.session, [key]: chat.session } : m.session }))
+  }, [chat.session, open, client, dir])
+  useEffect(() => { if (models) remember((m) => ({ ...m, model: { ...m.model, [client]: model } })) }, [model, client, models])
+  useEffect(() => { if (agents.length) remember((m) => ({ ...m, agent: { ...m.agent, [client]: agent } })) }, [agent, client, agents])
+  const switchClient = (c: Client) => {
+    setClient(c)
+    setChat(emptyChat())
+    setOpen(false)
+    const saved = recall().dir?.[c]
+    if (saved && folders.includes(saved)) setDir(saved)
+  }
 
   useEffect(() => {
     if (!runner || !current?.server) return
@@ -286,21 +339,45 @@ export default function Agents() {
     if (!runner || !dir || !ready) return
     setAgent('')
     setModel('')
-    api<Agent[]>(`${base}/agents${where()}`).then((a) => { setAgents(a); setAgent(client === 'opencode' ? a[0]?.name ?? '' : '') }, () => setAgents([]))
-    api<Models>(`${base}/models${where()}`).then(setModels, () => setModels(null))
+    setModels(null)
+    const saved = recall()
+    api<Agent[]>(`${base}/agents${where()}`).then((a) => {
+      setAgents(a)
+      const keep = saved.agent?.[client]
+      setAgent(keep !== undefined && (keep === '' ? client === 'claude' : a.some((x) => x.name === keep)) ? keep : client === 'opencode' ? a[0]?.name ?? '' : '')
+    }, () => setAgents([]))
+    api<Models>(`${base}/models${where()}`).then((m) => {
+      setModels(m)
+      const groups = modelGroups(m, client)
+      const keep = saved.model?.[client]
+      setModel(keep !== undefined && groups.some((g) => g.items.some((i) => i.value === keep)) ? keep : firstModel(groups))
+    }, () => setModels(null))
+    api<Command[]>(`${base}/commands${where()}`).then((c) => setCommands(Array.isArray(c) ? c : []), () => setCommands([]))
   }, [runner, dir, base, ready, client, where])
 
-  const openSession = useCallback(async (id: string | null) => {
+  const openSession = useCallback(async (id: string | null, show = true) => {
     setChat(emptyChat(id))
-    setOpen(true)
+    setOpen(show)
     const s = sessions.find((x) => x.id === id)
     setMode(s?.mode ?? 'ask')
     if (!id) return
     try {
       const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
       setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy', permissions: pending.filter((p) => p.sessionID === id) } : c))
+      const used = client === 'opencode' ? lastModel(messages) : null   // the session goes on with the model it used last
+      if (used && modelGroups(models, client).some((g) => g.items.some((i) => i.value === used))) setModel(used)
     } catch (e) { fail(e) }
-  }, [base, where, sessions])
+  }, [base, where, sessions, client, models])
+
+  // Coming back to the chat: the session that was open in this folder opens again.
+  useEffect(() => {
+    const key = `${client}|${dir}`
+    if (!dir || !sessions.length || restored.current.has(key)) return
+    restored.current.add(key)
+    const saved = recall()
+    const id = saved.session?.[key]
+    if (id && !chat.session && sessions.some((s) => s.id === id)) void openSession(id, wide || !!saved.open)
+  }, [sessions, client, dir, chat.session, openSession, wide])
 
   const refreshTimer = useRef<ReturnType<typeof setTimeout>>()
   useAgentStream((from, ev) => {
@@ -314,6 +391,18 @@ export default function Agents() {
 
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }) }, [chat.messages, chat.permissions.length, chat.busy])
 
+  // Autoswitch picks the account and model per request: after each turn, which one answered (Settings > Autoswitch).
+  const [via, setVia] = useState<string | null>(null)
+  const autoswitch = model.startsWith(`${AUTOSWITCH_PROVIDER}/`) || model === 'och-autoswitch'
+  useEffect(() => {
+    if (!autoswitch || chat.busy) { if (!autoswitch) setVia(null); return }
+    let gone = false
+    api<{ label: string }[]>(`/autoswitch/recent?client=${client === 'claude' ? 'claude-code' : 'opencode'}`)
+      .then((r) => { if (!gone && Array.isArray(r) && r.length) setVia(r[r.length - 1].label) })
+      .catch(() => {})
+    return () => { gone = true }
+  }, [autoswitch, chat.busy, chat.session, client])
+
   /** Names a session after what its first message asks, unless the app already named it. */
   async function nameSession(id: string, first: string) {
     const s = sessions.find((x) => x.id === id)
@@ -325,28 +414,54 @@ export default function Agents() {
     await api(`${base}/sessions/${id}`, 'PATCH', { directory: dir, client, title }).catch(() => undefined)
   }
 
+  /** A new conversation always starts on the first model of the list (Autoswitch when it is on). */
   function newSession() {
     setChat(emptyChat(null))
     setMode('ask')
     setText('')
     setOpen(true)
+    setModel(firstModel(modelGroups(models, client)))
   }
+
+  const known = useMemo(() => [...builtins(client), ...commands.filter((c) => !builtins(client).some((b) => b.name === c.name))], [client, commands])
 
   async function send() {
     const body = text.trim()
     if (!body || !runner || !dir) return
+    const input = parseInput(body, known, client)
+    if (input.kind === 'command' && input.command.source === 'builtin' && input.command.name === 'new') { newSession(); return }
     try {
       let id = chat.session
+      if (input.kind === 'command' && input.command.source === 'builtin' && !id) throw new Error(`/${input.command.name} needs an open session.`)
       if (!id) {
         id = (await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir, client })).id
         setChat(emptyChat(id))
       }
       const [provider, ...rest] = model.split('/')
-      setText('')
-      setChat((c) => ({ ...c, busy: true, error: null }))
       const pick = client === 'claude' ? { model: model || undefined } : model ? { provider, model: rest.join('/') } : {}
-      await api(`${base}/sessions/${id}/prompt`, 'POST', { directory: dir, client, text: body, agent: agent || undefined, mode, ...pick })
-      await nameSession(id, body)   // only while the session still has a placeholder name
+      const turn = { directory: dir, client, agent: agent || undefined, ...pick }
+      setText('')
+      if (input.kind === 'shell') {
+        setChat((c) => ({ ...c, busy: true, error: null }))
+        await api(`${base}/sessions/${id}/shell`, 'POST', { ...turn, text: input.command })
+      } else if (input.kind === 'command' && input.command.source === 'builtin') {
+        const name = input.command.name
+        if (name === 'compact') {
+          setChat((c) => ({ ...c, busy: true, error: null }))
+          await api(`${base}/sessions/${id}/compact`, 'POST', { directory: dir, client, ...pick })
+        } else {
+          await api(`${base}/sessions/${id}/undo`, 'POST', { directory: dir, client, redo: name === 'redo' })
+          await openSession(id)
+        }
+      } else if (input.kind === 'command') {
+        setChat((c) => ({ ...c, busy: true, error: null }))
+        await api(`${base}/sessions/${id}/command`, 'POST', { ...turn, mode, command: input.command.name, arguments: input.args })
+        await nameSession(id, input.args || input.command.description || input.command.name)
+      } else {
+        setChat((c) => ({ ...c, busy: true, error: null }))
+        await api(`${base}/sessions/${id}/prompt`, 'POST', { ...turn, text: body, mode })
+        await nameSession(id, body)   // only while the session still has a placeholder name
+      }
       void loadSessions()
     } catch (e) { setChat((c) => ({ ...c, busy: false })); fail(e) }
   }
@@ -363,6 +478,7 @@ export default function Agents() {
     try {
       await api(`${base}/sessions/${s.id}${where()}`, 'DELETE')
       if (chat.session === s.id) { setChat(emptyChat()); setOpen(false) }
+      remember((m) => { const session = { ...m.session }; if (session[`${client}|${dir}`] === s.id) delete session[`${client}|${dir}`]; return { ...m, session } })
       await loadSessions()
     } catch (e) { fail(e) }
   }
@@ -403,7 +519,7 @@ export default function Agents() {
         <div className="chat-switch" role="tablist" aria-label="App">
           {(['opencode', 'claude'] as Client[]).map((c) => (
             <button key={c} role="tab" aria-selected={client === c} className={client === c ? 'on' : ''}
-              onClick={() => { setClient(c); setChat(emptyChat()); setOpen(false) }}>{CLIENT_LABEL[c]}</button>
+              onClick={() => switchClient(c)}>{CLIENT_LABEL[c]}</button>
           ))}
         </div>
       )}
@@ -458,12 +574,13 @@ export default function Agents() {
         </div>
       </div>
       <div className="chat-column chat-bottom">
-        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir}>
+        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}>
           <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
-            display={model ? modelShown?.label : client === 'claude' ? 'Your Claude login' : 'Agent model'} />
+            display={modelShown?.label ?? 'Model'} />
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
+          {autoswitch && via && <span className="chat-via" title="The account and model Autoswitch used for the last answer">via {via}</span>}
         </Composer>
       </div>
     </section>

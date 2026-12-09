@@ -129,3 +129,70 @@ export function titleFrom(text: string): string {
 
 /** A title the chat may replace: empty, or the placeholder OpenCode gives a new session. */
 export const placeholderTitle = (title: string | null | undefined) => !title || /^New session( - \d{4}-\d\d-\d\dT[\d:.]+Z)?$/.test(title)
+
+// ------------------------------------------------------------------ slash commands
+export type Command = { name: string; description: string; source: 'builtin' | 'command' | 'skill' }
+
+/** Commands the chat runs itself, like OpenCode's terminal does. */
+export function builtins(client: Client): Command[] {
+  const own: Command[] = [
+    { name: 'new', description: 'Start a new session', source: 'builtin' },
+    { name: 'compact', description: 'Summarize the conversation to free context', source: 'builtin' },
+  ]
+  if (client === 'opencode') {
+    own.push({ name: 'undo', description: 'Take back the last message and its file changes', source: 'builtin' },
+      { name: 'redo', description: 'Bring back what undo took', source: 'builtin' })
+  }
+  return own
+}
+
+/** What a message asks for: a slash command with its arguments, a shell command ("!ls", OpenCode only) or plain text. */
+export function parseInput(text: string, known: Command[], client: Client):
+  { kind: 'command'; command: Command; args: string } | { kind: 'shell'; command: string } | { kind: 'text' } {
+  const t = text.trim()
+  if (client === 'opencode' && t.startsWith('!') && t.length > 1) return { kind: 'shell', command: t.slice(1).trim() }
+  const m = t.match(/^\/([\w.:-]+)(?:\s+([\s\S]*))?$/)
+  const command = m && known.find((c) => c.name === m[1])
+  return command ? { kind: 'command', command, args: (m![2] ?? '').trim() } : { kind: 'text' }
+}
+
+/** The commands that match what is typed after "/", builtins first, then by name. */
+export function matchCommands(text: string, known: Command[]): Command[] {
+  const m = text.match(/^\/([\w.:-]*)$/)
+  if (!m) return []
+  const q = m[1].toLowerCase()
+  const rank = (c: Command) => (c.name.toLowerCase().startsWith(q) ? 0 : 1)
+  return known.filter((c) => !q || c.name.toLowerCase().includes(q) || (q.length >= 3 && c.description.toLowerCase().includes(q)))
+    .sort((a, b) => rank(a) - rank(b) || (a.source === 'builtin' ? -1 : 0) - (b.source === 'builtin' ? -1 : 0) || a.name.localeCompare(b.name))
+    .slice(0, 50)
+}
+
+/** The model a session last answered with, as the picker's value ("provider/model"), if OpenCode said it. */
+export function lastModel(messages: Message[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const info = messages[i].info
+    if (info.role !== 'assistant') continue
+    const provider = info.providerID ?? info.model?.providerID
+    const model = info.modelID ?? info.model?.modelID
+    if (provider && model) return `${provider}/${model}`
+  }
+  return null
+}
+
+// ------------------------------------------------------------------ what the page remembers (this browser only)
+export type ChatMemory = {
+  client?: Client
+  dir?: Partial<Record<Client, string>>
+  session?: Record<string, string>      // "<client>|<folder>" -> the session that was open
+  model?: Partial<Record<Client, string>>
+  agent?: Partial<Record<Client, string>>
+  open?: boolean                        // a chat was open (phones: on the whole screen)
+}
+const MEMORY = 'och-chat-state'
+export function recall(): ChatMemory {
+  try { const v = JSON.parse(localStorage.getItem(MEMORY) ?? '{}'); return v && typeof v === 'object' ? v : {} } catch { return {} }
+}
+export function remember(change: (m: ChatMemory) => ChatMemory): void {
+  try { localStorage.setItem(MEMORY, JSON.stringify(change(recall()))) } catch { /* private mode: nothing kept */ }
+}
+

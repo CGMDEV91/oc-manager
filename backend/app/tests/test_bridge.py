@@ -101,3 +101,27 @@ def test_launcher_paths_are_only_given_when_safe_to_write_into_a_script(client, 
     assert ask()["dir"] == "/home/a/app"
     file.write_text(json.dumps({"dir": "/home/a/$(reboot)", "node": "/usr/bin/node"}))
     assert ask() == {}
+
+
+@respx.mock
+def test_a_tool_call_written_as_text_reaches_claude_code_as_a_tool_use(client):
+    alias = add_router_account(client)
+    pk = client.get("/api/aliases", headers=ADMIN).json()[0]["id"]
+    client.put(f"/api/aliases/{pk}/claude-code", json={"enabled": True}, headers=ADMIN)
+    said = '<tool_call>{"name": "Read", "arguments": {"file_path": "a.py"}}</tool_call>'
+    chunks = [{"choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}]}]
+    chunks += [{"choices": [{"index": 0, "delta": {"content": said[i:i + 9]}, "finish_reason": None}]} for i in range(0, len(said), 9)]
+    chunks += [{"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}]
+    sse = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+    respx.post(CHAT).mock(return_value=httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"}))
+    body = {"model": alias, "max_tokens": 10, "stream": True, "tools": [{"name": "Read", "input_schema": {"type": "object"}}],
+            "messages": [{"role": "user", "content": "read a.py"}]}
+    events = [json.loads(line[5:]) for line in client.post("/anthropic/v1/messages", json=body, headers=PROXY).text.splitlines() if line.startswith("data:")]
+    blocks = [e["content_block"] for e in events if e["type"] == "content_block_start"]
+    assert [b["type"] for b in blocks] == ["tool_use"] and blocks[0]["name"] == "Read"
+    assert json.loads("".join(e["delta"]["partial_json"] for e in events if e.get("delta", {}).get("type") == "input_json_delta")) == {"file_path": "a.py"}
+    assert [e["delta"]["stop_reason"] for e in events if e["type"] == "message_delta"] == ["tool_use"]
+
+    client.put("/api/settings", headers=ADMIN, json={"repair_tool_calls": False})   # off: the text goes through as it came
+    events = [json.loads(line[5:]) for line in client.post("/anthropic/v1/messages", json=body, headers=PROXY).text.splitlines() if line.startswith("data:")]
+    assert "".join(e["delta"].get("text", "") for e in events if e["type"] == "content_block_delta") == said

@@ -227,16 +227,98 @@ def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | 
 @router.post("/{runner}/sessions/{session}/prompt", status_code=202)
 async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                  cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    args = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "text": body.text, "client": body.client}
-    if body.agent:
+    args = _turn(request, cfg, db, settings, body, session)
+    args["text"] = body.text
+    await _call(request, runner, "prompt", args)
+    return {"ok": True}
+
+
+def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, session: str) -> dict:
+    """Folder, session, agent, mode and model of one turn, checked the same way for a message, a command or a summary."""
+    args = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client}
+    if getattr(body, "agent", None):
         args["agent"] = body.agent
-    if body.mode:
+    if getattr(body, "mode", None):
         args["mode"] = _mode(request, cfg, body.mode)
     if body.client == "claude":
         args["claude_model"] = _claude_model(db, settings, body.model)
     elif body.provider and body.model:
         args["model"] = {"providerID": body.provider, "modelID": body.model}
-    await _call(request, runner, "prompt", args)
+    return args
+
+
+class Command(BaseModel):
+    directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
+    command: str = Field(pattern=r"^/?[\w.:-]{1,80}$")
+    arguments: str = Field("", max_length=100_000)
+    agent: str | None = Field(None, pattern=NAME)
+    provider: str | None = Field(None, pattern=NAME)
+    model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
+    mode: str | None = Field(None, pattern=MODE)
+
+
+@router.get("/{runner}/commands")
+async def commands(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
+                   runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    return await _call(request, runner, "commands", {"directory": _folder(cfg, directory), "client": client})
+
+
+@router.post("/{runner}/sessions/{session}/command", status_code=202)
+async def command(body: Command, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
+                  cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    args = _turn(request, cfg, db, settings, body, session)
+    args.update(command=body.command.lstrip("/"), arguments=body.arguments)
+    await _call(request, runner, "command", args)
+    return {"ok": True}
+
+
+class Shell(BaseModel):
+    directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
+    text: str = Field(min_length=1, max_length=10_000)
+    agent: str | None = Field(None, pattern=NAME)
+    provider: str | None = Field(None, pattern=NAME)
+    model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
+
+
+@router.post("/{runner}/sessions/{session}/shell", status_code=202)
+async def shell(body: Shell, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
+                cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    """"!command": runs without asking, so through Remote only when bypass is allowed there."""
+    if is_remote(request) and not cfg.get("remote_bypass"):
+        raise HTTPException(403, "Shell commands through Remote need “Allow bypass permissions through Remote”, set on the computer itself.")
+    args = _turn(request, cfg, db, settings, body, session)
+    args["text"] = body.text
+    await _call(request, runner, "shell", args)
+    return {"ok": True}
+
+
+class Compact(BaseModel):
+    directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
+    provider: str | None = Field(None, pattern=NAME)
+    model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
+
+
+@router.post("/{runner}/sessions/{session}/compact", status_code=202)
+async def compact(body: Compact, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
+                  cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    await _call(request, runner, "compact", _turn(request, cfg, db, settings, body, session))
+    return {"ok": True}
+
+
+class Undo(BaseModel):
+    directory: str = Field(max_length=rn.MAX_DIR_LEN)
+    client: str = Field("opencode", pattern=CLIENT)
+    redo: bool = False
+
+
+@router.post("/{runner}/sessions/{session}/undo")
+async def undo(body: Undo, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
+               cfg: dict = Depends(access)):
+    await _call(request, runner, "undo", {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session),
+                                          "client": body.client, "redo": body.redo})
     return {"ok": True}
 
 

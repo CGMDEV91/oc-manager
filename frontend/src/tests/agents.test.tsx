@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blocks } from '../components/markdown'
 import Agents, { Composer, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
-import { applyEvent, emptyChat, modesFor, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
+import { applyEvent, builtins, emptyChat, lastModel, matchCommands, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
 import { answer } from './answer'
 
 const S = 'ses_one'
@@ -76,8 +76,29 @@ describe('model list', () => {
       { id: 'free-accounts', name: 'OCH - Gemini', models: [{ id: 'g', name: 'Carlos - Gemini 3.6 Flash' }] },
       { id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'OpenCode Harbor Autoswitch' }] },
     ] }, 'opencode')
-    expect(groups.map((g) => g.label)).toEqual(['', 'OpenCode Harbor', 'OCH - Gemini', 'OCH - Mistral', 'Feniks AI'])
-    expect(groups[2].items[0]).toEqual({ value: 'free-accounts/g', label: 'Gemini 3.6 Flash', hint: 'Carlos' })
+    expect(groups.map((g) => g.label)).toEqual(['OpenCode Harbor', 'OCH - Gemini', 'OCH - Mistral', 'Feniks AI'])
+    expect(groups[1].items[0]).toEqual({ value: 'free-accounts/g', label: 'Gemini 3.6 Flash', hint: 'Carlos' })
+  })
+})
+
+describe('commands', () => {
+  const known = [...builtins('opencode'), { name: 'review', description: 'review changes', source: 'command' as const },
+    { name: 'pdf', description: 'work with PDFs', source: 'skill' as const }]
+  it('tells a command, a shell line and plain text apart', () => {
+    expect(parseInput('/review the last commit', known, 'opencode')).toEqual({ kind: 'command', command: known[4], args: 'the last commit' })
+    expect(parseInput('!ls -la', known, 'opencode')).toEqual({ kind: 'shell', command: 'ls -la' })
+    expect(parseInput('!ls', known, 'claude')).toEqual({ kind: 'text' })
+    expect(parseInput('/unknown thing', known, 'opencode')).toEqual({ kind: 'text' })
+    expect(builtins('claude').map((c) => c.name)).toEqual(['new', 'compact'])
+  })
+  it('lists matches while the command name is typed', () => {
+    expect(matchCommands('/re', known).map((c) => c.name)).toEqual(['redo', 'review'])
+    expect(matchCommands('/review x', known)).toEqual([])
+    expect(matchCommands('hello', known)).toEqual([])
+  })
+  it('knows the model a session used last', () => {
+    expect(lastModel([{ info: { id: 'a', sessionID: S, role: 'assistant', providerID: 'fam-groq', modelID: 'gpt-oss' }, parts: [] },
+      { info: { id: 'u', sessionID: S, role: 'user' }, parts: [] }])).toBe('fam-groq/gpt-oss')
   })
 })
 
@@ -110,6 +131,7 @@ beforeEach(() => {
   settings = { remote: false, remote_bypass: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
   sessions = [{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }]
   calls = []
+  localStorage.clear()
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const path = url.replace(/^\/api/, '')
     const method = init?.method ?? 'GET'
@@ -124,6 +146,8 @@ beforeEach(() => {
       parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**' }] }])
     if (path.includes('/permissions?')) return json([{ id: 'per_9', sessionID: S, permission: 'edit', patterns: ['src/app.ts'] }])
     if (path.includes('/agents?')) return json([{ name: 'build', description: '', mode: 'primary' }])
+    if (path.startsWith('/autoswitch/recent')) return json([{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }])
+    if (path.includes('/commands?')) return json([{ name: 'review', description: 'review changes', source: 'command' }])
     if (path.includes('/models?')) return json({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] }] })
     return json({ ok: true }, method === 'POST' && path.endsWith('/prompt') ? 202 : 200)
   }))
@@ -147,8 +171,17 @@ describe('Chat page', () => {
     fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' })
     await waitFor(() => expect(calls.some((c) => c.path === `/agents/0123abcd/sessions/${S}/prompt`)).toBe(true))
     const sent = calls.find((c) => c.path.endsWith('/prompt'))!
-    expect(sent.body).toEqual({ directory: '/home/me/code', client: 'opencode', text: 'run the tests', agent: 'build', mode: 'ask' })
+    expect(sent.body).toEqual({ directory: '/home/me/code', client: 'opencode', text: 'run the tests', agent: 'build', mode: 'ask',
+      provider: 'fam-autoswitch', model: 'och-autoswitch' })   // the first model of the list, shown in the picker
+    expect(screen.getByLabelText('Model').textContent).toContain('Autoswitch')
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false)   // it already had a real title
+  })
+
+  it('with Autoswitch, says which account and model answered last, not on every message', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    expect(await screen.findByText('via Groq B / Llama')).toBeTruthy()
+    expect(calls.some((c) => c.path === '/autoswitch/recent?client=opencode')).toBe(true)
   })
 
   it('a new session is created on the first message and named after it', async () => {
@@ -159,6 +192,30 @@ describe('Chat page', () => {
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path === '/agents/0123abcd/sessions/ses_new')).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ directory: '/home/me/code', client: 'opencode', title: 'Add a dark theme' })
+  })
+
+  it('runs a slash command picked from the list', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const box = screen.getByLabelText('Message')
+    fireEvent.change(box, { target: { value: '/rev' } })
+    expect(await screen.findByRole('listbox', { name: 'Commands' })).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect((box as HTMLTextAreaElement).value).toBe('/review ')
+    fireEvent.change(box, { target: { value: '/review last commit' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(calls.some((c) => c.path === `/agents/0123abcd/sessions/${S}/command`)).toBe(true))
+    expect(calls.find((c) => c.path.endsWith('/command'))!.body).toMatchObject({ command: 'review', arguments: 'last commit', client: 'opencode' })
+  })
+
+  it('comes back to the session that was open', async () => {
+    const first = render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    first.unmount()
+    render(<Agents />)
+    expect(await screen.findByText('answer')).toBeTruthy()
   })
 
   it('deletes a session after asking', async () => {

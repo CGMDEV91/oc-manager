@@ -29,6 +29,9 @@ class SettingsUpdate(BaseModel):
     auto_switch_free: bool | None = Field(None, description="switch to another FREE account when one is limited")
     autoswitch_order: list[int] | None = Field(None, description="account ids in the order Autoswitch tries them")
     autoswitch_excluded: list[int] | None = Field(None, description="account ids Autoswitch must not use")
+    autoswitch_smart: bool | None = Field(None, description="order by success, speed and quota left")
+    autoswitch_note: bool | None = Field(None, description="tell the new model when Autoswitch moves a conversation")
+    repair_tool_calls: bool | None = Field(None, description="turn tool calls written as text into real ones")
     log_retention: Literal["session", "7d", "30d"] | None = Field(None, description="how long Logs keeps entries")
 
     @field_validator("opencode_config_filename")
@@ -58,7 +61,8 @@ def _current(settings: Settings, db: Session) -> dict:
             "quota_thresholds": settings.quota_thresholds, "office_plugin": settings.office_plugin,
             "claude_bridge": settings.claude_bridge, "external_usage": settings.external_usage,
             "auto_switch_free": settings.auto_switch_free, "autoswitch_order": settings.autoswitch_order,
-            "autoswitch_excluded": settings.autoswitch_excluded,
+            "autoswitch_excluded": settings.autoswitch_excluded, "autoswitch_smart": settings.autoswitch_smart,
+            "autoswitch_note": settings.autoswitch_note, "repair_tool_calls": settings.repair_tool_calls,
             "muted_kinds": stored.get("muted_kinds", []),
             "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}
@@ -92,6 +96,24 @@ def update_settings(payload: SettingsUpdate, request: Request, db: Session = Dep
     stored = ui_settings.save(db, values)
     ui_settings.apply(settings, stored, request.app.state.setting_defaults)
     return _current(settings, db)
+
+
+@router.get("/autoswitch/scores")
+def autoswitch_scores(db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    """The free models Autoswitch can use, in the order it would try them now, with the smart score of each."""
+    from app.services import autoswitch, autoswitch_score
+    found = autoswitch.pool(db, False, False, set(), set(), settings.autoswitch_order, settings.autoswitch_excluded,
+                            settings.autoswitch_smart)
+    score = autoswitch_score.scores(db, found)
+    return [{"alias_id": a.alias_id, "display_name": a.display_name, "account": a.account.display_name, **score[a.id]}
+            for a in found]
+
+
+@router.get("/autoswitch/recent")
+def autoswitch_recent(client: str | None = None):
+    """The last accounts and models that answered for Autoswitch (kept in memory, newest last)."""
+    from app.services import autoswitch_score
+    return autoswitch_score.recent(client)
 
 
 @router.get("/opencode/preview")

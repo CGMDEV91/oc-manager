@@ -229,6 +229,43 @@ export class ClaudeSessions {
   }
 
   /** Our agents (Store plugin) and the person's own, read only. */
+  /** Slash commands Claude Code runs in this folder: the person's and the project's `.claude/commands` (sub folders give
+   *  "a:b" names), and their skills. They are sent as the text "/name args", which Claude Code expands itself. */
+  commands(dir) {
+    const out = new Map()
+    const describe = (file) => {
+      try {
+        const text = fs.readFileSync(file, 'utf8').slice(0, 4000)
+        const m = text.match(/^---\n([\s\S]*?)\n---/)
+        const d = m?.[1].match(/^description:\s*(.+)$/m)?.[1]
+        return (d ?? text.replace(/^---[\s\S]*?---/, '').trim().split('\n')[0] ?? '').replace(/^["']|["']$/g, '').slice(0, 160)
+      } catch { return '' }
+    }
+    const walk = (root, prefix, source) => {
+      let entries = []
+      try { entries = fs.readdirSync(root, { withFileTypes: true }) } catch { return }
+      for (const e of entries) {
+        const full = path.join(root, e.name)
+        if (e.isDirectory()) walk(full, `${prefix}${e.name}:`, source)
+        else if (e.name.endsWith('.md')) { const name = `${prefix}${e.name.slice(0, -3)}`; if (!out.has(name)) out.set(name, { name, description: describe(full), source }) }
+      }
+    }
+    const skills = (root) => {
+      let entries = []
+      try { entries = fs.readdirSync(root, { withFileTypes: true }) } catch { return }
+      for (const e of entries) {
+        const file = path.join(root, e.name, 'SKILL.md')
+        if (e.isDirectory() && fs.existsSync(file) && !out.has(e.name)) out.set(e.name, { name: e.name, description: describe(file), source: 'skill' })
+      }
+    }
+    walk(path.join(dir, '.claude', 'commands'), '', 'command')
+    walk(path.join(this.home, '.claude', 'commands'), '', 'command')
+    skills(path.join(dir, '.claude', 'skills'))
+    skills(path.join(this.home, '.claude', 'skills'))
+    skills(path.join(this.configDir, 'claude-plugin', 'skills'))
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   agents(dir) {
     const names = new Set()
     for (const d of [path.join(this.home, '.claude', 'agents'), path.join(dir, '.claude', 'agents'), path.join(this.configDir, 'claude-plugin', 'agents')]) {

@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     auto_switch_free: bool = False
     autoswitch_order: list[int] = Field(default_factory=list)      # account ids, first tried first; others follow by id
     autoswitch_excluded: list[int] = Field(default_factory=list)   # account ids left out of Autoswitch
+    autoswitch_smart: bool = False           # Autoswitch order by success, speed and quota left instead of the person's order
+    autoswitch_note: bool = False            # one system line for the new model when Autoswitch moves a conversation
+    repair_tool_calls: bool = True           # tool calls written as text become real tool calls (ADR-046)
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"

@@ -11,7 +11,7 @@ type S = {
   host: string; port: number; public_base_url: string; timezone: string; opencode_config_path: string
   opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
   quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
-  limit_error_status_long: number; log_retention: Retention; external_usage: boolean | null
+  limit_error_status_long: number; log_retention: Retention; external_usage: boolean | null; repair_tool_calls?: boolean
 }
 
 type Retention = 'session' | '7d' | '30d'
@@ -29,6 +29,7 @@ export default function Settings() {
   const [muted, setMuted] = useState<string[]>([])
   const [retention, setRetention] = useState<Retention>('7d')
   const [outside, setOutside] = useState(false)
+  const [repair, setRepair] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function Settings() {
     setMuted(data.muted_kinds)
     setRetention(data.log_retention ?? '7d')
     setOutside(data.external_usage === true)
+    setRepair(data.repair_tool_calls !== false)
   }, [data])
 
   async function run(fn: () => Promise<string>) {
@@ -50,7 +52,7 @@ export default function Settings() {
   }
   const save = () => run(async () => {
     await api('/settings', 'PUT', {
-      opencode_format: format, opencode_config_filename: filename, muted_kinds: muted, log_retention: retention, external_usage: outside,
+      opencode_format: format, opencode_config_filename: filename, muted_kinds: muted, log_retention: retention, external_usage: outside, repair_tool_calls: repair,
       quota_thresholds: thresholds.split(',').map((t) => Number(t.trim())).filter(Boolean),
     })
     await reload()
@@ -102,6 +104,12 @@ export default function Settings() {
               <input type="checkbox" className="mt-1" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
               <span>Count the usage of models outside this app
                 <span className="muted block text-xs">Your own Claude Code on its plan, and OpenCode's own models (Qwen, DeepSeek...). Shown in Usage, apart from this app's totals. Only token counts are kept. Your Claude Code needs <span className="mono">och claude office install</span>.</span>
+              </span>
+            </label>
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={repair} onChange={(e) => setRepair(e.target.checked)} />
+              <span>Repair tool calls written as text
+                <span className="muted block text-xs">Some free models (Qwen, Llama, Kimi, DeepSeek) write a tool call as text instead of calling the tool, and the task stops. When the text is a call to one of the request's tools, OpenCode and Claude Code get it as a real call. Logs counts each repair.</span>
               </span>
             </label>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>

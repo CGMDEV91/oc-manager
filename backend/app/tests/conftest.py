@@ -29,6 +29,17 @@ def fixture(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text())
 
 
+@pytest.fixture(autouse=True)
+def _fresh_live_quota():
+    """What providers said is left lives in memory: each test starts without it."""
+    from app.services import autoswitch_score, live_quota
+    live_quota.clear()
+    autoswitch_score.clear()
+    yield
+    live_quota.clear()
+    autoswitch_score.clear()
+
+
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     (tmp_path / "global").mkdir()

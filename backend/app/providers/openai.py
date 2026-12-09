@@ -33,6 +33,13 @@ def parse_error(body) -> dict:
     return err if isinstance(err, dict) else {}
 
 
+# A model the plan does not include, or one the provider removed: the alias is switched off (quota_manager.apply_error).
+PLAN_ONLY = re.compile(r"requires? (a |an )?(paid |pro )?(subscription|plan|upgrade)|upgrade (your|to a) (plan|subscription)|"
+                       r"not (available|included) (on|in) (your|the free) (plan|tier)", re.I)
+GONE = re.compile(r"decommission|deprecated and (is )?no longer|has been (removed|retired|deprecated)|no longer (available|supported)|"
+                  r"does not exist|model_not_found|not a valid model", re.I)
+
+
 def _seconds(value: str | None) -> float | None:
     """'1s', '6m0s', '250ms', '20' -> seconds."""
     if not value:
@@ -97,6 +104,22 @@ class OpenAIAdapter(ProviderAdapter):
                 pass
         return out
 
+    def remaining_from_headers(self, headers) -> list:
+        from app.services.live_quota import Reading
+        now, out = time.time(), []
+        for dim, suffix in (("rpm", "requests"), ("tpm", "tokens")):
+            try:
+                remaining = int(headers.get(f"x-ratelimit-remaining-{suffix}"))
+            except (TypeError, ValueError):
+                continue
+            try:
+                limit = int(headers.get(f"x-ratelimit-limit-{suffix}"))
+            except (TypeError, ValueError):
+                limit = None
+            reset = _seconds(headers.get(f"x-ratelimit-reset-{suffix}"))
+            out.append(Reading(dim, limit, remaining, now + reset if reset is not None else None, now))
+        return out
+
     def classify_error(self, status: int, body, headers: dict | None = None) -> ClassifiedError:
         headers = {k.lower(): v for k, v in (headers or {}).items()}
         err = parse_error(body)
@@ -118,10 +141,13 @@ class OpenAIAdapter(ProviderAdapter):
             delay, est = (retry, False) if retry is not None else (60.0, True)
             return result(ErrorClass.rate_limit_minute, retry_after_s=delay, recovery_at=now + timedelta(seconds=delay),
                           recovery_estimated=est, quota={"dimension": dim, "limit": self.limits_from_headers(headers).get(dim)})
+        if status in (403, 404) and PLAN_ONLY.search(message):
+            # The key works but this model is not in its plan (Ollama Cloud, Kilo): the model, not the account.
+            return result(ErrorClass.model_unavailable)
         if status in (401, 403) or etype in ("invalid_api_key", "authentication_error"):
             return result(ErrorClass.auth_error)
         if code == "context_length_exceeded" or "context length" in message.lower():
             return result(ErrorClass.context_too_long)
-        if status == 404 or code == "model_not_found":
+        if status in (404, 410) or code in ("model_not_found", "model_decommissioned") or (status == 400 and "decommission" in message.lower()):
             return result(ErrorClass.model_unavailable)
         return result(ErrorClass.upstream_error)

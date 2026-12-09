@@ -5,6 +5,7 @@ are relayed byte for byte while usage and tool calls are read on the way. Errors
 with the same limit messages and alternatives as the Gemini route. Nothing is retried or switched (rule 1).
 """
 import json
+import logging
 import time
 
 import anyio
@@ -14,10 +15,13 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from app.database import session_scope
 from app.models import Account
 from app.providers.registry import get_adapter
-from app.services import model_registry, quota_manager, usage_tracker
+from app.logging_setup import log
+from app.services import live_quota, model_registry, quota_manager, tool_rescue, usage_tracker
 from app.services.error_classifier import ClassifiedError, network_error
 from app.services.proxy import Proxy, Target
 from app.services.usage_tracker import UsageRecord, usage_from_openai
+
+logger = logging.getLogger(__name__)
 
 _ANTHROPIC_TYPES = {"rate_limit_exceeded": "rate_limit_error", "authentication_error": "authentication_error",
                     "invalid_request_error": "invalid_request_error", "api_error": "api_error"}
@@ -127,6 +131,11 @@ def _has_images(api: str, body: dict) -> bool:
     return False
 
 
+def _repaired(target: Target, count: int) -> None:
+    """A line in Logs each time tool calls written as text were turned into real ones."""
+    log(logger, logging.INFO, "tool_calls_repaired", alias=target.alias_id, count=count)
+
+
 class PassThrough:
     def __init__(self, proxy: Proxy):
         self.proxy = proxy
@@ -157,6 +166,7 @@ class PassThrough:
             return native(self.proxy._finish_error(target, base, network_error(exc), t0, needs_tools, body))
 
         self._store_limits(target, adapter.limits_from_headers(upstream.headers))
+        live_quota.observe(target.account_id, target.upstream_model, adapter.remaining_from_headers(upstream.headers))
         if upstream.status_code != 200:
             raw = await upstream.aread()
             await upstream.aclose()
@@ -164,9 +174,10 @@ class PassThrough:
             return native(self.proxy._finish_error(target, base, ce, t0, needs_tools, body))
 
         reader = _Reader(api)
+        names = tool_rescue.tool_names(body) if api == "chat" and self.proxy.settings.repair_tool_calls else set()
         if "text/event-stream" in upstream.headers.get("content-type", "") or base.stream:
             base.stream = True
-            return StreamingResponse(self._relay(upstream, target, base, t0, adapter, reader, body),
+            return StreamingResponse(self._relay(upstream, target, base, t0, adapter, reader, body, names),
                                      media_type="text/event-stream",
                                      headers={"cache-control": "no-cache", "x-accel-buffering": "no"})
         try:
@@ -174,7 +185,11 @@ class PassThrough:
         finally:
             await upstream.aclose()
         try:
-            reader.whole(json.loads(raw))
+            data = json.loads(raw)
+            if names and tool_rescue.rescue_message(data, names):
+                raw = json.dumps(data).encode()
+                _repaired(target, len(data["choices"][0]["message"]["tool_calls"]))
+            reader.whole(data)
         except (ValueError, AttributeError):
             pass
         self.proxy._record_success(self._record(base, reader, t0, body, 200))
@@ -212,11 +227,32 @@ class PassThrough:
         return rec
 
     async def _relay(self, upstream: httpx.Response, target: Target, base: UsageRecord, t0: float, adapter,
-                     reader: _Reader, body: dict):
+                     reader: _Reader, body: dict, names: set[str] | None = None):
         disconnected = False
         ce: ClassifiedError | None = None
+        rescue = tool_rescue.StreamRescue(names) if names else None
         try:
             async for line in upstream.aiter_lines():
+                if rescue is not None and line.startswith("data:"):   # chunks may be held back while they look like a tool call
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        for o in rescue.finish():
+                            reader.event(o)
+                            yield f"data: {json.dumps(o)}\n\n".encode()
+                        yield b"data: [DONE]\n\n"
+                        continue
+                    try:
+                        obj = json.loads(payload)
+                    except ValueError:
+                        yield (line + "\n\n").encode()
+                        continue
+                    for o in rescue.feed(obj) if isinstance(obj, dict) else [obj]:
+                        if isinstance(o, dict):
+                            reader.event(o)
+                        yield f"data: {json.dumps(o)}\n\n".encode()
+                    continue
+                if rescue is not None and not line.strip():
+                    continue   # separators are written with each chunk above
                 if line.startswith("data:"):
                     try:
                         obj = json.loads(line[5:].strip())
@@ -233,6 +269,8 @@ class PassThrough:
         finally:
             with anyio.CancelScope(shield=True):
                 await upstream.aclose()
+                if rescue is not None and rescue.repaired:
+                    _repaired(target, rescue.repaired)
                 if ce is None and reader.error is not None:
                     status, err_body = reader.error
                     ce = adapter.classify_error(status, err_body, {})

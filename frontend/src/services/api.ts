@@ -88,9 +88,17 @@ export const PROVIDERS = [
   { id: 'cerebras', label: 'Cerebras (API key)', section: 'Cerebras', keyUrl: 'https://cloud.cerebras.ai/platform' },
   { id: 'mistral', label: 'Mistral (API key)', section: 'Mistral', keyUrl: 'https://console.mistral.ai/api-keys' },
   { id: 'nvidia', label: 'NVIDIA NIM (API key)', section: 'NVIDIA NIM', keyUrl: 'https://build.nvidia.com/settings/api-keys' },
+  { id: 'cohere', label: 'Cohere (trial key)', section: 'Cohere', keyUrl: 'https://dashboard.cohere.com/api-keys' },
+  { id: 'zai', label: 'Z.ai (API key)', section: 'Z.ai', keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
+  { id: 'huggingface', label: 'Hugging Face (token)', section: 'Hugging Face', keyUrl: 'https://huggingface.co/settings/tokens' },
+  { id: 'ollama', label: 'Ollama Cloud (API key)', section: 'Ollama Cloud', keyUrl: 'https://ollama.com/settings/keys' },
+  { id: 'llm7', label: 'LLM7 (token)', section: 'LLM7', keyUrl: 'https://token.llm7.io' },
+  { id: 'kilo', label: 'Kilo Gateway (API key)', section: 'Kilo Gateway', keyUrl: 'https://app.kilo.ai' },
+  { id: 'pollinations', label: 'Pollinations (API key)', section: 'Pollinations', keyUrl: 'https://enter.pollinations.ai' },
+  { id: 'cloudflare', label: 'Cloudflare Workers AI (API token)', section: 'Cloudflare Workers AI', keyUrl: 'https://dash.cloudflare.com/profile/api-tokens' },
 ] as const
 /** Providers with an OpenAI-compatible API and a free tier (providers/compat.py on the server). */
-export const COMPAT_PROVIDERS: string[] = ['groq', 'cerebras', 'mistral', 'nvidia']
+export const COMPAT_PROVIDERS: string[] = ['groq', 'cerebras', 'mistral', 'nvidia', 'cohere', 'zai', 'huggingface', 'ollama', 'llm7', 'kilo', 'pollinations', 'cloudflare']
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 export const providerLabel = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id
 
@@ -126,7 +134,7 @@ export type LiveWindow = {
 export type LiveAccount = {
   id: number; display_name: string; provider: string; tier: 'free' | 'paid'; status: string; enabled: boolean; quota_scope: string
   recovery_at: string | null; recovery_estimated: boolean; last_used_at: string | null
-  models: { model: string; aliases: string[]; windows: LiveWindow[]; totals: Record<Period, Totals>; clients?: ClientSplit }[]; totals: Record<Period, Totals>; clients?: ClientSplit
+  models: { model: string; aliases: string[]; windows: LiveWindow[]; provider_left?: ProviderLeft[]; totals: Record<Period, Totals>; clients?: ClientSplit }[]; totals: Record<Period, Totals>; clients?: ClientSplit
   last_limit?: { ts: string; model: string; error_class: string; dimension: LiveWindow['dimension'] | null; limit: number | null } | null
 }
 export type LiveModel = { model: string; accounts: number[]; totals: Record<Period, Totals>; clients?: ClientSplit }
@@ -134,3 +142,6 @@ export type Live = {
   now: string; timezone: string; quota_day: { start: string; resets_at: string }
   accounts: LiveAccount[]; models: LiveModel[]; totals: Record<Period, Totals>; clients?: ClientSplit
 }
+
+/** What the provider said is left of a limit on its last answer (x-ratelimit-remaining headers). */
+export type ProviderLeft = { dimension: 'rpm' | 'tpm' | 'rpd' | 'tpd'; limit: number | null; remaining: number; resets_at: number | null }

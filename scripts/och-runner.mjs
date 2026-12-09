@@ -135,6 +135,57 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       await fetchJson('POST', `/session/${args.session}/prompt_async${q(dir)}`, body)
       return { ok: true }
     },
+    /** Slash commands of this folder: OpenCode's own (`/command`, skills included) or Claude Code's. */
+    async commands(args) {
+      if (isClaude(args)) return claude.commands(folder(args))
+      const list = await fetchJson('GET', `/command${q(folder(args))}`)
+      return (list ?? []).filter((c) => typeof c?.name === 'string')
+        .map((c) => ({ name: c.name, description: String(c.description ?? '').slice(0, 160), source: c.source === 'skill' ? 'skill' : 'command' }))
+    },
+    /** Runs one: OpenCode's command API, or the text "/name args" for Claude Code. It does not wait for the reply: the
+     *  turn arrives as events, like a prompt. */
+    async command(args) {
+      const name = typeof args.command === 'string' ? args.command.trim().replace(/^\//, '') : ''
+      if (!/^[\w.:-]{1,80}$/.test(name)) throw new OpError(400, 'Unknown command.')
+      const rest = typeof args.arguments === 'string' ? args.arguments : ''
+      if (isClaude(args)) return this.prompt({ ...args, text: `/${name}${rest ? ` ${rest}` : ''}` })
+      const dir = await session(args)
+      if (args.mode !== undefined) modes.set(args.session, mode(args.mode))
+      const body = { command: name, arguments: rest }
+      if (typeof args.agent === 'string') body.agent = args.agent
+      if (args.model?.providerID && args.model?.modelID) body.model = `${args.model.providerID}/${args.model.modelID}`
+      fetchJson('POST', `/session/${args.session}/command${q(dir)}`, body, { wait: false }).catch(() => undefined)
+      return { ok: true }
+    },
+    /** "!ls": OpenCode runs one shell command in the session (its own `!` in the terminal). */
+    async shell(args) {
+      if (isClaude(args)) throw new OpError(400, 'Claude Code runs commands through the agent: ask it in a message.')
+      if (typeof args.text !== 'string' || !args.text.trim()) throw new OpError(400, 'Empty command.')
+      const dir = await session(args)
+      const body = { command: args.text, agent: typeof args.agent === 'string' && args.agent ? args.agent : 'build' }
+      if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
+      fetchJson('POST', `/session/${args.session}/shell${q(dir)}`, body, { wait: false }).catch(() => undefined)
+      return { ok: true }
+    },
+    /** /compact: a summary replaces the long history (OpenCode) or Claude Code's own /compact. */
+    async compact(args) {
+      if (isClaude(args)) return this.prompt({ ...args, text: '/compact' })
+      const dir = await session(args)
+      if (!args.model?.providerID || !args.model?.modelID) throw new OpError(400, 'Choose a model first: it writes the summary.')
+      fetchJson('POST', `/session/${args.session}/summarize${q(dir)}`, { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }, { wait: false })
+        .catch(() => undefined)
+      return { ok: true }
+    },
+    /** /undo and /redo: OpenCode takes back the last message and its file changes, or brings them back. */
+    async undo(args) {
+      if (isClaude(args)) throw new OpError(400, 'Undo is not available for Claude Code sessions here.')
+      const dir = await session(args)
+      if (args.redo) return (await fetchJson('POST', `/session/${args.session}/unrevert${q(dir)}`, {})) ?? { ok: true }
+      const messages = await fetchJson('GET', `/session/${args.session}/message${q(dir)}`)
+      const last = [...(messages ?? [])].reverse().find((m) => m?.info?.role === 'user')
+      if (!last) throw new OpError(400, 'Nothing to undo.')
+      return (await fetchJson('POST', `/session/${args.session}/revert${q(dir)}`, { messageID: last.info.id })) ?? { ok: true }
+    },
     async abort(args) {
       if (isClaude(args)) { claudeSession(args); claude.abort(args.session); return { ok: true } }
       const dir = await session(args)
@@ -255,10 +306,12 @@ export class OpenCodeServer {
 
   async restart() { await this.stop(); this.start() }
 
-  async fetchJson(method, route, body) {
+  /** `{ wait: false }` is for calls that last as long as a turn (command, shell, summary): the caller does not await
+   *  them, and they get a long limit so a slow model is not cut off by us. */
+  async fetchJson(method, route, body, { wait = true } = {}) {
     if (!this.url) throw new OpError(503, 'The OpenCode server is starting. Try again in a few seconds.')
     const res = await fetch(this.url + route, {
-      method, signal: AbortSignal.timeout(25_000),
+      method, signal: AbortSignal.timeout(wait ? 25_000 : 30 * 60_000),
       headers: { authorization: this.auth, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })

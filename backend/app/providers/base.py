@@ -44,6 +44,10 @@ class ProviderAdapter(ABC):
         """Rate limits the provider reports on every response ({'rpm': n, 'tpm': n}), if any."""
         return {}
 
+    def remaining_from_headers(self, headers) -> list:
+        """What is left of those limits (services/live_quota.Reading), if the provider says it."""
+        return []
+
     @abstractmethod
     async def test_connection(self, client: httpx.AsyncClient, api_key: str, model: str) -> ConnectionTestResult: ...
 

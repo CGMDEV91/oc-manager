@@ -1,6 +1,6 @@
 # Plan: more free providers and pools that jump to the next account
 
-Status: Part 2 was replaced and built the same day as a single opt-in switch (0.12.0, Settings → Free accounts): when a free account is limited the request goes to the next free account of the same provider, never to or from a paid one. Pools with ordered lists are no longer planned. Still to do: Part 1 (more providers and their Guides cards) and hops between different providers.
+Status: continued in `freellmapi-ideas-plan.md` (2026-12-10). Status: Part 2 was replaced and built the same day as a single opt-in switch (0.12.0, Settings → Free accounts): when a free account is limited the request goes to the next free account of the same provider, never to or from a paid one. Pools with ordered lists are no longer planned. Still to do: Part 1 (more providers and their Guides cards) and hops between different providers.
 
 ## What FreeLLMAPI does (read from its README and architecture page)
 - One OpenAI-compatible `/v1` endpoint over 87 free providers (Groq, Cerebras, Mistral, OpenRouter, Cloudflare, Cohere, Z.ai, NVIDIA, HuggingFace, Google, OpenCode Zen...) plus a "custom" provider for any OpenAI-compatible URL.

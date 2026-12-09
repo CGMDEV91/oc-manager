@@ -11,7 +11,14 @@ class ProviderKind(str, enum.Enum):
     cerebras = "cerebras"
     mistral = "mistral"
     nvidia = "nvidia"
-    # cerebras = "cerebras"  # ADR-010: interface only, not implemented
+    cohere = "cohere"
+    zai = "zai"
+    huggingface = "huggingface"
+    ollama = "ollama"
+    llm7 = "llm7"
+    kilo = "kilo"
+    pollinations = "pollinations"
+    cloudflare = "cloudflare"
 
 
 class Tier(str, enum.Enum):

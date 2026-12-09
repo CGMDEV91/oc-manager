@@ -172,6 +172,8 @@ def apply_error(session: Session, acc: Account, upstream_model: str, ce: Classif
                 f"The provider rejected the API key of '{acc.display_name}' (...{acc.key_last4}). Update it in the manager. "
                 f"Detail: {ce.provider_message}", account_id=acc.id, alias_id=alias_id,
                 data={"error_class": ce.error_class.value})
+    elif ce.error_class == ErrorClass.model_unavailable and _gone(ce):
+        _switch_off(session, acc, upstream_model, ce, alias_id)
     elif ce.error_class in (ErrorClass.upstream_error, ErrorClass.model_unavailable):
         # context_too_long is the client's problem and network_error is ours: neither is a provider error.
         hour = utcnow().strftime("%Y%m%dT%H")
@@ -182,6 +184,29 @@ def apply_error(session: Session, acc: Account, upstream_model: str, ce: Classif
             data={"error_class": ce.error_class.value, "status": ce.upstream_status, "model": upstream_model},
             dedup_key=f"provider:{acc.id}:{upstream_model}:{ce.error_class.value}:{ce.upstream_status}:{hour}")
     session.flush()
+
+
+def _gone(ce: ClassifiedError) -> bool:
+    from app.providers.openai import GONE, PLAN_ONLY
+    return bool(GONE.search(ce.provider_message) or PLAN_ONLY.search(ce.provider_message))
+
+
+def _switch_off(session: Session, acc: Account, upstream_model: str, ce: ClassifiedError, alias_id: str | None) -> None:
+    """The provider removed the model, or the plan does not include it: its models in this account are switched off
+    (not blocked for a while), so Autoswitch and the model lists stop offering it. Switching it on again is one click."""
+    from app.models import ModelAlias
+    off = [a for a in session.scalars(select(ModelAlias).where(ModelAlias.account_id == acc.id,
+                                                              ModelAlias.upstream_model == upstream_model)) if a.enabled]
+    for a in off:
+        a.enabled = False
+    if off:
+        notification_service.emit(
+            session, NotificationKind.provider_error, Severity.warning, f"{acc.display_name}: {upstream_model} switched off",
+            f"The provider says this model is not available to this account ({ce.provider_message}). "
+            f"{', '.join(a.alias_id for a in off)} {'was' if len(off) == 1 else 'were'} switched off; switch "
+            f"{'it' if len(off) == 1 else 'them'} on again in Models if that changes, then sync OpenCode.",
+            account_id=acc.id, alias_id=alias_id, data={"error_class": ce.error_class.value, "model": upstream_model, "switched_off": True},
+            dedup_key=f"gone:{acc.id}:{upstream_model}")
 
 
 def _notify_limit(session: Session, acc: Account, model: str, dim: QuotaDimension, ce: ClassifiedError,

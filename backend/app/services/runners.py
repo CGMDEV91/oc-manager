@@ -19,7 +19,7 @@ from app.services.office_hub import Subscriber, sse
 
 KEY = "agents"
 PROTOCOL = 1
-OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload")
+OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload", "commands", "command", "shell", "compact", "undo")
 REPLIES = ("once", "always", "reject")
 MAX_DIRS = 20
 MAX_DIR_LEN = 400

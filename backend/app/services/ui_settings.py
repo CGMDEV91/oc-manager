@@ -29,6 +29,8 @@ def apply(settings: Settings, stored: dict, defaults: dict) -> None:
     settings.auto_switch_free = stored.get("auto_switch_free", defaults["auto_switch_free"])
     settings.autoswitch_order = list(stored.get("autoswitch_order", defaults["autoswitch_order"]))
     settings.autoswitch_excluded = list(stored.get("autoswitch_excluded", defaults["autoswitch_excluded"]))
+    for key in ("autoswitch_smart", "autoswitch_note", "repair_tool_calls"):
+        setattr(settings, key, bool(stored.get(key, defaults[key])))
 
 
 def defaults_from(settings: Settings) -> dict:
@@ -36,7 +38,8 @@ def defaults_from(settings: Settings) -> dict:
             "quota_thresholds": list(settings.quota_thresholds), "office_plugin": settings.office_plugin,
             "claude_bridge": settings.claude_bridge, "external_usage": settings.external_usage, "claude_models": list(settings.claude_models),
             "auto_switch_free": settings.auto_switch_free, "autoswitch_order": list(settings.autoswitch_order),
-            "autoswitch_excluded": list(settings.autoswitch_excluded)}
+            "autoswitch_excluded": list(settings.autoswitch_excluded), "autoswitch_smart": settings.autoswitch_smart,
+            "autoswitch_note": settings.autoswitch_note, "repair_tool_calls": settings.repair_tool_calls}
 
 
 def save(session: Session, values: dict) -> dict:

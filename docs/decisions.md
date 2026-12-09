@@ -568,3 +568,29 @@ is uppercase only.
   otherwise); "always" stays refused there. Session ids are validated per client (OpenCode `ses_…`, Claude UUID).
 - Consequences: no new dependency; the page became "Chat", full width, with a full-screen view on phones.
 
+## ADR-046: Tool calls written as text are repaired in the proxy
+
+- Context: open-weight models often write a tool call as text in their own training format (Kimi/DeepSeek tokens,
+  Llama `<function=…>`, Qwen/Hermes `<tool_call>`, a bare JSON object), above all after Autoswitch moved a conversation.
+  OpenCode and Claude Code take it as the final answer and stop. FreeLLMAPI (MIT) repairs this in its proxy.
+- Decision: `services/tool_rescue.py` parses those four formats on OpenAI Chat Completions answers, in the pass-through
+  (OpenCode) and the Anthropic bridge (Claude Code), whole or streamed. A call is accepted only when its name is one of
+  the request's tools and its arguments are a JSON object; otherwise the text is left as it came. While streaming, text
+  passes through untouched unless the reply *starts* like a call; then it is held until the message ends (at most 16 000
+  characters) and sent as `tool_calls` or as the text it was. Setting `repair_tool_calls`, on by default; each repair
+  is a `tool_calls_repaired` log line.
+- Consequences: no new dependency; the Gemini native route and the Responses API are not touched (they do not show it).
+
+## ADR-047: Autoswitch uses the provider's remaining quota and an optional smart order
+
+- Context: limits were known only after a 429, and Autoswitch always followed the person's order.
+- Decision: adapters read `x-ratelimit-remaining-*` / `-reset-*` (OpenAI-compatible) and `x-ratelimit-remaining` /
+  `-reset` (OpenRouter) on every answer into `services/live_quota.py`, kept in memory for 15 minutes (no migration:
+  the numbers are good for a minute or so). `autoswitch.pool` skips a model at 0 until its reset and moves one under
+  10% to the end. Setting `autoswitch_smart` orders by `0.5 reliability + 0.3 speed + 0.2 headroom` from the last 24 h of
+  usage events (×0.3 for 10 minutes after a limit) and keeps a conversation (hash of the first user message and the app)
+  on the model that answered it for 30 minutes. `autoswitch_note` (off) adds one system line when a conversation moves.
+  Who answered is kept in memory (`/api/autoswitch/recent`) for the chat.
+- Consequences: nothing is measured with extra requests; with no history every model scores 0.5 and the person's order
+  breaks ties.
+

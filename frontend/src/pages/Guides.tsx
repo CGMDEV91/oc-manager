@@ -70,6 +70,22 @@ GUIDES.push(
     note: 'A free plan with rate limits; it may ask to verify a phone number.', limits: 'https://docs.mistral.ai/deployment/laplateforme/tier/', terms: 'https://mistral.ai/terms' }),
   compat('nvidia', 'NVIDIA NIM', 'NVIDIA NIM (API key)', 'NVIDIA NIM', { tagline: 'Many open models hosted by NVIDIA for development.', signup: 'https://build.nvidia.com', keys: 'https://build.nvidia.com/settings/api-keys',
     note: 'Free access for development and prototyping; it may ask to verify a phone number.', limits: 'https://build.nvidia.com/docs', terms: 'https://www.nvidia.com/en-us/about-nvidia/terms-of-service/' }),
+  compat('cohere', 'Cohere', 'Cohere (trial key)', 'Cohere', { tagline: 'Command models with a free trial key.', signup: 'https://dashboard.cohere.com', keys: 'https://dashboard.cohere.com/api-keys',
+    note: 'A trial key, free with a monthly cap on calls; trial keys are not for production use.', limits: 'https://docs.cohere.com/docs/rate-limits', terms: 'https://cohere.com/terms-of-use' }),
+  compat('zai', 'Z.ai', 'Z.ai (API key)', 'Z.ai', { tagline: 'GLM Flash models, free.', signup: 'https://z.ai', keys: 'https://z.ai/manage-apikey/apikey-list',
+    note: 'The GLM Flash models are free; the others are paid. They think before answering, so the first word takes a while.', limits: 'https://docs.z.ai/guides/overview/pricing', terms: 'https://docs.z.ai/legal-agreement/terms-of-use' }),
+  compat('huggingface', 'Hugging Face', 'Hugging Face (token)', 'Hugging Face', { tagline: 'Open models from many inference providers through one token.', signup: 'https://huggingface.co/join', keys: 'https://huggingface.co/settings/tokens',
+    note: 'A small monthly credit on the free plan (cents); once it is spent, free accounts stop until next month.', limits: 'https://huggingface.co/docs/inference-providers/pricing', terms: 'https://huggingface.co/terms-of-service' }),
+  compat('ollama', 'Ollama Cloud', 'Ollama Cloud (API key)', 'Ollama Cloud', { tagline: 'Large open models run by Ollama.', signup: 'https://ollama.com/signup', keys: 'https://ollama.com/settings/keys',
+    note: 'A free plan measured in GPU time, with limits per session (5 hours) and per week; some models need a paid plan.', limits: 'https://ollama.com/pricing', terms: 'https://ollama.com/terms' }),
+  compat('llm7', 'LLM7', 'LLM7 (token)', 'LLM7', { tagline: 'A community gateway to several open models.', signup: 'https://token.llm7.io', keys: 'https://token.llm7.io',
+    note: 'A free token from your email gives higher limits; it is a shared community service, so limits are not guaranteed.', limits: 'https://docs.llm7.io', terms: 'https://llm7.io' }),
+  compat('kilo', 'Kilo Gateway', 'Kilo Gateway (API key)', 'Kilo Gateway', { tagline: 'A gateway with some models free (:free).', signup: 'https://app.kilo.ai', keys: 'https://app.kilo.ai',
+    note: 'A free plan with the models marked :free; the others use credit you buy.', limits: 'https://kilo.ai/docs/gateway', terms: 'https://kilo.ai/terms' }),
+  compat('pollinations', 'Pollinations', 'Pollinations (API key)', 'Pollinations', { tagline: 'Free text models from an open-source project.', signup: 'https://enter.pollinations.ai', keys: 'https://enter.pollinations.ai',
+    note: 'Free text models with a key from enter.pollinations.ai, limited by its own credit system.', limits: 'https://enter.pollinations.ai', terms: 'https://pollinations.ai/terms' }),
+  compat('cloudflare', 'Cloudflare Workers AI', 'Cloudflare Workers AI (API token)', 'Cloudflare Workers AI', { tagline: 'Open models on Cloudflare, with a daily free allocation.', signup: 'https://dash.cloudflare.com/sign-up', keys: 'https://dash.cloudflare.com/profile/api-tokens',
+    note: 'A daily free allocation (Neurons) that resets at 00:00 UTC. Create the token with the Workers AI permission, and give the account ID too.', limits: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', terms: 'https://www.cloudflare.com/website-terms/' }),
 )
 
 const Tag = ({ children }: { children: ReactNode }) => <span className="chip">{children}</span>

@@ -159,6 +159,9 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
   const gemini = f.provider === 'gemini'
   const openrouter = f.provider === 'openrouter'
   const compat = COMPAT_PROVIDERS.includes(f.provider)
+  const cloudflare = f.provider === 'cloudflare'
+  // Workers AI needs the Cloudflare account id in every URL: it travels with the token as "<account id>:<token>".
+  const key = cloudflare && f.api_key ? `${f.project_id.trim()}:${f.api_key}` : f.api_key
   const hasTier = TIER_PROVIDERS.includes(f.provider)
   const provider = PROVIDERS.find((p) => p.id === f.provider)!
   const badProject = gemini && f.project_id !== '' && !PROJECT_RE.test(f.project_id.trim())
@@ -175,7 +178,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
     setLoading(true)
     setError(null)
     try {
-      const res = await api('/accounts/provider-models', 'POST', { provider: f.provider, api_key: f.api_key })
+      const res = await api('/accounts/provider-models', 'POST', { provider: f.provider, api_key: key })
       setModels(res.models)
       if (f.provider === 'openrouter') setF((cur) => ({ ...cur, project_id: res.owner ?? '' }))
     } catch (err) {
@@ -189,6 +192,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
     e.preventDefault()
     const body: Record<string, unknown> = { ...f }
     if (!f.api_key) delete body.api_key
+    else body.api_key = key
     if (!hasTier) { delete body.tier; delete body.legitimacy_ack; delete body.legitimacy_reason }
     if (!f.project_id.trim()) body.project_id = null
     if (account) {
@@ -237,10 +241,17 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
             </Field>
           </>
         ) : compat ? (
-          <Field label="Tier" hint={`Free uses ${provider.label.replace(' (API key)', '')}'s free tier, for your own use and within its terms. Which models are free is on its page: use Test to see if one is refused. Paid is billed by the provider.`}>
+          <>
+          {cloudflare && (
+            <Field label="Cloudflare account ID" hint="On the Workers AI page of dash.cloudflare.com, or in the URL after dash.cloudflare.com/. Not secret.">
+              <input className="input mono" required value={f.project_id} onChange={(e) => { set('project_id', e.target.value); setModels(null); setPicked({}) }} />
+            </Field>
+          )}
+          <Field label="Tier" hint={`Free uses ${provider.label.replace(/ \([^)]*\)$/, '')}'s free tier, for your own use and within its terms. Which models are free is on its page: use Test to see if one is refused. Paid is billed by the provider.`}>
             <Select label="Tier" value={f.tier} onChange={(v) => set('tier', v)}
               options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
           </Field>
+          </>
         ) : gemini ? (
           <>
             <Field label="Google Cloud project_id" hint={badProject ? '✕ Not a valid project ID or number' : '“Project” column in aistudio.google.com/apikey. Quota is enforced per project.'}>
@@ -261,7 +272,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
           <div className="space-y-2 md:col-span-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">Models to add to OpenCode</span>
-              <button type="button" className="btn btn-sm" disabled={!f.api_key || loading} onClick={() => void loadModels()}>
+              <button type="button" className="btn btn-sm" disabled={!f.api_key || (cloudflare && !f.project_id.trim()) || loading} onClick={() => void loadModels()}>
                 <Icon name="refresh" size={13} />{loading ? 'Loading...' : models ? 'Reload models' : 'Load models'}
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
@@ -456,7 +467,7 @@ export default function Accounts() {
   const selected = data?.find((a) => a.id === quotaFor)
 
   return (
-    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI, OpenRouter, Groq, Cerebras, Mistral and NVIDIA API keys. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
+    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI, OpenRouter and free-tier providers such as Groq, Cerebras, Mistral, NVIDIA, Cohere, Z.ai, Hugging Face, Ollama Cloud and Cloudflare. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
       actions={<button className="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} />Add account</button>}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
