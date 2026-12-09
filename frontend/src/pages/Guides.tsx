@@ -92,7 +92,7 @@ export default function Guides() {
             </div>
             <p className="muted text-sm">{g.tagline}</p>
             <div className="flex flex-wrap gap-1.5">{g.tags.map((t) => <Tag key={t}>{t}</Tag>)}</div>
-            <span className="link mt-auto text-sm font-semibold">Open the guide →</span>
+            <span className="mt-auto self-start pt-1 text-sm font-semibold" style={{ color: "var(--accent)" }}>Open the guide →</span>
           </a>
         ))}
       </div>
