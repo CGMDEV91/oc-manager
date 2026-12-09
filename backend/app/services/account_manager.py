@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, ModelAlias, Notification, QuotaState, UsageEvent
 from app.models.provider import AccountStatus, ProviderKind, Tier
+from app.providers.compat import CATALOG
 from app.providers.registry import get_adapter
 from app.security.crypto import CredentialCipher, last4
 from app.services import model_names
@@ -26,9 +27,20 @@ OPENROUTER_NOTICE_TEXT = (
     "section 7). Confirm that this account has a different legitimate owner or purpose from your other OpenRouter "
     "accounts (e.g. personal vs work)."
 )
+COMPAT_NOTICE_VERSION = "compat-free-2026-12-09-en"
+
+
+def compat_notice(name: str, terms_url: str) -> str:
+    return (f"{name} gives a free tier for your own use, and its terms apply to this account ({terms_url}). We cannot tell "
+            "whether two keys share one quota, so each is treated as its own account. Confirm that this account has "
+            "its own legitimate owner or purpose, different from your other accounts: do not open accounts to get "
+            "around a limit.")
+
+
 # Providers whose accounts have a free tier, with the notice a free account must accept.
 FREE_TIER_NOTICES = {ProviderKind.gemini: (LEGAL_NOTICE_VERSION, LEGAL_NOTICE_TEXT),
-                     ProviderKind.openrouter: (OPENROUTER_NOTICE_VERSION, OPENROUTER_NOTICE_TEXT)}
+                     ProviderKind.openrouter: (OPENROUTER_NOTICE_VERSION, OPENROUTER_NOTICE_TEXT),
+                     **{ProviderKind(e.id): (COMPAT_NOTICE_VERSION, compat_notice(e.name, e.terms_url)) for e in CATALOG.values()}}
 
 
 class AccountError(Exception):

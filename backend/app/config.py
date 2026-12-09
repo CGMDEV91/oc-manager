@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     anthropic_base_url: str = "https://api.anthropic.com/v1"
     openai_base_url: str = "https://api.openai.com/v1"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    compat_base_urls: dict[str, str] = Field(default_factory=dict)   # id -> URL, for tests (see providers/compat.py)
     # Public model catalogue OpenCode itself uses; only read for context/output limits the provider does not report.
     models_catalog_url: str = "https://models.dev/api.json"
     # Official MCP Registry, read only when the Store page is used.

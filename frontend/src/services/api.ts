@@ -84,7 +84,13 @@ export const PROVIDERS = [
   { id: 'anthropic', label: 'Claude (Anthropic API key)', section: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys' },
   { id: 'openai', label: 'OpenAI / Codex (API key)', section: 'OpenAI (Codex)', keyUrl: 'https://platform.openai.com/api-keys' },
   { id: 'openrouter', label: 'OpenRouter (API key)', section: 'OpenRouter / OpenRouter Free', keyUrl: 'https://openrouter.ai/settings/keys' },
+  { id: 'groq', label: 'Groq (API key)', section: 'Groq', keyUrl: 'https://console.groq.com/keys' },
+  { id: 'cerebras', label: 'Cerebras (API key)', section: 'Cerebras', keyUrl: 'https://cloud.cerebras.ai/platform' },
+  { id: 'mistral', label: 'Mistral (API key)', section: 'Mistral', keyUrl: 'https://console.mistral.ai/api-keys' },
+  { id: 'nvidia', label: 'NVIDIA NIM (API key)', section: 'NVIDIA NIM', keyUrl: 'https://build.nvidia.com/settings/api-keys' },
 ] as const
+/** Providers with an OpenAI-compatible API and a free tier (providers/compat.py on the server). */
+export const COMPAT_PROVIDERS: string[] = ['groq', 'cerebras', 'mistral', 'nvidia']
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 export const providerLabel = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id
 

@@ -4,7 +4,7 @@
 
 # OpenCode Manager
 
-**Use every Gemini, Claude, OpenAI (Codex) and OpenRouter API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
+**Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral and NVIDIA API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
 <sub>OC Manager is an independent project. It is not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI or OpenRouter.</sub>
 
@@ -108,12 +108,13 @@ You can run the installer again at any time (`oc-manager setup`): to enable the 
 </details>
 
 <details>
-<summary><b>Getting API keys</b> (Gemini, Claude, OpenAI, OpenRouter)</summary>
+<summary><b>Getting API keys</b> (Gemini, Claude, OpenAI, OpenRouter, Groq, Cerebras, Mistral, NVIDIA)</summary>
 
 - **Gemini:** [Google AI Studio → API keys](https://aistudio.google.com/apikey) → **Create API key**, and note its **project ID**. Quota belongs to the **project**, not the key: each account should come from a different project you legitimately own.
 - **Claude:** [console.anthropic.com](https://console.anthropic.com) API keys.
 - **OpenAI (Codex):** [platform.openai.com](https://platform.openai.com) API keys.
 - **OpenRouter:** [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
+- **Groq, Cerebras, Mistral, NVIDIA NIM:** each has a step-by-step page under **Guides** with its key page, its current free limits and its terms. They give no limit numbers here: free limits change, so read the provider's page, and set a limit by hand if you want a bar.
 
 Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** can't be used here: their terms only allow the vendors' own apps.
 
@@ -177,7 +178,7 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Apps** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
 | **Store** | Tabs **Store** and **Installed**: agents, skills and MCP servers, and your [own bundles](#-own-bundles). |
 | **Logs** | Tabs **Events** (limits, recoveries, rejected keys...) and **Failed requests**. |
-| **Guides** | Start for free: create a Google AI Studio or OpenRouter account, get the API key and add it. Also linked from the Overview. |
+| **Guides** | Start for free: a card per provider (Gemini, OpenRouter, Groq, Cerebras, Mistral, NVIDIA) with the steps to create the account, get the API key and add it. Also linked from the Overview. |
 | **Settings** | Tabs **General** (OpenCode sync, notifications, backups) and **Remote**. |
 
 A clickable breadcrumb in the header shows where you are (`Overview › Accounts › Models`). Old links such as `#models` or `#guides` still work.
@@ -576,6 +577,7 @@ Because that would be rotating accounts to get around a quota, which this projec
 - **Google Gemini** (AI Studio keys, free or paid) → section *Free Accounts*.
 - **Claude** (Anthropic API keys) → section *Claude*.
 - **OpenAI, including Codex** (API keys) → section *OpenAI (Codex)*.
+- **Groq, Cerebras, Mistral, NVIDIA NIM** (OpenAI-compatible, free or paid keys) → one section each. They do not say whose quota a key is, so every key counts as its own account: add only keys of accounts you really own.
 - **OpenRouter** → free models in *OpenRouter Free*, paid ones in *OpenRouter*. OpenRouter counts limits per user, so a second key of the same user is refused.
 
 </details>

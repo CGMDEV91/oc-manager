@@ -6,7 +6,7 @@ import { Select } from '../components/select'
 import { Banner, Card, Empty, ErrorBox, Field, fmtNum, fmtTime, Page, Status } from '../components/ui'
 import { Avatar } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
-import { api, PROVIDERS, providerLabel, type Account, type Alias, type Limit, type ProviderId, type ProviderModel } from '../services/api'
+import { api, COMPAT_PROVIDERS, PROVIDERS, providerLabel, type Account, type Alias, type Limit, type ProviderId, type ProviderModel } from '../services/api'
 
 const PROJECT_RE = /^(projects\/)?([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/
 
@@ -139,7 +139,7 @@ const choices = (picked: Record<string, Pick>, prefix: string) => Object.entries
 }))
 
 const REMOVE_WARNING = 'are removed from OpenCode and their usage history, errors and limits are deleted. This cannot be undone.'
-const TIER_PROVIDERS: string[] = ['gemini', 'openrouter']
+const TIER_PROVIDERS: string[] = ['gemini', 'openrouter', ...COMPAT_PROVIDERS]
 
 function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
   account: Account | null; aliases: Alias[]; notices: Record<string, string>; onDone: (msg?: string) => void; onAddModels: () => void
@@ -157,6 +157,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v })
   const gemini = f.provider === 'gemini'
   const openrouter = f.provider === 'openrouter'
+  const compat = COMPAT_PROVIDERS.includes(f.provider)
   const hasTier = TIER_PROVIDERS.includes(f.provider)
   const provider = PROVIDERS.find((p) => p.id === f.provider)!
   const badProject = gemini && f.project_id !== '' && !PROJECT_RE.test(f.project_id.trim())
@@ -234,6 +235,11 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
                 options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid (credits)' }]} />
             </Field>
           </>
+        ) : compat ? (
+          <Field label="Tier" hint={`Free uses ${provider.label.replace(' (API key)', '')}'s free tier, for your own use and within its terms. Which models are free is on its page: use Test to see if one is refused. Paid is billed by the provider.`}>
+            <Select label="Tier" value={f.tier} onChange={(v) => set('tier', v)}
+              options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
+          </Field>
         ) : gemini ? (
           <>
             <Field label="Google Cloud project_id" hint={badProject ? '✕ Not a valid project ID or number' : '“Project” column in aistudio.google.com/apikey. Quota is enforced per project.'}>
@@ -259,7 +265,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
             </div>
-            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && f.tier === 'free'} provider={f.provider} />}
+            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && !compat && f.tier === 'free'} provider={f.provider} />}
             {models && <ModelSummary existing={[]} adding={choices(picked, f.display_name).map((c) => c.display_name)} />}
           </div>
         )}
@@ -400,7 +406,7 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={loadError} />
         {!data && !loadError && <p className="muted">Loading the models of this key...</p>}
-        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && TIER_PROVIDERS.includes(account.provider)}
+        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && TIER_PROVIDERS.includes(account.provider) && !COMPAT_PROVIDERS.includes(account.provider)}
           removing={removing} setRemoving={(ids) => { setRemoving(ids); setResult(null) }} provider={account.provider} />}
         <ModelSummary existing={aliases.filter((a) => a.enabled).map((a) => a.display_name)} adding={list.map((c) => c.display_name)} removing={dropping.map((a) => a.display_name)} />
         <ErrorBox error={error} />
@@ -449,7 +455,7 @@ export default function Accounts() {
   const selected = data?.find((a) => a.id === quotaFor)
 
   return (
-    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI and OpenRouter API keys. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
+    <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI, OpenRouter, Groq, Cerebras, Mistral and NVIDIA API keys. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
       actions={<button className="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} />Add account</button>}>
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />

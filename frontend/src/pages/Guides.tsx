@@ -26,7 +26,7 @@ const inApp = (provider: string, fields: ReactNode, section: string) => [
   ['Use them', <>Restart OpenCode and choose a model with <b>/models</b>: they are under <b>{section}</b>. Claude Code can use them too, from the <a className="link" href="#claude">Claude Code</a> page (experimental).</>],
 ] as [string, ReactNode][]
 
-type Guide = { id: string; title: string; tagline: string; tags: string[]; steps: [string, ReactNode][]; intro: string }
+type Guide = { id: string; title: string; tagline: string; tags: string[]; steps: [string, ReactNode][]; intro: string; links?: [string, string][] }
 
 const GUIDES: Guide[] = [
   {
@@ -49,6 +49,29 @@ const GUIDES: Guide[] = [
   },
 ]
 
+/** A free-tier provider with an OpenAI-compatible API: the same steps, only the addresses and the note change. */
+const compat = (id: string, title: string, label: string, section: string, o: { signup: string; keys: string; note: string; limits: string; terms: string; tagline: string }): Guide => ({
+  id, title, tagline: o.tagline, tags: ['Free tier', 'OpenAI-compatible'],
+  intro: `${o.note} Free limits change without notice: read the current ones on the provider's page before relying on them.`,
+  links: [['Current free limits', o.limits], ['Terms of use', o.terms]],
+  steps: [
+    ['Create the account', <>Sign up at {ext(o.signup, new URL(o.signup).host)}. The provider may ask you to verify your email or a phone number.</>],
+    ['Get the API key', <>Open {ext(o.keys, new URL(o.keys).host + new URL(o.keys).pathname)}, create a key, give it a name and copy it: it is usually shown only once.</>],
+    ...inApp(label, <>Leave <b>Tier</b> on <b>Free</b>. If a model is refused, the provider does not include it in the free tier: remove it.</>, section),
+  ],
+})
+
+GUIDES.push(
+  compat('groq', 'Groq', 'Groq (API key)', 'Groq', { tagline: 'Very fast open models on a free plan.', signup: 'https://console.groq.com/login', keys: 'https://console.groq.com/keys',
+    note: 'A free plan with rate limits per model.', limits: 'https://console.groq.com/docs/rate-limits', terms: 'https://groq.com/terms-of-use' }),
+  compat('cerebras', 'Cerebras', 'Cerebras (API key)', 'Cerebras', { tagline: 'Fast open models on a free tier.', signup: 'https://cloud.cerebras.ai', keys: 'https://cloud.cerebras.ai/platform',
+    note: 'A free tier with rate limits.', limits: 'https://inference-docs.cerebras.ai/support/rate-limits', terms: 'https://www.cerebras.ai/terms-of-service' }),
+  compat('mistral', 'Mistral', 'Mistral (API key)', 'Mistral', { tagline: 'Mistral and Codestral models on a free plan.', signup: 'https://console.mistral.ai', keys: 'https://console.mistral.ai/api-keys',
+    note: 'A free plan with rate limits; it may ask to verify a phone number.', limits: 'https://docs.mistral.ai/deployment/laplateforme/tier/', terms: 'https://mistral.ai/terms' }),
+  compat('nvidia', 'NVIDIA NIM', 'NVIDIA NIM (API key)', 'NVIDIA NIM', { tagline: 'Many open models hosted by NVIDIA for development.', signup: 'https://build.nvidia.com', keys: 'https://build.nvidia.com/settings/api-keys',
+    note: 'Free access for development and prototyping; it may ask to verify a phone number.', limits: 'https://build.nvidia.com/docs', terms: 'https://www.nvidia.com/en-us/about-nvidia/terms-of-service/' }),
+)
+
 const Tag = ({ children }: { children: ReactNode }) => <span className="chip">{children}</span>
 
 const guideFromHash = () => location.hash.slice(1).split('/')[1] ?? ''
@@ -58,6 +81,7 @@ function GuideDetail({ guide }: { guide: Guide }) {
   return (
     <Page title={guide.title} subtitle={guide.tagline} actions={<a className="btn" href="#guides"><Icon name="collapse" size={14} />All guides</a>}>
       <Card title={`${guide.steps.length} steps`} subtitle={guide.intro} action={<span className="flex gap-1.5">{guide.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span>}>
+        {guide.links && <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">{guide.links.map(([text, href]) => <span key={text}>{ext(href, text)}</span>)}</p>}
         <Steps items={guide.steps} />
       </Card>
       <Card title="Next">
@@ -98,7 +122,7 @@ export default function Guides() {
       </div>
       <Card title="Before you start">
         <ul className="muted list-disc space-y-1 pl-5 text-sm">
-          <li>Both providers have free models. You only need an email or a Google account, no card.</li>
+          <li>Each provider has its own free tier, with its own sign-up. Check what it asks for (an email, a Google account, sometimes a phone number).</li>
           <li>On free tiers the provider may use what you send to improve its models. Check its terms, and keep secrets out of what you ask.</li>
           <li>Free tiers have limits per day and per minute. The Overview shows how much is left, and OpenCode moves on when one is used up.</li>
           <li>Each account must have its own legitimate owner or purpose. Do not create extra accounts to get around a limit.</li>

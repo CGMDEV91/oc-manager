@@ -11,6 +11,7 @@ from app.services.passthrough import anthropic_error
 anthropic_router = APIRouter(prefix="/anthropic/v1", tags=["anthropic"], dependencies=[Depends(require_proxy_token)])
 openai_router = APIRouter(prefix="/openai/v1", tags=["openai-native"], dependencies=[Depends(require_proxy_token)])
 openrouter_router = APIRouter(prefix="/openrouter/v1", tags=["openrouter"], dependencies=[Depends(require_proxy_token)])
+compat_router = APIRouter(prefix="/p/{provider}/v1", tags=["free-providers"], dependencies=[Depends(require_proxy_token)])
 
 
 async def _json(request: Request) -> dict | None:
@@ -85,3 +86,14 @@ async def openrouter_chat(request: Request):
     if body is None or not isinstance(body.get("messages"), list):
         return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
     return await request.app.state.passthrough.handle("openrouter", "chat", body, {}, clients.detect(request.headers))
+
+
+@compat_router.post("/chat/completions")
+async def compat_chat(provider: str, request: Request):
+    from app.providers.compat import CATALOG
+    if provider not in CATALOG:
+        return openai_error(404, f"Unknown provider '{provider}'.", "invalid_request_error", "unknown_provider")
+    body = await _json(request)
+    if body is None or not isinstance(body.get("messages"), list):
+        return openai_error(400, "'model' and 'messages' are required", "invalid_request_error", "invalid_request")
+    return await request.app.state.passthrough.handle(provider, "chat", body, {}, clients.detect(request.headers))

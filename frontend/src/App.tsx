@@ -107,7 +107,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
         {!collapsed && (
           <div className="rounded-xl border border-[var(--border)] p-3 text-xs [@media(max-height:760px)]:hidden" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent)' }}>
             <div className="mb-1 flex items-center gap-1.5 font-semibold"><Icon name="shield" size={14} /> You stay in control</div>
-            <div className="muted">Accounts only switch if you turn it on in Settings, and never to a paid one. Otherwise pick another model when one hits a limit.</div>
+            <div className="muted">Accounts only switch if you turn it on in Settings, and never onto a paid account. Otherwise pick another model when one hits a limit.</div>
           </div>
         )}
         <div className={`flex items-center gap-2 rounded-xl p-1.5 ${collapsed ? 'flex-col' : ''}`}>

@@ -14,6 +14,19 @@ describe('guides', () => {
     expect(screen.queryByText('Create the account')).toBeNull()
   })
 
+  it('has a guide for each free-tier provider, with its limits and terms pages to read', () => {
+    location.hash = '#guides'
+    render(<Guides />)
+    for (const name of ['Groq', 'Cerebras', 'Mistral', 'NVIDIA NIM']) expect(screen.getByRole('link', { name: `${name}: open the guide` })).toBeTruthy()
+    cleanup()
+    location.hash = '#guides/groq'
+    render(<Guides />)
+    expect(screen.getByRole('link', { name: 'Current free limits' }).getAttribute('href')).toContain('groq.com')
+    expect(screen.getByRole('link', { name: 'Terms of use' })).toBeTruthy()
+    expect(screen.getByText(/Choose/).textContent).toContain('Groq (API key)')
+    expect(screen.getByText(/Free limits change without notice/)).toBeTruthy()
+  })
+
   it('opens the steps of one guide, with a way back', () => {
     location.hash = '#guides/openrouter'
     render(<Guides />)

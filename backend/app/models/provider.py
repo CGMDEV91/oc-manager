@@ -6,6 +6,11 @@ class ProviderKind(str, enum.Enum):
     anthropic = "anthropic"   # Claude, Messages API with an API key (ADR-023)
     openai = "openai"         # OpenAI / Codex, Responses API with an API key (ADR-023)
     openrouter = "openrouter" # OpenRouter, Chat Completions with an API key (ADR-024)
+    # Free-tier providers with an OpenAI-compatible Chat Completions API, described in providers/compat.py (0.13.0).
+    groq = "groq"
+    cerebras = "cerebras"
+    mistral = "mistral"
+    nvidia = "nvidia"
     # cerebras = "cerebras"  # ADR-010: interface only, not implemented
 
 

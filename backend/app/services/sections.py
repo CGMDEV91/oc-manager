@@ -29,6 +29,10 @@ def section_for(settings: Settings, provider: ProviderKind | str, upstream_model
                            "@opencode/ai/providers/openai-compatible")
         return Section("fam-openrouter", "OpenRouter", "/openrouter/v1", "@ai-sdk/openai-compatible",
                        "@opencode/ai/providers/openai-compatible")
+    from app.providers.compat import CATALOG
+    if provider.value in CATALOG:   # one section and one route per catalog provider
+        return Section(f"fam-{provider.value}", CATALOG[provider.value].name, f"/p/{provider.value}/v1",
+                       "@ai-sdk/openai-compatible", "@opencode/ai/providers/openai-compatible")
     if provider == ProviderKind.anthropic:
         return Section("fam-claude", "Claude", "/anthropic/v1", "@ai-sdk/anthropic", "@opencode/ai/providers/anthropic")
     if provider == ProviderKind.openai:
