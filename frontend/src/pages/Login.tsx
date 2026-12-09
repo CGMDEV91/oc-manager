@@ -28,7 +28,7 @@ export default function Login({ setupRequired, onLogin, remote = false }: { setu
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo size={52} />
           <div>
-            <h1 className="gradient-text text-[26px] font-semibold tracking-tight">OpenCode Harbor</h1>
+            <h1 className="text-[26px] font-semibold tracking-tight">OpenCode Harbor</h1>
             <p className="muted text-[13px]">Your AI accounts as models in OpenCode</p>
           </div>
         </div>
