@@ -132,9 +132,9 @@ export default function Summary() {
       actions={<><a href="#guides" className="btn"><Icon name="info" size={14} /> Guides</a><a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a></>}>
       <ErrorBox error={live.error ?? stats.error} />
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        <StatTile label="Requests today" value={requests} icon="bolt" hint="all apps" spark={<Sparkline id="req" values={perDay('requests')} />} />
-        <StatTile label="Tokens today" value={tokens} icon="usage" hint="all apps" spark={<Sparkline id="tok" values={perDay('tokens')} color="var(--accent-2)" />} />
-        <StatTile href={errorsHref()} label="Errors today" value={t?.errors ?? 0} icon="alert" hint="through OC Manager" spark={<Sparkline id="err" values={perDay('errors')} color="var(--series-2)" />} />
+        <StatTile label="Requests" value={requests} icon="bolt" hint="today, all apps" spark={<Sparkline id="req" values={perDay('requests')} />} />
+        <StatTile label="Tokens" value={tokens} icon="usage" hint="today, all apps" spark={<Sparkline id="tok" values={perDay('tokens')} color="var(--accent-2)" />} />
+        <StatTile href={errorsHref()} label="Errors" value={t?.errors ?? 0} icon="alert" hint="today, OC Manager" spark={<Sparkline id="err" values={perDay('errors')} color="var(--series-2)" />} />
       </div>
       {trouble.length > 0 && (
         <div className="card flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm" role="status" style={{ borderColor: 'color-mix(in srgb, var(--warn) 50%, transparent)' }}>

@@ -20,7 +20,7 @@
   <img alt="Keys encrypted" src="https://img.shields.io/badge/API%20keys-encrypted%20at%20rest-22c55e?style=flat-square">
 </p>
 
-<img src="docs/images/overview.png" alt="Dashboard overview with Gemini, OpenRouter and Claude demo accounts, last used first" width="900">
+<img src="docs/images/overview.png" alt="Overview: Claude Code and Codex plan limits, then one row per OpenCode account with its quota, last used first" width="900">
 
 <sub>Screenshots use made-up demo data.</sub>
 

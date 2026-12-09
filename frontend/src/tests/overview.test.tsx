@@ -44,8 +44,8 @@ describe('the overview covers every app', () => {
     // 10 proxied + 4 + 2 + 1 turns; 1500 proxied + 23000 + 7000 + 600 tokens (the exact figure is the tile's title).
     expect(screen.getByTitle('17')).toBeTruthy()
     expect(screen.getByTitle('32,100')).toBeTruthy()
-    expect(screen.getAllByText('all apps').length).toBe(2)
-    expect(screen.getByText('through OC Manager')).toBeTruthy()   // errors are only the proxy's
+    expect(screen.getAllByText('today, all apps').length).toBe(2)
+    expect(screen.getByText('today, OC Manager')).toBeTruthy()   // errors are only the proxy's
   })
 
   it('shows Claude Code and Codex with their plan windows and the models used today', async () => {

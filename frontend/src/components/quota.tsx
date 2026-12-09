@@ -88,7 +88,8 @@ const SHORT: Record<LiveWindow['dimension'], string> = { rpm: 'per minute', tpm:
 export function CompactMeter({ a, w, resetsAt }: { a: LiveAccount; w: W; resetsAt: string }) {
   const blockedUntil = w.blocked_until ?? a.recovery_at
   if (w.limit === null && !blockedUntil) {
-    return <div className="text-xs"><b className="num">{fmtNum(w.used)}</b> <span className="muted">{w.dimension === 'rpd' ? 'requests today' : DIM_LABEL[w.dimension].toLowerCase()}</span></div>
+    // The count of one model would disagree with the account's total on the same row, so only say what is missing.
+    return <div className="muted text-xs" title="The provider has not reported a limit for this account, so there is no percentage to show.">Limit not reported by the provider</div>
   }
   const p = Math.min(100, Math.max(0, w.percent ?? (blockedUntil ? 100 : 0)))
   const color = blockedUntil || p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
