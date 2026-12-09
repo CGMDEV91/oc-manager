@@ -33,9 +33,9 @@ function Row({ a, onUse }: { a: Alias; onUse: (enabled: boolean) => void }) {
 }
 
 const LAUNCHERS = [
-  { value: 'windows', label: '🖥️ Desktop shortcut on Windows' },
-  { value: 'terminal', label: '⌨️ CLI: command for a Windows terminal' },
   { value: 'linux', label: '⌨️ CLI: command for a Linux or WSL terminal' },
+  { value: 'terminal', label: '⌨️ CLI: command for a Windows terminal' },
+  { value: 'windows', label: '🖥️ Desktop shortcut on Windows' },
   { value: 'skill', label: '💬 Ask another model from your normal Claude' },
 ] as const
 type Launcher = typeof LAUNCHERS[number]['value']
