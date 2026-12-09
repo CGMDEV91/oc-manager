@@ -177,7 +177,8 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Apps** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
 | **Store** | Tabs **Store** and **Installed**: agents, skills and MCP servers, and your [own bundles](#-own-bundles). |
 | **Logs** | Tabs **Events** (limits, recoveries, rejected keys...) and **Failed requests**. |
-| **Settings** | Tabs **General** (OpenCode sync, notifications, backups), **Remote** and **Guides** (start for free with a Google AI Studio or OpenRouter key). |
+| **Guides** | Start for free: create a Google AI Studio or OpenRouter account, get the API key and add it. Also linked from the Overview. |
+| **Settings** | Tabs **General** (OpenCode sync, notifications, backups) and **Remote**. |
 
 A clickable breadcrumb in the header shows where you are (`Overview › Accounts › Models`). Old links such as `#models` or `#guides` still work.
 

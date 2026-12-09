@@ -137,7 +137,7 @@ describe('dashboard', () => {
     cleanup()
     routes['/api/usage/live'] = live
     go('settings')
-    expect((await screen.findByRole('link', { name: 'Guides' })).getAttribute('href')).toBe('#guides')
+    expect((await screen.findByRole('link', { name: 'Guides' })).getAttribute('href')).toBe('#guides')   // in the menu
   })
 
   it('lists one row per account and a summary per model on the usage page', async () => {

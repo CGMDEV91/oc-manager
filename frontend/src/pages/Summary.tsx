@@ -129,7 +129,7 @@ export default function Summary() {
 
   return (
     <Page title="Overview" help={HELP.overview} subtitle={live.data ? 'Everything used today, by app. Open one for its history in Usage.' : 'Loading...'}
-      actions={<a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a>}>
+      actions={<><a href="#guides" className="btn"><Icon name="info" size={14} /> Guides</a><a href="#usage" className="btn">Detailed usage <Icon name="expand" size={14} /></a></>}>
       <ErrorBox error={live.error ?? stats.error} />
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         <StatTile label="Requests today" value={requests} icon="bolt" hint="all apps" spark={<Sparkline id="req" values={perDay('requests')} />} />

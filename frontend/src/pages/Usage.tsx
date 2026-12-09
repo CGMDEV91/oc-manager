@@ -143,11 +143,13 @@ function AccountTable({ accounts, period, app, daily }: { accounts: LiveAccount[
       <tbody>{rows.map(({ a, t, used, also }) => (
         <tr key={a.id}>
           <td>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="whitespace-nowrap font-semibold">{a.display_name}</span>
-              {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
-              <Status value={a.enabled ? a.status : 'disabled'} />
-              <AlsoChip app={other} t={also} />
+            <div className="min-w-0">
+              <div className="whitespace-nowrap font-semibold">{a.display_name}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <Status value={a.enabled ? a.status : 'disabled'} />
+                {a.provider === 'anthropic' && <span className="chip flex-none" title="A Claude API account added to OC Manager, not your Claude app">Claude account</span>}
+                <AlsoChip app={other} t={also} />
+              </div>
             </div>
           </td>
           <td>
@@ -235,9 +237,10 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" aria-label="What the labels mean">
-        <span className="flex items-center gap-2"><SourceChip source="ocm" /><span className="muted">accounts you added, through OC Manager</span></span>
-        {ownProviders && app !== 'claude-code' && <span className="flex items-center gap-2"><SourceChip source="opencode-provider" /><span className="muted">OpenCode's own models</span></span>}
-        {app !== 'opencode' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
+        {app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="ocm" /><span className="muted">accounts you added, through OC Manager</span></span>}
+        {ownProviders && app !== 'claude-code' && app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="opencode-provider" /><span className="muted">OpenCode's own models</span></span>}
+        {app !== 'opencode' && app !== 'codex' && <span className="flex items-center gap-2"><SourceChip source="claude-app" /><span className="muted">your Claude subscription, outside OC Manager</span></span>}
+        {(app === 'all' || app === 'codex') && <span className="flex items-center gap-2"><SourceChip source="codex-app" /><span className="muted">your ChatGPT plan, outside OC Manager</span></span>}
       </div>
       {app === 'all' && (
         <div className="card flex flex-wrap items-center gap-x-8 gap-y-2 text-sm" aria-label="Summary">
@@ -247,7 +250,7 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
           <span><span className="muted">Codex: </span><b>{codexPlan ? planShort(codexPlan) : 'limits not reported yet'}</b></span>
         </div>
       )}
-      {app !== 'claude-code' && (
+      {app !== 'claude-code' && app !== 'codex' && (
         <section aria-label="OpenCode" className="space-y-5">
           <SectionTitle app="opencode" title="OpenCode">What OpenCode used: your OC Manager accounts, and its own providers</SectionTitle>
           <Tiles t={pick(live, period, 'opencode')} hint={label} />

@@ -17,7 +17,8 @@ export const GROUPS: Group[] = [
   { id: 'apps', label: 'Apps', icon: 'bolt', badge: 'Experimental', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },
   { id: 'store', label: 'Store', icon: 'store', pages: [{ key: 'store', tab: 'Store' }, { key: 'installed', tab: 'Installed' }] },
   { id: 'logs', label: 'Logs', icon: 'logs', pages: [{ key: 'notifications', tab: 'Events' }, { key: 'errors', tab: 'Failed requests' }] },
-  { id: 'settings', label: 'Settings', icon: 'settings', pages: [{ key: 'settings', tab: 'General' }, { key: 'remote', tab: 'Remote' }, { key: 'guides', tab: 'Guides' }] },
+  { id: 'guides', label: 'Guides', icon: 'info', pages: [{ key: 'guides', tab: 'Guides' }] },
+  { id: 'settings', label: 'Settings', icon: 'settings', pages: [{ key: 'settings', tab: 'General' }, { key: 'remote', tab: 'Remote' }] },
 ]
 
 export const PAGE_KEYS = GROUPS.flatMap((g) => g.pages.map((p) => p.key))

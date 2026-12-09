@@ -5,7 +5,7 @@
 ## 0.11.0 - A clearer dashboard, and Codex
 
 - Overview rewritten: one thin row per OpenCode account (provider, quota bar, today, last used), no models or big tiles. It now covers every app: requests and tokens add up OpenCode, Claude Code and Codex, and your Claude Code and Codex plan limits have their own blocks. Blocks and accounts go last used first, and a "Needs attention" strip shows only when something is wrong.
-- Menu grouped into 8 entries with tabs (Accounts: Accounts and Models; Apps: Claude Code and Codex; Store: Store and Installed; Logs: Events and Failed requests; Settings: General, Remote and Guides). Old links still work.
+- Menu grouped with tabs (Accounts: Accounts and Models; Apps: Claude Code and Codex; Store: Store and Installed; Logs: Events and Failed requests; Settings: General and Remote). Guides keeps its own entry before Settings and has a button on the Overview. Usage filtered by Codex shows only Codex. Old links still work.
 - Clickable breadcrumb in the header (`Overview › Usage › account`).
 - Codex on your ChatGPT plan: `oc-manager codex office install` shows your Codex in the Office, its tokens in Usage and your 5-hour and weekly limits. Opt-in, numbers only. New Apps > Codex tab.
 

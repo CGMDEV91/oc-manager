@@ -12,15 +12,15 @@ describe('grouped menu', () => {
     for (const key of ['summary', 'office', 'accounts', 'models', 'usage', 'claude', 'codex', 'store', 'installed', 'remote', 'settings', 'guides', 'notifications', 'errors']) {
       expect(PAGE_KEYS, key).toContain(key)
     }
-    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Settings'])
+    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Guides', 'Settings'])
     expect([groupOf('models').label, groupOf('installed').label, groupOf('remote').label, groupOf('guides').label, groupOf('errors').label, groupOf('codex').label])
-      .toEqual(['Accounts', 'Store', 'Settings', 'Settings', 'Logs', 'Apps'])
+      .toEqual(['Accounts', 'Store', 'Settings', 'Guides', 'Logs', 'Apps'])
   })
 
   it('Remote is not offered from outside', () => {
     const settings = groupOf('settings')
-    expect(visiblePages(settings, false).map((p) => p.key)).toEqual(['settings', 'remote', 'guides'])
-    expect(visiblePages(settings, true).map((p) => p.key)).toEqual(['settings', 'guides'])
+    expect(visiblePages(settings, false).map((p) => p.key)).toEqual(['settings', 'remote'])
+    expect(visiblePages(settings, true).map((p) => p.key)).toEqual(['settings'])
   })
 })
 
@@ -55,7 +55,7 @@ describe('in the app', () => {
     render(<App />)
     const menu = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(menu).getAllByRole('link').map((a) => a.textContent?.replace(/\d+|Experimental/g, '').trim()))
-      .toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Settings'])
+      .toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Guides', 'Settings'])
     expect(within(menu).getByRole('link', { name: 'Accounts' }).getAttribute('aria-current')).toBe('page')   // Models lives under it
     const tabs = screen.getByRole('navigation', { name: 'Accounts sections' })
     expect(within(tabs).getByRole('link', { name: 'Models' }).getAttribute('aria-current')).toBe('page')
