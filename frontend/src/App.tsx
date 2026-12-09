@@ -91,9 +91,13 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
             return (
               <a key={g.id} href={`#${pages[0].key}`} onClick={onNavigate} aria-current={here ? 'page' : undefined}
                 className="nav-item" title={collapsed ? g.label : undefined}>
-                <Icon name={g.icon} />
-                {!collapsed && <span className="flex-1 whitespace-nowrap">{g.label}</span>}
-                {!collapsed && g.badge && <span className="pill-experimental">{g.badge}</span>}
+                <Icon name={g.icon} className="flex-none" />
+                {!collapsed && (
+                  <span className="flex min-w-0 flex-1 flex-col items-start leading-tight">
+                    <span className="whitespace-nowrap">{g.label}</span>
+                    {g.badge && <span className="pill-experimental mt-0.5">{g.badge}</span>}
+                  </span>
+                )}
                 {g.id === 'logs' && unread > 0 && (
                   <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
                     style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
