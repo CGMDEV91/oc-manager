@@ -31,11 +31,17 @@ class ThoughtSignatureCache:
 
     def get(self, account_id: int, tool_call_id: str) -> dict | None:
         with self._lock:
-            item = self._data.get((account_id, tool_call_id))
+            key = (account_id, tool_call_id)
+            item = self._data.get(key)
+            if not item:
+                # The call may have been answered by another of the person's accounts (the jump to another free account
+                # in a conversation that has already used tools): a call ID is unique, so any account's entry is it.
+                key, item = next((k, v) for k, v in reversed(self._data.items()) if k[1] == tool_call_id) \
+                    if any(k[1] == tool_call_id for k in self._data) else (None, None)
             if not item:
                 return None
             if time.monotonic() - item[0] > self._ttl:
-                del self._data[(account_id, tool_call_id)]
+                del self._data[key]
                 return None
             return item[1]
 

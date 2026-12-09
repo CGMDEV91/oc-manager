@@ -112,3 +112,12 @@ def test_a_different_free_model_only_when_allowed(client, gemini):
     turn(client, others=True)
     r = client.post("/v1/chat/completions", headers=PROXY, json={"model": "gemini-flash-personal", **MSG})
     assert r.status_code == 200
+
+
+def test_signatures_of_a_tool_call_follow_the_conversation_to_the_other_account():
+    from app.providers.gemini import ThoughtSignatureCache
+    cache = ThoughtSignatureCache()
+    cache.put(1, "call_abc", {"google": {"thought_signature": "sig"}})
+    assert cache.get(1, "call_abc") == {"google": {"thought_signature": "sig"}}
+    assert cache.get(2, "call_abc") == {"google": {"thought_signature": "sig"}}   # another account of the same person
+    assert cache.get(2, "call_other") is None
