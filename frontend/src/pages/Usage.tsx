@@ -116,8 +116,8 @@ export function LimitsCard({ account, resetsAt }: { account: LiveAccount; resets
 }
 
 /** One account on one row: who it is, how close it is to a limit, what it used, and a link to the details. */
-type Client = 'opencode' | 'claude-code'
-const OTHER_APP: Record<Client, Client> = { opencode: 'claude-code', 'claude-code': 'opencode' }
+type Client = 'opencode' | 'claude-code' | 'codex'
+const OTHER_APP: Record<Client, Client> = { opencode: 'claude-code', 'claude-code': 'opencode', codex: 'opencode' }
 const appLabel = (c: Client) => APPS.find((a) => a.key === c)!.label
 
 /** Marks a row the other app used too: its numbers are in that app's section. Nothing when it did not. */
@@ -233,6 +233,8 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
   const ocModels = live.models.filter((m) => m.accounts.length || pick(m, period, 'opencode').requests)
   const ccModels = live.models.filter((m) => pick(m, period, 'claude-code').requests)
   const ccAccounts = claudeAccounts(live.accounts, period)
+  const cxModels = live.models.filter((m) => pick(m, period, 'codex').requests)
+  const cxAccounts = live.accounts.filter((a) => pick(a, period, 'codex').requests > 0)
   const ownProviders = (stats?.external ?? []).some((r) => r.client === 'opencode')
   return (
     <>
@@ -292,6 +294,18 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
           <CodexPlanCard limits={codexPlan} action={<SourceChip source="codex-app" />} />
           <OutsideCard stats={stats} period={period} client="codex" source="codex-app" title="Codex on your ChatGPT plan"
             subtitle="Tokens your own Codex spent on your plan" />
+          <h3 className="flex items-center gap-2 pt-1 text-sm font-semibold">Codex through OC Manager <SourceChip source="ocm" /></h3>
+          <Tiles t={pick(live, period, 'codex')} hint={`${label}, through OC Manager`} />
+          <Card title="By account" action={<SourceChip source="ocm" />}
+            subtitle={`What Codex ran through each account you added, ${label}, and on which models. Not your ChatGPT plan.`}>
+            {cxAccounts.length === 0 ? <Empty icon="accounts">Codex ran nothing through OC Manager in this period. Point Codex at an OpenAI account you added here to see it.</Empty>
+              : <AccountTable accounts={cxAccounts} period={period} app="codex" daily={daily} />}
+          </Card>
+          {cxModels.length > 0 && (
+            <Card title="By model" subtitle={`What Codex used through OC Manager, all accounts together, ${label}`} help={HELP.byModel} action={<SourceChip source="ocm" />}>
+              <ModelTable live={live} models={cxModels} period={period} app="codex" />
+            </Card>
+          )}
         </section>
       )}
     </>

@@ -13,6 +13,8 @@ REPLY = {"id": "msg_1", "type": "message", "role": "assistant", "content": [], "
 def test_client_is_detected_from_our_header_then_the_user_agent():
     assert clients.detect({"user-agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.23"}) == "opencode"
     assert clients.detect({"user-agent": "opencode/latest/2.4.5/cli"}) == "opencode"
+    assert clients.detect({"user-agent": "codex_cli_rs/0.80.0 (Linux)"}) == "codex"
+    assert clients.detect({"x-ocm-client": "codex"}) == "codex"
     assert clients.detect({"user-agent": "claude-cli/2.1.335 (external, sdk-cli)"}) == "claude-code"
     assert clients.detect({"x-ocm-client": "claude-code", "user-agent": "node"}) == "claude-code"
     assert clients.detect({"x-ocm-client": "<script>", "user-agent": "curl/8"}) == "other"
