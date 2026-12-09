@@ -1,5 +1,6 @@
 import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
+import { AutoSwitch } from '../components/AutoSwitch'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Banner, Card, ErrorBox, Field, Page } from '../components/ui'
@@ -84,6 +85,9 @@ export default function Settings() {
               <tr><th className="w-72">HTTP status for daily/monthly limits</th><td>{data.limit_error_status_long}</td></tr>
               <tr><th className="w-72">Webhook</th><td>{data.webhook_enabled ? 'enabled' : 'disabled'}</td></tr>
             </tbody></table>
+          </Card>
+          <Card title="Free accounts" subtitle="Keep working when a free account runs out." help={HELP.autoSwitch}>
+            <AutoSwitch />
           </Card>
           <Card title="OpenCode" help={HELP.opencode}>
             <p className="muted mb-2 [overflow-wrap:anywhere] text-xs">Config file (inside the backend): {data.opencode_config_path}. Format in use: {data.effective_format} ({data.format_source}).</p>

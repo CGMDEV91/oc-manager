@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.12.0 - Jump to another free account (opt-in)
+
+- New switch in Settings → Free accounts (and on the Overview): when a free account hits a limit, is down or has its key rejected, the same request goes to the next free account of the same provider that is usable, before OpenCode sees an error. It never goes to, or leaves, a paid account, and it is off until you turn it on.
+- Same model on another free account first, then the same family, then (optional) a different free model that can do what the request needs.
+- Usage stays exact: the failed try is on the first account, the answer on the one that gave it, and the reply names it in `x-ocm-routed-via`. A stream that has started is never moved.
+- Chat requests through OC Manager from OpenCode (Gemini, OpenRouter, OpenAI); Claude accounts are paid and are not part of it.
+
 ## 0.11.0 - A clearer dashboard, and Codex
 
 - Overview rewritten: one thin row per OpenCode account (provider, quota bar, today, last used), no models or big tiles. It now covers every app: requests and tokens add up OpenCode, Claude Code and Codex, and your Claude Code and Codex plan limits have their own blocks. Blocks and accounts go last used first, and a "Needs attention" strip shows only when something is wrong.

@@ -26,6 +26,8 @@ class SettingsUpdate(BaseModel):
     office_plugin: bool | None = Field(None, description="takes effect on the next OpenCode sync")
     claude_bridge: bool | None = None
     external_usage: bool | None = Field(None, description="count the tokens of models outside this app")
+    auto_switch_free: bool | None = Field(None, description="switch to another FREE account when one is limited")
+    auto_switch_other_models: bool | None = Field(None, description="allow a different free model when no account has the same")
     log_retention: Literal["session", "7d", "30d"] | None = Field(None, description="how long Logs keeps entries")
 
     @field_validator("opencode_config_filename")
@@ -54,6 +56,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "opencode_format": stored.get("opencode_format") or "", "effective_format": fmt, "format_source": source,
             "quota_thresholds": settings.quota_thresholds, "office_plugin": settings.office_plugin,
             "claude_bridge": settings.claude_bridge, "external_usage": settings.external_usage,
+            "auto_switch_free": settings.auto_switch_free, "auto_switch_other_models": settings.auto_switch_other_models,
             "muted_kinds": stored.get("muted_kinds", []),
             "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}

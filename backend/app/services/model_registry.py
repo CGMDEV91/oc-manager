@@ -72,3 +72,36 @@ def find_alternatives(session: Session, alias: ModelAlias, needs_tools: bool = F
         candidates.append((not same_family, acc.tier != Tier.paid, not same_model, other.alias_id, other))
     candidates.sort(key=lambda c: c[:4])
     return [c[4] for c in candidates[:limit]]
+
+
+def free_candidates(session: Session, alias: ModelAlias, needs_tools: bool, has_images: bool, tried_accounts: set[int],
+                    tried_scopes: set[str], other_models: bool) -> list[ModelAlias]:
+    """Where a request can go when the free account it was meant for is limited, if the person turned switching on.
+    Only FREE accounts of the same provider, on a quota nobody tried yet, usable right now. Nothing is ever offered when
+    the requested account is paid: a paid account is neither left nor entered. The same model first, then the same
+    family, then (if allowed) any other model with what the request needs; the least recently used account first."""
+    requested = alias.account
+    if requested.tier != Tier.free:
+        return []
+    mine = family(alias.upstream_model, requested.provider)
+    ranked = []
+    for other in enabled_aliases(session):
+        acc = other.account
+        if acc.id in tried_accounts or acc.quota_scope in tried_scopes or acc.quota_scope == "unknown":
+            continue
+        if acc.tier != Tier.free or acc.provider != requested.provider:
+            continue
+        if acc.status in (AccountStatus.auth_failed, AccountStatus.disabled):
+            continue
+        if (needs_tools and not other.cap_tools) or (has_images and not other.cap_vision):
+            continue
+        same_model = other.upstream_model == alias.upstream_model
+        same_family = family(other.upstream_model, acc.provider) == mine
+        if not same_model and not same_family and not other_models:
+            continue
+        if quota_manager.active_block(session, acc.id, other.upstream_model):
+            continue
+        used = acc.last_used_at.timestamp() if acc.last_used_at else 0.0
+        ranked.append((not same_model, not same_family, used, other.alias_id, other))
+    ranked.sort(key=lambda c: c[:4])
+    return [c[4] for c in ranked]

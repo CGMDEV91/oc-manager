@@ -72,6 +72,18 @@ export const HELP = {
   quota: <p>Limits of this account per model. "provider" means the provider reported it, "configured" means you entered it. Enter a value from AI Studio to see percentages, or leave it empty to remove yours.</p>,
   addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota). Unticking a model removes it from OpenCode and deletes its usage, errors and limits; to keep them, disable it on the Models page instead.</p>,
   claude: <p>The shortcut opens Claude Code in its own terminal window (not the Claude desktop app) that uses the chosen model and your API key for it. Free models have small daily limits and may handle files and commands worse than Claude. Subscription models never go through this app.</p>,
+  autoSwitch: (
+    <>
+      <p>Free accounts have small daily limits. With this on, when a free account cannot answer (daily or per-minute limit, down, or key rejected), the same request goes to the next <b>free</b> account of the same provider that is usable right now, before anything is sent back to OpenCode.</p>
+      <ul>
+        <li><b>Never paid:</b> a paid account is neither entered nor left. Only accounts marked <b>Free</b> take part.</li>
+        <li><b>Same model first:</b> another account with the same model, then the same family, then (if you allow it) a different free model that can do what the request needs (tools, images).</li>
+        <li><b>Honest numbers:</b> the failed try stays on the first account in Usage, the answer is counted on the one that gave it, and the reply names it in <code>x-ocm-routed-via</code>.</li>
+        <li><b>Not moved mid-answer:</b> once an answer has started streaming it is not changed.</li>
+      </ul>
+      <p>Each account must be yours, with its own legitimate use: switching helps you across <i>your</i> accounts and providers, it is not a reason to open more to get around a limit. Two keys from one Google project share one quota and are never listed as two.</p>
+    </>
+  ),
   codex: (
     <>
       <p>Codex is OpenAI's coding agent. Your own Codex, signed in with ChatGPT, talks to OpenAI directly, so it never goes through this app. What you see here comes from <b>hooks</b> that Codex runs, which you add with <code>oc-manager codex office install</code> and trust once with <code>/hooks</code>.</p>

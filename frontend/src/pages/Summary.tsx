@@ -4,6 +4,7 @@ import { Sparkline } from '../components/charts'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, ErrorBox, fmtAgo, fmtCompact, fmtNum, Page, StatTile, Status } from '../components/ui'
+import { AutoSwitch } from '../components/AutoSwitch'
 import { Avatar, CompactMeter, headline } from '../components/quota'
 import { useLoad } from '../hooks/useLoad'
 import { errorsHref } from './Errors'
@@ -112,11 +113,12 @@ export default function Summary() {
               <a className="btn" href="#accounts">I have a key: add an account</a>
             </div>
           </div>
-        ) : (
+        ) : (<>
           <ul className="-mx-2 divide-y divide-[var(--border)]">
             {accs.map((a) => <AccountRow key={a.id} a={a} resetsAt={live.data!.quota_day.resets_at} models={aliases.data?.filter((m) => m.account_id === a.id && m.enabled).length ?? 0} />)}
           </ul>
-        )}
+          <div className="mt-3 border-t border-[var(--border)] pt-3"><AutoSwitch compact /></div>
+        </>)}
         {ownProviders.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
             <SourceChip source="opencode-provider" /><span className="muted text-xs">OpenCode's own models today:</span>

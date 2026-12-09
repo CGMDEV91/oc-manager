@@ -324,10 +324,11 @@ A character sheet is plain data (`Sheet` in `frontend/src/office/art/sprites.ts`
 |---|---|---|
 | ⏱ **Per minute** | A short wait while OpenCode retries the **same** model. | Nothing. |
 | 📅 **Per day / month** | Which limit, **when it refills**, and **your other models that still have quota**. | Pick one with `/models`. |
+| 🔀 **Jump is on** | Nothing: the request moved to another free account of yours. | Nothing. |
 | 🛑 **No free model left** | When the next refill is, in your time zone. | Use a paid model, or wait. |
 
 > [!IMPORTANT]
-> **The app never switches accounts for you.** Rotating keys to get around a quota goes against the spirit of the free tier. It tells you; you decide.
+> **Accounts are only switched if you turn it on.** By default the app tells you and you decide. In **Settings → Free accounts** you can let it jump to another **free** account of your own when one hits a limit: never to or from a paid one, and always shown in Usage. Keep to each provider's terms: every account must be yours.
 
 <details>
 <summary><b>When do quotas refill?</b></summary>

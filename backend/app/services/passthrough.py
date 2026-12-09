@@ -131,6 +131,12 @@ class PassThrough:
 
     async def handle(self, provider: str, api: str, body: dict, client_headers: dict, app: str | None = None) -> Response:
         """provider: 'anthropic' | 'openai' | 'openrouter'; api: 'messages' | 'responses' | 'chat'."""
+        if provider == "anthropic":   # Claude accounts are paid: nothing to switch to
+            return await self._handle_once(provider, api, body, client_headers, app)
+        return await self.proxy.failover(lambda b: self._handle_once(provider, api, b, client_headers, app), body,
+                                         _needs_tools(body), _has_images(api, body))
+
+    async def _handle_once(self, provider: str, api: str, body: dict, client_headers: dict, app: str | None = None) -> Response:
         native = to_anthropic if provider == "anthropic" else (lambda r: r)
         needs_tools = _needs_tools(body)
         t0 = time.monotonic()
