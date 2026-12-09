@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import accounts, auth, bundles, health, models, native, notifications, openai_compat, office, remote as remote_api, stats, store, usage
+from app.api import accounts, agents, auth, bundles, health, models, native, notifications, openai_compat, office, remote as remote_api, stats, store, usage
 from app.api import settings as settings_api
 from app.config import Settings, get_settings
 from app.database import init_engine, session_scope
@@ -24,7 +24,7 @@ from app.security.crypto import CredentialCipher
 from app.security.headers import SecurityHeadersMiddleware
 from app.security.rate_limit import LoginLimiter
 from app.security.redaction import register_secret
-from app.services import opencode_sync, background, notification_service, remote, retention, ui_settings
+from app.services import opencode_sync, background, notification_service, remote, retention, runners, ui_settings
 from app.services.notification_service import WebhookNotifier
 from app.services.office_hub import OfficeHub
 from app.services.anthropic_bridge import Bridge
@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.login_limiter = LoginLimiter()
         app.state.office = OfficeHub()
+        app.state.runners = runners.RunnerHub()
         app.state.office_limit = office.RateLimit()
         app.state.setting_defaults = ui_settings.defaults_from(settings)
         with session_scope() as s:
@@ -140,7 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for r in (health.router, openai_compat.router, native.anthropic_router, native.openai_router, native.openrouter_router, native.compat_router, native.autoswitch_router, accounts.router, models.router, usage.router, notifications.router,
               settings_api.router, auth.router, stats.router,
-              office.ingest_router, office.router, store.router, bundles.router, remote_api.router):
+              office.ingest_router, office.router, store.router, bundles.router, remote_api.router, agents.router, agents.ws_router):
         app.include_router(r)
     return app
 

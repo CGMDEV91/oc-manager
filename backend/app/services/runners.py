@@ -1,0 +1,238 @@
+"""Agents chat: runners on this computer (WSL, Linux or Windows) connect here over a WebSocket and run OpenCode for the
+dashboard. The connection goes from the runner to this server, never the other way, so nothing new listens.
+
+A runner only answers a closed list of operations and only inside the folders allowed in the dashboard. The browser
+reaches them through /api/agents (cookie session), locally or through Remote when the person allowed it.
+Everything runs on the event loop: no locks are needed."""
+import asyncio
+import json
+import ntpath
+import posixpath
+import secrets
+import time
+from dataclasses import dataclass, field
+
+from sqlalchemy.orm import Session
+
+from app.models import AppSetting
+from app.services.office_hub import Subscriber, sse
+
+KEY = "agents"
+PROTOCOL = 1
+OPS = ("projects", "sessions", "messages", "create", "prompt", "abort", "agents", "models", "permissions", "reply", "reload")
+REPLIES = ("once", "always", "reject")
+MAX_DIRS = 20
+MAX_DIR_LEN = 400
+MAX_FRAME = 4 * 1024 * 1024
+REQUEST_TIMEOUT_S = 30.0
+MAX_RUNNERS = 8
+# Only what the chat draws. Anything else from OpenCode stays on the runner.
+EVENT_TYPES = ("message.updated", "message.removed", "message.part.updated", "message.part.removed", "message.part.delta",
+               "session.created", "session.updated", "session.deleted", "session.status", "session.idle", "session.error",
+               "permission.asked", "permission.replied", "todo.updated")
+
+
+# ------------------------------------------------------------------ settings
+def load(db: Session, default_dirs: list[str] | None = None) -> dict:
+    row = db.get(AppSetting, KEY)
+    value = row.value if row is not None and isinstance(row.value, dict) else {}
+    dirs = value.get("allowed_dirs")
+    return {"remote": bool(value.get("remote", False)),
+            "allowed_dirs": list(dirs) if isinstance(dirs, list) else list(default_dirs or [])}
+
+
+def save(db: Session, cfg: dict) -> None:
+    row = db.get(AppSetting, KEY)
+    if row is None:
+        row = AppSetting(key=KEY, value={})
+        db.add(row)
+    row.value = {"remote": bool(cfg["remote"]), "allowed_dirs": list(cfg["allowed_dirs"])}
+    db.flush()
+
+
+def _flavour(path: str):
+    return ntpath if (len(path) > 2 and path[1] == ":") or path.startswith("\\\\") else posixpath
+
+
+def clean_dir(text: str) -> str | None:
+    """An absolute folder written the way its own computer writes it (/home/me/code or C:\\code), without '..'."""
+    text = (text or "").strip()
+    if not text or len(text) > MAX_DIR_LEN or "\x00" in text:
+        return None
+    mod = _flavour(text)
+    if not mod.isabs(text) or ".." in text.replace("\\", "/").split("/"):
+        return None
+    norm = mod.normpath(text).rstrip("\\/")
+    # A whole disk is never allowed: "/" or "C:\".
+    return None if not norm or (mod is ntpath and len(norm) <= 2) else norm
+
+
+def inside(path: str | None, allowed: list[str]) -> bool:
+    """Whether a folder is one of the allowed ones or inside one. Windows paths compare without case."""
+    if not path:
+        return False
+    mod = _flavour(path)
+    norm = mod.normpath(path)
+    for root in allowed:
+        if _flavour(root) is not mod:
+            continue
+        a, b = (norm.lower(), mod.normpath(root).lower()) if mod is ntpath else (norm, mod.normpath(root))
+        if a == b or a.startswith(b.rstrip(mod.sep) + mod.sep):
+            return True
+    return False
+
+
+# ------------------------------------------------------------------ runners
+class RunnerError(Exception):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+@dataclass
+class Runner:
+    id: str
+    machine: str
+    client: str
+    versions: dict
+    send: object                     # async callable(str)
+    since: float = field(default_factory=time.time)
+    pending: dict[int, asyncio.Future] = field(default_factory=dict)
+    counter: int = 0
+    server: bool = False             # its OpenCode server is up
+
+    def public(self) -> dict:
+        return {"id": self.id, "machine": self.machine, "client": self.client, "versions": self.versions,
+                "since": self.since, "server": self.server}
+
+
+def hello_info(frame: dict) -> dict | None:
+    """The fields of a runner's hello, or None when it is not one."""
+    if not isinstance(frame, dict) or frame.get("t") != "hello" or frame.get("v") != PROTOCOL:
+        return None
+    machine = str(frame.get("machine", ""))[:20]
+    client = str(frame.get("client", ""))[:20]
+    if machine not in ("wsl", "linux", "windows", "mac") or client not in ("opencode",):
+        return None
+    versions = frame.get("versions") if isinstance(frame.get("versions"), dict) else {}
+    return {"machine": machine, "client": client,
+            "versions": {k: str(v)[:40] for k, v in list(versions.items())[:4] if isinstance(k, str)}}
+
+
+class RunnerHub:
+    def __init__(self, timeout_s: float = REQUEST_TIMEOUT_S):
+        self.runners: dict[str, Runner] = {}
+        self.subscribers: set[Subscriber] = set()
+        self.timeout_s = timeout_s
+
+    # -- runners
+    def add(self, info: dict, send) -> Runner:
+        if len(self.runners) >= MAX_RUNNERS:
+            raise RunnerError(503, "Too many runners connected.")
+        runner = Runner(id=secrets.token_hex(4), send=send, **info)
+        self.runners[runner.id] = runner
+        self._publish("runners", {"runners": self.listing()})
+        return runner
+
+    def remove(self, runner: Runner) -> None:
+        if self.runners.get(runner.id) is runner:
+            del self.runners[runner.id]
+        for fut in runner.pending.values():
+            if not fut.done():
+                fut.set_exception(RunnerError(503, "The runner disconnected."))
+        runner.pending.clear()
+        self._publish("runners", {"runners": self.listing()})
+
+    def listing(self) -> list[dict]:
+        return [r.public() for r in self.runners.values()]
+
+    def get(self, runner_id: str) -> Runner:
+        runner = self.runners.get(runner_id)
+        if runner is None:
+            raise RunnerError(404, "That runner is not connected. Run och start on that computer.")
+        return runner
+
+    async def push_config(self, allowed_dirs: list[str]) -> None:
+        for runner in list(self.runners.values()):
+            try:
+                await runner.send(json.dumps({"t": "config", "allowed_dirs": allowed_dirs}))
+            except Exception:   # noqa: BLE001 - a dead socket is removed by its own loop
+                pass
+
+    async def request(self, runner_id: str, op: str, args: dict) -> object:
+        if op not in OPS:
+            raise RunnerError(400, "Unknown operation.")
+        runner = self.get(runner_id)
+        runner.counter += 1
+        rid = runner.counter
+        fut = asyncio.get_running_loop().create_future()
+        runner.pending[rid] = fut
+        try:
+            await runner.send(json.dumps({"t": "req", "id": rid, "op": op, "args": args}))
+            return await asyncio.wait_for(fut, self.timeout_s)
+        except asyncio.TimeoutError as exc:
+            raise RunnerError(504, "The runner did not answer in time.") from exc
+        finally:
+            runner.pending.pop(rid, None)
+
+    def receive(self, runner: Runner, raw: str) -> None:
+        """A frame from a runner: an answer, an OpenCode event or its server state. Malformed frames are ignored."""
+        if len(raw) > MAX_FRAME:
+            return
+        try:
+            frame = json.loads(raw)
+        except ValueError:
+            return
+        if not isinstance(frame, dict):
+            return
+        kind = frame.get("t")
+        if kind == "res" and isinstance(frame.get("id"), int):
+            fut = runner.pending.get(frame["id"])
+            if fut is None or fut.done():
+                return
+            if frame.get("ok"):
+                fut.set_result(frame.get("data"))
+            else:
+                status = frame.get("status") if isinstance(frame.get("status"), int) and 400 <= frame["status"] < 600 else 502
+                fut.set_exception(RunnerError(status, str(frame.get("error") or "The runner failed.")[:300]))
+        elif kind == "ev" and isinstance(frame.get("event"), dict):
+            event = frame["event"]
+            if event.get("type") in EVENT_TYPES:
+                self._publish("event", {"runner": runner.id, "directory": str(frame.get("directory") or "")[:MAX_DIR_LEN],
+                                        "event": event})
+        elif kind == "server":
+            runner.server = bool(frame.get("up"))
+            if isinstance(frame.get("versions"), dict):
+                runner.versions.update({k: str(v)[:40] for k, v in list(frame["versions"].items())[:4] if isinstance(k, str)})
+            self._publish("runners", {"runners": self.listing()})
+
+    # -- browsers
+    def _publish(self, event: str, data: dict) -> None:
+        text = sse(event, data)
+        for sub in self.subscribers:
+            if sub.overflowed:
+                continue
+            try:
+                sub.queue.put_nowait(text)
+            except asyncio.QueueFull:
+                sub.overflowed = True    # a slow reader reloads instead of getting a backlog
+
+    async def stream(self, heartbeat_s: float = 15.0, still_allowed=lambda: True):
+        sub = Subscriber()
+        self.subscribers.add(sub)
+        try:
+            yield sse("runners", {"runners": self.listing()})
+            while still_allowed():
+                if sub.overflowed:
+                    sub.overflowed = False
+                    while not sub.queue.empty():
+                        sub.queue.get_nowait()
+                    yield sse("reload", {})
+                    continue
+                try:
+                    yield await asyncio.wait_for(sub.queue.get(), heartbeat_s)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        finally:
+            self.subscribers.discard(sub)

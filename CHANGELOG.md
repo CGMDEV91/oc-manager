@@ -2,6 +2,14 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.16.0 - Agents: chat with OpenCode from the dashboard (experimental)
+
+- New **Agents** page: chat with OpenCode on your computer from the dashboard. Pick up a session you started in the terminal or the desktop app, or start a new one, with your agents and your models (Autoswitch too). Replies, tools and the permissions the agent asks for show up live.
+- It works through **Remote** too, so you can keep working from your phone or another computer. Off by default: tick **Also through Remote** in the Agents page, on the computer itself.
+- The chat only opens the **folders you allow** in that page, and their subfolders. Every permission (edit a file, run a command) is answered by you in the chat; through Remote only one at a time, never "always".
+- A small **runner** does the work on your computer: `och start` starts it, and `och runner start|stop|status` manage it. It runs its own OpenCode server, reachable only from your computer and only with a password it keeps, and connects out to the dashboard. Nothing new listens for other computers.
+- Needs OpenCode installed on the same side as `och` (WSL or Linux). A runner for OpenCode installed only on Windows, and Claude Code in the chat, come later.
+
 ## 0.15.2 - Remote connects after the rename
 
 - Fixed: after updating from OC Manager, Remote kept trying the old website and the new one answered "no OpenCode Harbor is online with that token". The old address is now replaced when the server starts too.

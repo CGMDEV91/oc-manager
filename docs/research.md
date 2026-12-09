@@ -332,3 +332,20 @@ provider, and a test backend that generated the OpenCode config.
 - **[docs]** https://opencode.ai/docs/migrate-v1, https://opencode.ai/docs/build/plugins/migrate-v1,
   https://opencode.ai/docs/build/plugins/server, https://opencode.ai/docs/providers (2026-12-05).
 
+## 9. `opencode serve` for the Agents chat (checked 2026-12-09 with 1.19.6)
+
+- **[verified]** `opencode serve --hostname 127.0.0.1 --port 0` with `OPENCODE_SERVER_PASSWORD` answers 401 without
+  Basic auth (user `opencode`). `--port 0` picked 4096 when it was free. It prints
+  `opencode server listening on http://127.0.0.1:<port>` on stdout. `GET /doc` is its OpenAPI.
+- **[verified]** 1.19.6 serves both the classic API (`/session`, `/event`, `?directory=`) and the newer `/api/...` one.
+  The chat uses the classic one: `GET /project`, `GET /session?directory=&roots=true`, `GET /session/status`,
+  `GET /session/{id}/message`, `POST /session` (body `{title?}`), `POST /session/{id}/prompt_async`
+  (body `{parts:[{type:"text",text}], agent?, model?:{providerID,modelID}}`), `POST /session/{id}/abort`, `GET /agent`,
+  `GET /config/providers`, `GET /permission`, `POST /permission/{id}/reply` (`once|always|reject`).
+- **[verified]** One server serves every project: sessions made by the TUI and Desktop in another process are listed and
+  resumed (same database). `GET /global/event` streams `{directory, payload}` for all of them; payload is
+  `{type, properties}` (`message.part.delta` carries `{sessionID, messageID, partID, field, delta}`).
+- **[verified]** End to end with a scripted stub provider, a throwaway backend and the real runner: prompt, `bash`
+  permission asked, answered once, command run, reply streamed, session back to idle; folder outside the list 403,
+  "always" through Remote 403. Not verified: two processes writing the same session at once.
+

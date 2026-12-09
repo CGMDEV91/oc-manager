@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // och: everyday commands for OpenCode Harbor. Installed on your PATH by the installer.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -467,6 +467,44 @@ function afterStart(renamed) {
   if (renamed.changed) console.log(yellow('\n  Close your terminals and restart OpenCode (and Claude Code) so they read the new names.\n'))
 }
 
+
+// ---------------------------------------------------------------- Agents runner (scripts/och-runner.mjs)
+const RUNNER_PID = path.join(ROOT, 'data', 'runner.pid')
+const RUNNER_LOG = path.join(ROOT, 'data', 'runner.log')
+const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+/** The pid of the runner started by och, or null. */
+function runnerPid() {
+  try {
+    const pid = Number(fs.readFileSync(RUNNER_PID, 'utf8'))
+    return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : null
+  } catch { return null }
+}
+/** Starts the runner in the background when OpenCode is installed here. It keeps no state: stopping it is always safe. */
+function runnerStart() {
+  if (runnerPid()) return 'running'
+  if (spawnSync('opencode', ['--version'], { stdio: 'ignore', shell: HOST === 'windows' }).status !== 0) return 'no-opencode'
+  fs.mkdirSync(path.dirname(RUNNER_LOG), { recursive: true })
+  try { if (fs.statSync(RUNNER_LOG).size > 5 * 1024 * 1024) fs.truncateSync(RUNNER_LOG, 0) } catch { /* no log yet */ }
+  const out = fs.openSync(RUNNER_LOG, 'a')
+  const child = spawn(process.execPath, [path.join(ROOT, 'scripts', 'och-runner.mjs')], { cwd: ROOT, detached: true, stdio: ['ignore', out, out], windowsHide: true })
+  child.unref()
+  fs.writeFileSync(RUNNER_PID, String(child.pid))
+  return 'started'
+}
+async function runnerStop() {
+  const pid = runnerPid()
+  if (pid) {
+    process.kill(pid, 'SIGTERM')
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r) => setTimeout(r, 100))
+  }
+  fs.rmSync(RUNNER_PID, { force: true })
+  return Boolean(pid)
+}
+function reportRunner(state) {
+  if (state === 'no-opencode') warn('Agents page: OpenCode is not installed here, so no runner was started.')
+  else ok(`Agents runner ${state === 'started' ? 'started' : 'running'} (log ${path.relative(ROOT, RUNNER_LOG)})`)
+}
+
 const COMMANDS = {
   start: ['Start the proxy and the dashboard (installs it the first time, applies an update), then show a summary', async () => {
     if (!env.OCH_MASTER_KEY) {   // never installed here: the installer sets it up and starts it
@@ -487,12 +525,22 @@ const COMMANDS = {
     await offerClaudeOffice()
     await offerCodexOffice()
     rememberApp()
+    reportRunner(runnerStart())
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
     return 0
   }],
-  stop: ['Stop them (data is kept). They stay stopped until the next och start', () => compose('stop')],
-  restart: ['Restart them', () => compose('restart')],
+  stop: ['Stop them (data is kept). They stay stopped until the next och start', async () => { await runnerStop(); return compose('stop') }],
+  restart: ['Restart them', async () => { await runnerStop(); const code = compose('restart'); if (!code) reportRunner(runnerStart()); return code }],
+  runner: ['Agents page runner (started by och start)  start | stop | status | run', async () => {
+    const sub = rest[0] || 'status'
+    if (sub === 'run') return (await import('./och-runner.mjs')).run()
+    if (sub === 'start') { reportRunner(runnerStart()); return 0 }
+    if (sub === 'stop') { ok(await runnerStop() ? 'Agents runner stopped' : 'Agents runner was not running'); return 0 }
+    const pid = runnerPid()
+    pid ? ok(`Agents runner running (pid ${pid}, log ${path.relative(ROOT, RUNNER_LOG)})`) : fail(`Agents runner not running (${bold('och runner start')})`)
+    return pid ? 0 : 1
+  }],
   status: ['Show whether it runs, and each account right now', async () => {
     if (needsSetup()) return 1
     if (!(await serverUp())) { fail(`Not running. Start it with: ${bold('och start')}`); return 1 }
@@ -519,6 +567,7 @@ const COMMANDS = {
     console.log(`  Folder      ${ROOT}`)
     console.log(`  Data        ${path.join(ROOT, 'data')}`)
     console.log(`  Projects    ${env.OCH_PROJECTS_DIR || 'not set (bundles are global only; och setup to choose one)'}`)
+    console.log(`  Runner      ${runnerPid() ? green('● running (Agents page)') : dim('○ not running (och runner start)')}`)
     console.log(`  OpenCode    ${path.join(env.OCH_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager', 'opencode.json')}`)
     const ps = spawnSync('docker', ['compose', 'ps', '--format', '{{.Service}}: {{.Status}}'], { cwd: ROOT, encoding: 'utf8', env: composeEnv })
     console.log(`\n${bold('Containers')}`)

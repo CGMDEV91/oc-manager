@@ -1,0 +1,166 @@
+"""Agents chat: runner socket, folders, Remote switch and a whole request through a fake runner."""
+import asyncio
+import json
+import threading
+
+import pytest
+
+from app.services import runners as rn
+from app.tests.conftest import ADMIN, API_TOKEN
+
+REMOTE = {**ADMIN, "x-och-remote": "1"}
+HELLO = {"t": "hello", "v": 1, "token": API_TOKEN, "machine": "wsl", "client": "opencode", "versions": {"opencode": "1.19.6"}}
+
+
+def test_folders_must_be_full_paths_and_never_a_whole_disk():
+    assert rn.clean_dir(" /home/me/code/ ") == "/home/me/code"
+    assert rn.clean_dir("C:\\Users\\me\\code\\") == "C:\\Users\\me\\code"
+    for bad in ("", "code", "./code", "/", "C:\\", "/home/../etc", "C:\\a\\..\\b", "/a\x00b", "x" * 500):
+        assert rn.clean_dir(bad) is None, bad
+
+
+def test_inside_an_allowed_folder():
+    allowed = ["/home/me/code", "C:\\Work"]
+    assert rn.inside("/home/me/code", allowed)
+    assert rn.inside("/home/me/code/app", allowed)
+    assert not rn.inside("/home/me/codex", allowed)
+    assert not rn.inside("/home/me", allowed)
+    assert rn.inside("c:\\work\\site", allowed)
+    assert not rn.inside("C:\\Workshop", allowed)
+    assert not rn.inside(None, allowed)
+    assert not rn.inside("/home/me/code", [])
+
+
+def test_hello_is_checked():
+    assert rn.hello_info(HELLO)["machine"] == "wsl"
+    assert rn.hello_info({**HELLO, "v": 2}) is None
+    assert rn.hello_info({**HELLO, "machine": "toaster"}) is None
+    assert rn.hello_info({**HELLO, "client": "other"}) is None
+    assert rn.hello_info([]) is None
+
+
+async def test_hub_matches_answers_and_forwards_only_chat_events():
+    hub = rn.RunnerHub(timeout_s=1)
+    sent = []
+
+    async def send(text):
+        sent.append(json.loads(text))
+    runner = hub.add(rn.hello_info(HELLO), send)
+    stream = hub.stream(heartbeat_s=5)
+    assert "runners" in await stream.__anext__()
+
+    task = asyncio.create_task(hub.request(runner.id, "sessions", {"directory": "/p"}))
+    await asyncio.sleep(0)
+    assert sent[-1] == {"t": "req", "id": 1, "op": "sessions", "args": {"directory": "/p"}}
+    hub.receive(runner, json.dumps({"t": "res", "id": 1, "ok": True, "data": [{"id": "ses_1"}]}))
+    assert await task == [{"id": "ses_1"}]
+
+    task = asyncio.create_task(hub.request(runner.id, "abort", {}))
+    await asyncio.sleep(0)
+    hub.receive(runner, json.dumps({"t": "res", "id": 2, "ok": False, "status": 403, "error": "not allowed"}))
+    with pytest.raises(rn.RunnerError) as err:
+        await task
+    assert err.value.status == 403
+
+    hub.receive(runner, json.dumps({"t": "ev", "directory": "/p", "event": {"type": "pty.created"}}))
+    hub.receive(runner, "not json")
+    hub.receive(runner, json.dumps({"t": "ev", "directory": "/p", "event": {"type": "session.idle", "properties": {}}}))
+    text = await asyncio.wait_for(stream.__anext__(), 1)
+    assert "session.idle" in text and "pty.created" not in text
+
+    with pytest.raises(rn.RunnerError):
+        await hub.request(runner.id, "rm -rf", {})
+    task = asyncio.create_task(hub.request(runner.id, "agents", {}))
+    await asyncio.sleep(0)
+    hub.remove(runner)
+    with pytest.raises(rn.RunnerError) as err:
+        await task
+    assert err.value.status == 503
+    await stream.aclose()
+
+
+async def test_a_runner_that_does_not_answer_times_out():
+    hub = rn.RunnerHub(timeout_s=0.05)
+
+    async def send(_):
+        pass
+    runner = hub.add(rn.hello_info(HELLO), send)
+    with pytest.raises(rn.RunnerError) as err:
+        await hub.request(runner.id, "projects", {})
+    assert err.value.status == 504 and not runner.pending
+
+
+def test_runner_socket_needs_the_local_token(client):
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps({**HELLO, "token": "wrong"}))
+        with pytest.raises(Exception):
+            ws.receive_text()
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps({**HELLO, "machine": "toaster"}))
+        with pytest.raises(Exception):
+            ws.receive_text()
+    assert client.get("/api/agents/runners", headers=ADMIN).json() == {"runners": []}
+
+
+def test_settings_are_changed_only_on_the_computer(client):
+    view = client.get("/api/agents/settings", headers=ADMIN).json()
+    assert view["remote"] is False and view["allowed_dirs"] == []
+    r = client.put("/api/agents/settings", headers=REMOTE, json={"remote": True})
+    assert r.status_code == 403
+    r = client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code/", "/home/me/code", "C:\\Work"]})
+    assert r.json()["allowed_dirs"] == ["/home/me/code", "C:\\Work"]
+    assert client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/"]}).status_code == 422
+    assert client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["code"]}).status_code == 422
+    assert client.get("/api/agents/settings", headers=REMOTE).json()["from_remote"] is True
+
+
+def test_remote_is_off_until_turned_on_locally(client):
+    assert client.get("/api/agents/runners", headers=REMOTE).status_code == 403
+    assert client.get("/api/agents/runners", headers=ADMIN).status_code == 200
+    client.put("/api/agents/settings", headers=ADMIN, json={"remote": True})
+    assert client.get("/api/agents/runners", headers=REMOTE).status_code == 200
+
+
+def test_folders_outside_the_allowed_ones_never_reach_a_runner(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    r = client.get("/api/agents/0123abcd/sessions", params={"directory": "/etc"}, headers=ADMIN)
+    assert r.status_code == 403
+    r = client.get("/api/agents/0123abcd/sessions", params={"directory": "/home/me/code/../../etc"}, headers=ADMIN)
+    assert r.status_code == 403
+    r = client.get("/api/agents/0123abcd/sessions", params={"directory": "/home/me/code/app"}, headers=ADMIN)
+    assert r.status_code == 404   # allowed, but no such runner
+    assert client.get("/api/agents/NOTHEX!!/sessions", params={"directory": "/home/me/code"}, headers=ADMIN).status_code == 422
+    assert client.get("/api/agents/runners").status_code == 401
+
+
+def test_a_whole_turn_through_a_fake_runner(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        welcome = json.loads(ws.receive_text())
+        assert welcome["t"] == "welcome" and welcome["allowed_dirs"] == ["/home/me/code"]
+        assert welcome["config_file"] == "opencode.json"
+        runner = welcome["id"]
+
+        def fake_runner():
+            for _ in range(3):
+                req = json.loads(ws.receive_text())
+                seen.append(req)
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": {"echo": req["op"]}}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        prompt = {"directory": "/home/me/code", "text": "hello", "agent": "build", "provider": "fam-autoswitch", "model": "och-autoswitch"}
+        r = client.post(f"/api/agents/{runner}/sessions/ses_abc/prompt", headers=REMOTE, json=prompt)
+        assert r.status_code == 202, r.text
+        r = client.post(f"/api/agents/{runner}/permissions/per_x1", headers=REMOTE, json={"directory": "/home/me/code", "reply": "always"})
+        assert r.status_code == 403   # never "always" through Remote
+        r = client.post(f"/api/agents/{runner}/permissions/per_x1", headers=REMOTE, json={"directory": "/home/me/code", "reply": "once"})
+        assert r.status_code == 200
+        r = client.get(f"/api/agents/{runner}/agents", params={"directory": "/home/me/code"}, headers=ADMIN)
+        assert r.json() == {"echo": "agents"}
+        thread.join(5)
+    assert [s["op"] for s in seen] == ["prompt", "reply", "agents"]
+    assert seen[0]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "text": "hello", "agent": "build",
+                               "model": {"providerID": "fam-autoswitch", "modelID": "och-autoswitch"}}
+    assert client.get("/api/agents/runners", headers=ADMIN).json() == {"runners": []}

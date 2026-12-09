@@ -530,3 +530,21 @@ is uppercase only.
   Outside this app, and the per-account detail. The account rows that repeated the Overview cards are gone.
 - Consequences: no new dependency, no new file written on the user's side (the OpenCode plugin already reported tokens).
 
+## ADR-044: Agents chat through a runner that connects out
+
+- Context: the user wants to work with OpenCode from the dashboard, also through Remote: list sessions, pick one up or
+  start one, and talk to an agent. The backend runs in Docker and cannot reach a `127.0.0.1` port of the host, and
+  OpenCode Desktop runs its own server on a random port with a random password, so there is nothing stable to attach to.
+- Decision: a dependency-free Node **runner** (`scripts/och-runner.mjs`, started by `och start`) runs its own
+  `opencode serve` on `127.0.0.1` with a random `OPENCODE_SERVER_PASSWORD` and the app's `OPENCODE_CONFIG`, and opens a
+  WebSocket **out** to `ws://127.0.0.1:<port>/runner/ws` with the local proxy token. That path is outside `/api`, so
+  nginx and the Remote website never reach it. The backend (`services/runners.py`, `api/agents.py`) relays a closed list
+  of operations (projects, sessions, messages, create, prompt_async, abort, agents, models, permissions, reply, reload)
+  and OpenCode's `/global/event`, filtered to chat events, to browsers as SSE (`/api/agents/stream`).
+- Security: allowed folders (setting `agents.allowed_dirs`, only editable locally) are checked by the backend and again
+  by the runner, which also checks that a session belongs to an allowed folder. Through Remote the chat is off until
+  `agents.remote` is turned on locally; "always" permission replies are refused there; actions are logged without the
+  prompt text; open streams close within seconds of turning it off.
+- Consequences: the sessions are OpenCode's own (same database as the TUI and Desktop). Claude Code (stream-json with
+  `--resume`) and a Windows-side runner are left for later. No new dependency.
+

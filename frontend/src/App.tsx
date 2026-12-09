@@ -3,6 +3,7 @@ import { Icon, Logo, type IconName } from './components/icons'
 import { PageGuard } from './components/PageGuard'
 import { useLoad } from './hooks/useLoad'
 import Accounts from './pages/Accounts'
+import Agents from './pages/Agents'
 import Errors from './pages/Errors'
 import ClaudeCode from './pages/ClaudeCode'
 import Codex from './pages/Codex'
@@ -24,6 +25,7 @@ import { api, ApiError, setUnauthorizedHandler } from './services/api'
 const PAGES = {
   summary: { label: 'Overview', icon: 'overview', component: Summary },
   office: { label: 'Office', icon: 'office', component: Office },
+  agents: { label: 'Agents', icon: 'chat', component: Agents },
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   usage: { label: 'Usage', icon: 'usage', component: Usage },

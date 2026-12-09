@@ -159,6 +159,18 @@ export const HELP = {
     </>
   ),
   installed: <><p>Choose where each item is used, edit its files or values, disable it without losing it, update it when the source has a newer version, or remove it. Changes apply the next time OpenCode or Claude Code start.</p><p><b>Own bundles</b> group agents and skills. A global bundle loads in every project; a project bundle writes its files only into the projects you add (inside the projects folder chosen in the installer), after showing them. Files that are not from OpenCode Harbor are never overwritten, and git ignores the ones written.</p></>,
+  agents: (
+    <>
+      <p>Chat with <b>OpenCode on this computer</b> from the dashboard: pick up a session you started in the terminal or the desktop app, or start a new one, with your agents and your models (Autoswitch too).</p>
+      <ul>
+        <li>A small <b>runner</b> does the work on this computer. <code>och start</code> starts it (or <code>och runner start</code>). It runs its own OpenCode server, reachable only from this computer and only by the runner, and connects out to this dashboard. Nothing new listens for other computers.</li>
+        <li><b>Allowed folders</b>: the chat only opens these folders and the ones inside them. You set them here, on the computer itself.</li>
+        <li><b>Also through Remote</b>: off by default. When on, you can use this page from the website too. Every permission the agent asks for (edit a file, run a command) is answered by you in the chat, one at a time; <b>Always allow</b> is only offered on the computer itself.</li>
+        <li>Sessions are the same ones the terminal and the desktop app see. Avoid writing to a session that is open and working somewhere else at the same time.</li>
+        <li>After changing accounts, models or the Store, the runner's OpenCode needs a restart like any OpenCode: the <b>↻</b> button next to <b>New</b>.</li>
+      </ul>
+    </>
+  ),
   remote: (
     <>
       <p>Reach this dashboard from another computer or your phone, without opening ports or running commands.</p>

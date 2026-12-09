@@ -41,8 +41,8 @@ server {
         proxy_hide_header Content-Security-Policy;
     }
 
-    # Live activity for the Office tab (server-sent events): pass each message on at once.
-    location = /api/office/stream {
+    # Live activity for the Office tab and the Agents chat (server-sent events): pass each message on at once.
+    location ~ ^/api/(office|agents)/stream$ {
         resolver 127.0.0.11 valid=10s;
         set $backend http://och-backend:8787;
         proxy_pass $backend;

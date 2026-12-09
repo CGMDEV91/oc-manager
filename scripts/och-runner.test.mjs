@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { forwardable, inside, OpenCodeServer, OpError, operations, readSse } from './och-runner.mjs'
+
+const ALLOWED = ['/home/me/code', 'C:\\Work']
+
+test('allowed folders: inside, never a neighbour or a parent', () => {
+  assert.equal(inside('/home/me/code', ALLOWED), true)
+  assert.equal(inside('/home/me/code/app', ALLOWED), true)
+  assert.equal(inside('/home/me/code/../../etc', ALLOWED), false)
+  assert.equal(inside('/home/me/codex', ALLOWED), false)
+  assert.equal(inside('/home/me', ALLOWED), false)
+  assert.equal(inside('c:\\work\\site', ALLOWED), true)
+  assert.equal(inside('C:\\Workshop', ALLOWED), false)
+  assert.equal(inside(undefined, ALLOWED), false)
+  assert.equal(inside('/home/me/code', []), false)
+})
+
+/** A fake OpenCode: records the calls and answers from a table. */
+function fakeOpenCode(answers = {}) {
+  const calls = []
+  const fetchJson = async (method, route, body) => {
+    calls.push([method, route, body])
+    const key = Object.keys(answers).find((k) => `${method} ${route}`.startsWith(k))
+    if (!key) return null
+    return typeof answers[key] === 'function' ? answers[key](route) : answers[key]
+  }
+  return { calls, fetchJson }
+}
+
+test('operations stay inside the allowed folders', async () => {
+  const oc = fakeOpenCode({
+    'GET /project': [{ id: 'a', worktree: '/home/me/code/app' }, { id: 'b', worktree: '/etc' }],
+    'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' },
+    'GET /session/ses_other': { id: 'ses_other', directory: '/srv/secret' },
+    'GET /session/status': { ses_1: { type: 'busy' } },
+    'GET /session?': [{ id: 'ses_1', title: 'One', directory: '/home/me/code/app', time: { created: 1, updated: 2 } },
+      { id: 'ses_2', parentID: 'ses_1', directory: '/home/me/code/app' }],
+  })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {})
+  assert.deepEqual((await ops.projects()).map((p) => p.id), ['a'])
+  await assert.rejects(ops.sessions({ directory: '/etc' }), (e) => e instanceof OpError && e.status === 403)
+  const sessions = await ops.sessions({ directory: '/home/me/code/app' })
+  assert.deepEqual(sessions.map((s) => [s.id, s.status]), [['ses_1', 'busy']])
+  // A session of a folder that is not allowed, asked for through an allowed one.
+  await assert.rejects(ops.prompt({ directory: '/home/me/code/app', session: 'ses_other', text: 'hi' }), (e) => e.status === 403)
+  await assert.rejects(ops.prompt({ directory: '/home/me/code/app', session: '../x', text: 'hi' }), (e) => e.status === 400)
+  await ops.prompt({ directory: '/home/me/code/app', session: 'ses_mine', text: 'hi', agent: 'build',
+    model: { providerID: 'fam-autoswitch', modelID: 'och-autoswitch' } })
+  const sent = oc.calls.at(-1)
+  assert.equal(sent[0], 'POST')
+  assert.equal(sent[1], '/session/ses_mine/prompt_async?directory=%2Fhome%2Fme%2Fcode%2Fapp')
+  assert.deepEqual(sent[2], { parts: [{ type: 'text', text: 'hi' }], agent: 'build', model: { providerID: 'fam-autoswitch', modelID: 'och-autoswitch' } })
+  await assert.rejects(ops.reply({ directory: '/home/me/code', permission: 'per_1', reply: 'yes' }), (e) => e.status === 400)
+  await ops.reply({ directory: '/home/me/code', permission: 'per_1', reply: 'once' })
+  assert.deepEqual(oc.calls.at(-1), ['POST', '/permission/per_1/reply?directory=%2Fhome%2Fme%2Fcode', { reply: 'once' }])
+})
+
+test('agents and models are trimmed to what the chat shows', async () => {
+  const oc = fakeOpenCode({
+    'GET /agent': [{ name: 'build', mode: 'primary' }, { name: 'explore', mode: 'subagent' }, { name: 'title', mode: 'primary', hidden: true }],
+    'GET /config/providers': { default: { p: 'm' }, providers: [{ id: 'p', name: 'P', models: { m: { id: 'm', name: 'M', cost: 1 } } }] },
+  })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {})
+  assert.deepEqual((await ops.agents({ directory: '/home/me/code' })).map((a) => a.name), ['build'])
+  assert.deepEqual(await ops.models({ directory: '/home/me/code' }), { default: { p: 'm' }, providers: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }] }] })
+})
+
+test('only chat events of allowed folders are forwarded', () => {
+  const ev = (type, directory = '/home/me/code') => ({ directory, payload: { type, properties: {} } })
+  assert.equal(forwardable(ev('message.part.delta'), ALLOWED).t, 'ev')
+  assert.equal(forwardable(ev('pty.created'), ALLOWED), null)
+  assert.equal(forwardable(ev('session.idle', '/srv/secret'), ALLOWED), null)
+  assert.equal(forwardable({}, ALLOWED), null)
+})
+
+test('event stream parsing', async () => {
+  const chunks = ['data: {"a":1}\n\n: ping\n\ndata: {"b"', ':2}\n\ndata: nope\n\n'].map((s) => new TextEncoder().encode(s))
+  const got = []
+  await readSse((async function* () { yield* chunks })(), (d) => got.push(d))
+  assert.deepEqual(got, [{ a: 1 }, { b: 2 }])
+})
+
+test('the OpenCode server starts with a password and is asked with it', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-runner-'))
+  const bin = path.join(dir, 'opencode')
+  fs.writeFileSync(bin, `#!${process.execPath}
+const http = require('node:http')
+const auth = 'Basic ' + Buffer.from('opencode:' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64')
+const s = http.createServer((req, res) => {
+  if (req.headers.authorization !== auth) { res.statusCode = 401; return res.end() }
+  res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ args: process.argv.slice(2), config: process.env.OPENCODE_CONFIG }))
+})
+s.listen(0, '127.0.0.1', () => console.log('opencode server listening on http://127.0.0.1:' + s.address().port))
+`, { mode: 0o755 })
+  const states = []
+  const server = new OpenCodeServer({ bin, env: { OPENCODE_CONFIG: '/cfg/opencode.json' }, onState: (up) => states.push(up) })
+  await assert.rejects(server.fetchJson('GET', '/x'), (e) => e.status === 503)
+  server.start()
+  for (let i = 0; i < 100 && !server.url; i++) await new Promise((r) => setTimeout(r, 50))
+  const got = await server.fetchJson('GET', '/x')
+  assert.deepEqual(got.args, ['serve', '--hostname', '127.0.0.1', '--port', '0'])
+  assert.equal(got.config, '/cfg/opencode.json')
+  server.password = 'wrong'
+  await assert.rejects(server.fetchJson('GET', '/x'), (e) => e.status === 502)
+  await server.stop()
+  assert.deepEqual(states, [true, false])
+  fs.rmSync(dir, { recursive: true, force: true })
+})

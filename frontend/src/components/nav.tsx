@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { IconName } from './icons'
 
-export type PageKey = 'summary' | 'office' | 'accounts' | 'models' | 'usage' | 'claude' | 'codex' | 'store' | 'installed'
+export type PageKey = 'summary' | 'office' | 'agents' | 'accounts' | 'models' | 'usage' | 'claude' | 'codex' | 'store' | 'installed'
   | 'remote' | 'settings' | 'guides' | 'notifications' | 'errors'
 
 export type Group = { id: string; label: string; icon: IconName; pages: { key: PageKey; tab: string }[] }
@@ -12,6 +12,7 @@ export type Group = { id: string; label: string; icon: IconName; pages: { key: P
 export const GROUPS: Group[] = [
   { id: 'summary', label: 'Overview', icon: 'overview', pages: [{ key: 'summary', tab: 'Overview' }] },
   { id: 'office', label: 'Office', icon: 'office', pages: [{ key: 'office', tab: 'Office' }] },
+  { id: 'agents', label: 'Agents', icon: 'chat', pages: [{ key: 'agents', tab: 'Agents' }] },
   { id: 'accounts', label: 'Accounts', icon: 'accounts', pages: [{ key: 'accounts', tab: 'Accounts' }, { key: 'models', tab: 'Models' }] },
   { id: 'usage', label: 'Usage', icon: 'usage', pages: [{ key: 'usage', tab: 'Usage' }] },
   { id: 'apps', label: 'Claude & Codex', icon: 'bolt', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },

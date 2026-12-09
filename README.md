@@ -359,7 +359,20 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 - **New token**, **Turn off** or another website address sign out every browser connected from outside, which goes back to the website with a notice. Your session on the computer stays.
 - From outside the dashboard has **no Remote tab** (the backend refuses it too): remote access is managed only on the computer. Signing out there also closes the website's session.
 - **TLS ends at Cloudflare.** Traffic is encrypted on the way, but Cloudflare passes it along in clear, including your password and what the dashboard shows. If that is not acceptable, leave Remote off.
-- Requests up to 10 MB, 32 at a time. The live Office works; WebSockets are not passed along (the dashboard does not use them).
+- Requests up to 10 MB, 32 at a time. The live Office and the Agents chat work; WebSockets are not passed along (the dashboard does not use them).
+
+## 💬 Agents: chat with OpenCode from the dashboard (experimental)
+
+The **Agents** page is a chat with OpenCode on your computer: the same sessions the terminal and the desktop app see, your agents and your models, Autoswitch included. With Remote on, it also works from your phone.
+
+1. `och start` starts a small **runner** (or `och runner start`). It runs its own OpenCode server on `127.0.0.1` with a random password and connects out to the dashboard. Nothing new listens for other computers.
+2. In **Agents → Access**, list the folders the chat may open (one per line). Only those and the folders inside them are used.
+3. Pick a folder and a session, or click **New**, and write. Replies, tools and permission requests appear live; **Stop** ends the turn.
+
+- **Through Remote:** off until you tick **Also through Remote**, on the computer itself. Every permission is then answered one at a time (no "Always allow"), and each action is written to the server log, without the text you send.
+- After changing accounts, models or the Store, click **↻** next to **New**: OpenCode reads its config only when it starts.
+- Avoid writing to a session that is working in another window at the same time.
+- Not yet: OpenCode installed only on Windows (the runner runs where `och` runs), and Claude Code in the chat.
 
 ## 🤖 Claude Code
 
@@ -452,6 +465,7 @@ Installed by the installer. Works from **any folder**, in WSL/Linux and Windows.
 | `och sync` | Rewrite the OpenCode config (then restart OpenCode) |
 | `och password [user]` | Set or reset the dashboard password (`admin` by default) |
 | `och office [status\|on\|off\|demo]` | The Office and its OpenCode plugin |
+| `och runner [start\|stop\|status\|run]` | The Agents page runner (`och start` starts it) |
 | `och claude` | Claude Code with your Claude accounts |
 | `och claude office [install\|remove\|status]` | Your own Claude Code (subscription) in the Office and Usage |
 | `och claude limits [install\|remove\|status]` | Your Claude plan's limits in Usage, through Claude Code's status line |
