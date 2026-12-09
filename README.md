@@ -175,7 +175,7 @@ The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`).
 | **Office** | Your agents working live, and the office pet. [More below](#-the-office). |
 | **Accounts** | Tabs **Accounts** (the one place to add things: a key, the models it can use, test, edit, disable, delete) and **Models** (what OpenCode sees, by section). |
 | **Usage** | **OpenCode** (your accounts by account and model, and its own providers), **Claude** and **Codex** (your plan's limits and what they spent). Filter by app. |
-| **Apps** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
+| **Claude & Codex** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
 | **Store** | Tabs **Store** and **Installed**: agents, skills and MCP servers, and your [own bundles](#-own-bundles). |
 | **Logs** | Tabs **Events** (limits, recoveries, rejected keys...) and **Failed requests**. |
 | **Guides** | Start for free: a card per provider (Gemini, OpenRouter, Groq, Cerebras, Mistral, NVIDIA) with the steps to create the account, get the API key and add it. Also linked from the Overview. |

@@ -14,7 +14,7 @@ export const GROUPS: Group[] = [
   { id: 'office', label: 'Office', icon: 'office', pages: [{ key: 'office', tab: 'Office' }] },
   { id: 'accounts', label: 'Accounts', icon: 'accounts', pages: [{ key: 'accounts', tab: 'Accounts' }, { key: 'models', tab: 'Models' }] },
   { id: 'usage', label: 'Usage', icon: 'usage', pages: [{ key: 'usage', tab: 'Usage' }] },
-  { id: 'apps', label: 'Apps', icon: 'bolt', badge: 'Experimental', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },
+  { id: 'apps', label: 'Claude & Codex', icon: 'bolt', badge: 'Experimental', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },
   { id: 'store', label: 'Store', icon: 'store', pages: [{ key: 'store', tab: 'Store' }, { key: 'installed', tab: 'Installed' }] },
   { id: 'logs', label: 'Logs', icon: 'logs', pages: [{ key: 'notifications', tab: 'Events' }, { key: 'errors', tab: 'Failed requests' }] },
   { id: 'guides', label: 'Guides', icon: 'info', pages: [{ key: 'guides', tab: 'Guides' }] },

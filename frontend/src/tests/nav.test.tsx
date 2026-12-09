@@ -12,9 +12,9 @@ describe('grouped menu', () => {
     for (const key of ['summary', 'office', 'accounts', 'models', 'usage', 'claude', 'codex', 'store', 'installed', 'remote', 'settings', 'guides', 'notifications', 'errors']) {
       expect(PAGE_KEYS, key).toContain(key)
     }
-    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Guides', 'Settings'])
+    expect(GROUPS.map((g) => g.label)).toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
     expect([groupOf('models').label, groupOf('installed').label, groupOf('remote').label, groupOf('guides').label, groupOf('errors').label, groupOf('codex').label])
-      .toEqual(['Accounts', 'Store', 'Settings', 'Guides', 'Logs', 'Apps'])
+      .toEqual(['Accounts', 'Store', 'Settings', 'Guides', 'Logs', 'Claude & Codex'])
   })
 
   it('Remote is not offered from outside', () => {
@@ -29,7 +29,7 @@ describe('breadcrumb', () => {
     expect(crumbsFor('summary')).toEqual([{ label: 'Overview' }])
     expect(crumbsFor('accounts')).toEqual([{ label: 'Overview', href: '#summary' }, { label: 'Accounts' }])
     expect(crumbsFor('models')).toEqual([{ label: 'Overview', href: '#summary' }, { label: 'Accounts', href: '#accounts' }, { label: 'Models' }])
-    expect(crumbsFor('codex')).toEqual([{ label: 'Overview', href: '#summary' }, { label: 'Apps', href: '#claude' }, { label: 'Codex' }])
+    expect(crumbsFor('codex')).toEqual([{ label: 'Overview', href: '#summary' }, { label: 'Claude & Codex', href: '#claude' }, { label: 'Codex' }])
     expect(crumbsFor('errors')).toEqual([{ label: 'Overview', href: '#summary' }, { label: 'Logs', href: '#notifications' }, { label: 'Failed requests' }])
   })
 
@@ -55,7 +55,7 @@ describe('in the app', () => {
     render(<App />)
     const menu = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(menu).getAllByRole('link').map((a) => a.textContent?.replace(/\d+|Experimental/g, '').trim()))
-      .toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Apps', 'Store', 'Logs', 'Guides', 'Settings'])
+      .toEqual(['Overview', 'Office', 'Accounts', 'Usage', 'Claude & Codex', 'Store', 'Logs', 'Guides', 'Settings'])
     expect(within(menu).getByRole('link', { name: 'Accounts' }).getAttribute('aria-current')).toBe('page')   // Models lives under it
     const tabs = screen.getByRole('navigation', { name: 'Accounts sections' })
     expect(within(tabs).getByRole('link', { name: 'Models' }).getAttribute('aria-current')).toBe('page')
