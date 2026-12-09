@@ -2,6 +2,13 @@
 
 `oc-manager start` and `oc-manager update` show the sections newer than the version you had. Newest first.
 
+## 0.11.0 - A clearer dashboard, and Codex
+
+- Overview rewritten: one thin row per OpenCode account (provider, quota bar, today, last used), no models or big tiles. It now covers every app: requests and tokens add up OpenCode, Claude Code and Codex, and your Claude Code and Codex plan limits have their own blocks. Blocks and accounts go last used first, and a "Needs attention" strip shows only when something is wrong.
+- Menu grouped into 8 entries with tabs (Accounts: Accounts and Models; Apps: Claude Code and Codex; Store: Store and Installed; Logs: Events and Failed requests; Settings: General, Remote and Guides). Old links still work.
+- Clickable breadcrumb in the header (`Overview › Usage › account`).
+- Codex on your ChatGPT plan: `oc-manager codex office install` shows your Codex in the Office, its tokens in Usage and your 5-hour and weekly limits. Opt-in, numbers only. New Apps > Codex tab.
+
 ## 0.10.3 - Free OpenRouter bars, lit screens
 
 - OpenRouter free models (`:free`) now show a usage bar: OC Manager asks OpenRouter whether your key is still on the free tier and sets the documented limits, 50 requests a day (1000 once you have bought 10 credits) and 20 a minute. It checks again from time to time, so buying credits updates the bar. The day resets at midnight UTC, and all your free models share the count, as on OpenRouter. A limit you set by hand still wins.

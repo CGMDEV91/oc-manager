@@ -9,6 +9,7 @@ import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSettings, windowsOfficeSettings, parseArgs, pluginArgs } from './claude-launch.mjs'
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
+import { codexHomes, codexOffice, hooksState } from './codex-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
@@ -279,6 +280,42 @@ async function offerClaudeOffice() {
     ['written', 'same'].includes(r) ? ok(`${where}: connected (new Claude Code sessions)`) : warn(`${where}: ${r}`)
 }
 
+/** The Office hooks for the user's own Codex (CLI, desktop app, IDE; ChatGPT plan): install, remove or status. */
+function codexCommand() {
+  const [group, action = 'status'] = rest
+  if (group !== 'office' || !['install', 'remove', 'status'].includes(action)) { fail('Use: oc-manager codex office install|remove|status'); return 2 }
+  if (action === 'install') {
+    console.log(dim('  Adds our entries to ~/.codex/hooks.json of each Codex here. Hooks of your own are kept, and no token is written:'))
+    console.log(dim('  the hook reads it from this app. It reports what each session does, and the token counts and plan limits of your'))
+    console.log(dim('  ChatGPT plan when a turn ends (numbers only, never your messages).'))
+  }
+  const words = { written: 'installed', same: 'installed (already up to date)', ours: 'installed', absent: 'not installed', unreadable: 'hooks.json is not valid JSON: left as it is' }
+  const results = codexOffice(action, { host: HOST, root: ROOT })
+  for (const [where, r] of results) console.log(`  ${where.padEnd(10)} ${words[r] ?? r}`)
+  if (action === 'install' && results.some(([, r]) => r === 'written')) console.log(dim('\n  Codex runs new hooks only after you review them: open Codex and run /hooks once, then start a new session.'))
+  return 0
+}
+
+/** Asked once after a start or an update: connect the user's own Codex (when there is one) to the Office and Usage. */
+const CODEX_ASKED = path.join(ROOT, 'data', '.codex-office.json')
+async function offerCodexOffice() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY || fs.existsSync(CODEX_ASKED)) return
+  const remember = (answer) => { try { fs.mkdirSync(path.dirname(CODEX_ASKED), { recursive: true }); fs.writeFileSync(CODEX_ASKED, `${JSON.stringify({ answer, at: new Date().toISOString() })}\n`) } catch { /* asked again next time */ } }
+  const homes = codexHomes(HOST).filter((h) => fs.existsSync(h.dir))
+  if (!homes.length) return
+  if (homes.some((h) => hooksState(h.dir) === 'ours')) return remember('installed')
+  console.log(`\n${bold('New: your own Codex in the Office')}`)
+  console.log(`  Found in ${homes.map((h) => h.label).join(' and ')}.`)
+  console.log(dim('  OC Manager can show its sessions in the Office, and count the tokens and plan limits of your ChatGPT plan.'))
+  console.log(dim('  It adds entries to ~/.codex/hooks.json (yours are kept; Codex asks you to review them with /hooks). Only numbers'))
+  console.log(dim('  are sent, never your messages. Later: oc-manager codex office install|remove'))
+  const yes = await question('Connect your Codex to the Office and Usage?')
+  remember(yes ? 'yes' : 'no')
+  if (!yes) { console.log(dim('  Not connected. You will not be asked again.')); return }
+  for (const [where, r] of codexOffice('install', { host: HOST, root: ROOT }))
+    ['written', 'same'].includes(r) ? ok(`${where}: connected (review the hooks with /hooks in Codex)`) : warn(`${where}: ${r}`)
+}
+
 /** A desktop shortcut on Windows that runs `oc-manager claude --model <id>` in the folder the user picks. */
 async function shortcut(own) {
   if (HOST === 'linux') { fail('Desktop shortcuts are for Windows. On Linux run: oc-manager claude --model <id>'); return 2 }
@@ -422,7 +459,9 @@ const COMMANDS = {
     afterStart(renamed)
     refreshWindowsCommand()
     officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
+    codexOffice('refresh', { host: HOST, root: ROOT })
     await offerClaudeOffice()
+    await offerCodexOffice()
     rememberApp()
     ok(`Running. Dashboard ${cyan(DASHBOARD)}, proxy http://127.0.0.1:${PORT}/v1`)
     await COMMANDS.describe[1]()
@@ -475,6 +514,7 @@ const COMMANDS = {
     return r.extra_error ? 1 : 0
   }],
   claude: ['Claude Code through this app  [--model ID] [--account NAME] [--dir FOLDER] | models | shortcut --model ID | delegate install|remove | office install|remove|status | limits install|remove|status | desktop', () => (!['delegate', 'office', 'limits'].includes(rest[0]) && needsSetup() ? 1 : claude())],
+  codex: ['Codex on your ChatGPT plan in the Office and Usage  office install|remove|status', () => codexCommand()],
   logs: ['Follow the server log', () => compose('logs', '-f', '--tail', '100', 'backend')],
   backup: ['Write an encrypted backup to backups/', () => {
     if (needsSetup()) return 1
@@ -520,7 +560,9 @@ const COMMANDS = {
     if (!code) {
       afterStart(renamed)
       officePlugin('refresh', { host: HOST, root: ROOT, version: currentVersion(ROOT) })
+      codexOffice('refresh', { host: HOST, root: ROOT })
       await offerClaudeOffice()
+      await offerCodexOffice()
     }
     return code
   }],

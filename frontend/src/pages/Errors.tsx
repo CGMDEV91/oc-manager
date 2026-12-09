@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { HELP } from '../components/help'
 import { Card, Empty, ErrorBox, Field, fmtAgo, fmtNum, fmtTime, Page, Segmented, Status } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
-import { LogTabs } from '../components/logTabs'
+import { LogNote } from '../components/logTabs'
 import type { ErrorEvent, Period } from '../services/api'
 
 const WHAT: Record<string, string> = {
@@ -54,7 +54,7 @@ export default function Errors() {
         <Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} />
       </>
     }>
-      <LogTabs current="requests" />
+      <LogNote />
       <ErrorBox error={error} />
       <div className="flex flex-wrap gap-3">
         <Field label="Account">

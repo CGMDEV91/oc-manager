@@ -6,12 +6,13 @@ import type { ClientSplit, Period, Totals } from '../services/api'
 export const APPS = [
   { key: 'opencode', label: 'OpenCode', color: 'var(--series-1)' },
   { key: 'claude-code', label: 'Claude Code', color: 'var(--series-2)' },
+  { key: 'codex', label: 'Codex', color: 'var(--series-6)' },
   { key: 'other', label: 'Other', color: 'var(--series-3)' },
   { key: 'unrecorded', label: 'Not recorded', color: 'var(--series-other)' },
 ] as const
 
-export type AppFilter = 'all' | 'opencode' | 'claude-code'
-export const APP_FILTERS: [AppFilter, string][] = [['all', 'All apps'], ['opencode', 'OpenCode'], ['claude-code', 'Claude Code']]
+export type AppFilter = 'all' | 'opencode' | 'claude-code' | 'codex'
+export const APP_FILTERS: [AppFilter, string][] = [['all', 'All apps'], ['opencode', 'OpenCode'], ['claude-code', 'Claude Code'], ['codex', 'Codex']]
 
 const NONE: Totals = { requests: 0, input_tokens: 0, output_tokens: 0, errors: 0 }
 export const sumTokens = (t: Totals) => t.input_tokens + t.output_tokens
@@ -54,10 +55,12 @@ export function AppDot({ color }: { color: string }) {
 
 /** Where a number comes from: your own Claude app on its plan, an account added to OC Manager (through its proxy), or
  *  one of OpenCode's own providers. Shown next to each block of the Usage page. */
-export type Source = 'claude-app' | 'ocm' | 'opencode-provider'
+export type Source = 'claude-app' | 'codex-app' | 'ocm' | 'opencode-provider'
 export const SOURCES: Record<Source, { label: string; hint: string; style: CSSProperties }> = {
   'claude-app': { label: 'Claude app', hint: 'Your own Claude Code on your Claude subscription. It does not go through OC Manager.',
     style: { color: 'var(--series-2)', borderColor: 'color-mix(in srgb, var(--series-2) 45%, transparent)' } },
+  'codex-app': { label: 'Codex app', hint: 'Your own Codex on your ChatGPT plan. It does not go through OC Manager.',
+    style: { color: 'var(--series-6)', borderColor: 'color-mix(in srgb, var(--series-6) 45%, transparent)' } },
   ocm: { label: 'OC Manager', hint: 'An account you added to OC Manager, used through its proxy.',
     style: { color: 'var(--accent)', borderColor: 'color-mix(in srgb, var(--accent) 45%, transparent)' } },
   'opencode-provider': { label: 'OpenCode provider', hint: "One of OpenCode's own providers (Qwen, DeepSeek...). It does not go through OC Manager.", style: {} },

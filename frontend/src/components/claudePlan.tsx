@@ -1,13 +1,24 @@
-/** The usage limits of the user's Claude plan, as Claude Code's status line reported them last: the share used of the
- *  current 5-hour session and of the week, and when each resets. Shown like Claude's own usage screen. */
+/** The usage limits of the user's Claude or ChatGPT plan, as Claude Code's status line (or the Codex hook) reported
+ *  them last: the share used of the short window (the 5-hour session) and of the long one (the week), and when each
+ *  resets. Shown like Claude's own usage screen. */
 import type { ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import { Card, fmtDuration, toDate, useNow } from './ui'
 
-export type PlanWindow = { used_percentage: number; resets_at?: number }
+export type PlanWindow = { used_percentage: number; resets_at?: number; window_minutes?: number }
+export type PlanApp = 'claude-code' | 'codex'
 export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string }
 
 const ROWS = [['five_hour', 'Current session'], ['seven_day', 'This week']] as const
+const SOURCE: Record<PlanApp, string> = { 'claude-code': 'the status line of your Claude Code', codex: 'the session files of your Codex' }
+
+/** What a window is called: by its length when the app says it (Codex), else the usual names. */
+export function windowLabel(key: 'five_hour' | 'seven_day', w: PlanWindow) {
+  const m = w.window_minutes
+  if (!m) return ROWS.find(([k]) => k === key)![1]
+  if (m % 1440 === 0) return m === 10080 ? 'This week' : `${m / 1440}-day window`
+  return m % 60 === 0 ? `${m / 60}-hour session` : `${m}-minute window`
+}
 
 /** "Resets at 2:50 PM" today, "Resets Sunday 5:00 PM" later on. Past it: the share shown is from before the reset. */
 export function resetText(at: number | undefined, now: number) {
@@ -21,13 +32,13 @@ export function resetText(at: number | undefined, now: number) {
 
 const ageText = (ms: number) => (ms < 60_000 ? 'just now' : `${fmtDuration(ms)} ago`)
 
-export function PlanMeters({ limits }: { limits: PlanLimits }) {
+export function PlanMeters({ limits, app = 'claude-code' }: { limits: PlanLimits; app?: PlanApp }) {
   const now = useNow(30000)
   const rows = ROWS.filter(([k]) => limits[k])
   return (
     <div className="space-y-3.5">
-      {rows.map(([k, label]) => {
-        const w = limits[k]!, p = Math.min(100, Math.max(0, w.used_percentage))
+      {rows.map(([k]) => {
+        const w = limits[k]!, label = windowLabel(k, w), p = Math.min(100, Math.max(0, w.used_percentage))
         const color = p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
         return (
           <div key={k}>
@@ -42,20 +53,57 @@ export function PlanMeters({ limits }: { limits: PlanLimits }) {
           </div>
         )
       })}
-      <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from the status line of your Claude Code.</p>
+      <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from {SOURCE[app]}.</p>
     </div>
   )
 }
 
-/** The plan's limits once the status line has sent them; null before that (or with no plan). */
-export function usePlanLimits() {
-  const { data } = useLoad<PlanLimits | null>('/office/claude-limits', 30000)
+/** The plan's limits once the status line (or the Codex hook) has sent them; null before that (or with no plan). */
+export function usePlanLimits(app: PlanApp = 'claude-code') {
+  const { data } = useLoad<PlanLimits | null>(app === 'codex' ? '/office/codex-limits' : '/office/claude-limits', 30000)
   return data && (data.five_hour || data.seven_day) ? data : null
 }
 
 /** "Session 21% · week 45%", for a summary line. */
 export const planShort = (l: PlanLimits) => [l.five_hour && `session ${Math.round(l.five_hour.used_percentage)}%`,
   l.seven_day && `week ${Math.round(l.seven_day.used_percentage)}%`].filter(Boolean).join(' · ')
+
+/** How a thin row shows one window on the Overview: label, bar, % and when it resets. */
+export function PlanBars({ limits, app = 'claude-code' }: { limits: PlanLimits; app?: PlanApp }) {
+  const now = useNow(30000)
+  return (
+    <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+      {ROWS.filter(([k]) => limits[k]).map(([k]) => {
+        const w = limits[k]!, label = windowLabel(k, w), p = Math.min(100, Math.max(0, w.used_percentage))
+        const color = p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
+        return (
+          <div key={`${app}-${k}`} className="min-w-0">
+            <div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]">
+              <span className="truncate font-medium">{label}</span>
+              <span className="num shrink-0 text-xs"><b>{Math.round(p)}%</b> <span className="muted">used</span></span>
+            </div>
+            <div className="meter" role="meter" aria-label={`${label}, ${app === 'codex' ? 'Codex' : 'Claude'}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
+              <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
+            </div>
+            <div className="muted mt-1 truncate text-[11.5px]">{resetText(w.resets_at, now)}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** On the Usage page: the Codex limits, or how to get them. */
+export function CodexPlanCard({ limits, action }: { limits: PlanLimits | null; action?: ReactNode }) {
+  return (
+    <Card title="Your ChatGPT plan" subtitle="Usage limits of your ChatGPT subscription, as your own Codex reports them" action={action}>
+      {limits ? <PlanMeters limits={limits} app="codex" /> : (
+        <p className="muted text-sm">Not reported yet. Run <code>oc-manager codex office install</code>, review the hooks once with <code>/hooks</code> in
+          Codex and use it: the share used of your windows shows here.</p>
+      )}
+    </Card>
+  )
+}
 
 /** On the Usage page: the limits, or how to get them. */
 export function ClaudePlanCard({ limits, action }: { limits: PlanLimits | null; action?: ReactNode }) {

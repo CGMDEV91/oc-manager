@@ -42,6 +42,8 @@ Count = Annotated[int, Field(ge=0, le=10**12)]
 
 PROGRESS_KEY = "office_progress"   # counters only, see office_progress
 LIMITS_KEY = "claude_limits"   # the Claude plan's usage limits, from the status line
+CODEX_LIMITS_KEY = "codex_limits"   # the ChatGPT plan's usage limits, from the Codex hook
+LIMIT_KEYS = {"claude-code": LIMITS_KEY, "codex": CODEX_LIMITS_KEY}
 PET_KEY = "office_pet"   # how the pet feels: numbers and timestamps, see pet_care
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
@@ -82,7 +84,7 @@ class Batch(BaseModel):
     v: Literal[1]
     src: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}$")]
     events: list[Event] = Field(min_length=1, max_length=MAX_EVENTS)
-    client: Literal["opencode", "claude-code"] = "opencode"   # the plugin of OpenCode does not send it
+    client: Literal["opencode", "claude-code", "codex"] = "opencode"   # the plugin of OpenCode does not send it
 
 
 class PlanWindow(BaseModel):
@@ -90,6 +92,7 @@ class PlanWindow(BaseModel):
 
     used_percentage: float = Field(ge=0, le=100)
     resets_at: int | None = Field(default=None, gt=0, lt=10**11)   # Unix seconds
+    window_minutes: int | None = Field(default=None, gt=0, le=60 * 24 * 31)   # Codex says how long each window is
 
 
 class PlanLimits(BaseModel):
@@ -97,8 +100,9 @@ class PlanLimits(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     v: Literal[1]
-    five_hour: PlanWindow | None = None
-    seven_day: PlanWindow | None = None
+    app: Literal["claude-code", "codex"] = "claude-code"   # the status line of Claude Code does not send it
+    five_hour: PlanWindow | None = None   # the short window (Codex: the primary one)
+    seven_day: PlanWindow | None = None   # the long window (Codex: the secondary one)
 
 
 class AgentList(BaseModel):
@@ -172,14 +176,16 @@ async def ingest(request: Request, db: Session = Depends(get_db), settings: Sett
 
 @ingest_router.post("/limits", dependencies=[Depends(require_proxy_token)])
 async def ingest_limits(request: Request, db: Session = Depends(get_db)):
-    """The Claude plan's limits, sent by the status line of the user's own Claude Code. Only the last one is kept."""
+    """The plan's limits, sent by the status line of the user's own Claude Code or the hook of their Codex. Only the
+    last one of each app is kept."""
     limits = await read_batch(request, PlanLimits)
     if limits is None or (limits.five_hour is None and limits.seven_day is None):
         return invalid("Invalid limits")
-    value = {**limits.model_dump(exclude={"v"}, exclude_none=True), "at": utcnow().isoformat()}
-    row = db.get(AppSetting, LIMITS_KEY)
+    value = {**limits.model_dump(exclude={"v", "app"}, exclude_none=True), "at": utcnow().isoformat()}
+    key = LIMIT_KEYS[limits.app]
+    row = db.get(AppSetting, key)
     if row is None:
-        db.add(AppSetting(key=LIMITS_KEY, value=value))
+        db.add(AppSetting(key=key, value=value))
     else:
         row.value = value
     return {"ok": True}
@@ -379,6 +385,13 @@ def read_model(provider: ProviderId, model: ModelId, db: Session = Depends(get_d
 def claude_limits(db: Session = Depends(get_db)):
     """The last limits of the Claude plan, with when they were read; null before the status line sent any."""
     row = db.get(AppSetting, LIMITS_KEY)
+    return row.value if row is not None else None
+
+
+@router.get("/codex-limits")
+def codex_limits(db: Session = Depends(get_db)):
+    """The last limits of the ChatGPT plan read by the Codex hook, with when they were read; null before any."""
+    row = db.get(AppSetting, CODEX_LIMITS_KEY)
     return row.value if row is not None else None
 
 

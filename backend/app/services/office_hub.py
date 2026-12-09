@@ -21,6 +21,10 @@ RING_SIZE = 500
 QUEUE_SIZE = 100
 
 
+# Apps that report through hooks: they never say goodbye with a closing event of their own, and their hooks run side by side.
+HOOK_CLIENTS = ("claude-code", "codex")
+
+
 @dataclass
 class SessionState:
     session: str
@@ -40,7 +44,7 @@ class SessionState:
     limited: bool = False            # this turn met a 429
     error_since: float | None = None # when the current error started
     gave_up: bool = False            # stopped after retrying too long: its pings no longer keep it in the office
-    client: str | None = None        # "opencode" | "claude-code"
+    client: str | None = None        # "opencode" | "claude-code" | "codex"
 
     def public(self) -> dict:
         data = {"session": self.session, "ts": self.ts, "busy": self.busy}
@@ -143,7 +147,7 @@ class OfficeHub:
             self.stopped.pop(sid, None)
         new = state is None
         # Hooks run side by side: a closing event may land after the session ended, and must not bring it back.
-        if new and event.get("client") == "claude-code" and kind in ("idle", "tool.end", "skill.end", "wait.done"):
+        if new and event.get("client") in HOOK_CLIENTS and kind in ("idle", "tool.end", "skill.end", "wait.done"):
             return
         if new:
             while len(self.sessions) >= MAX_SESSIONS:
@@ -228,7 +232,7 @@ class OfficeHub:
             self._end(state.session)
         limit = now - SESSION_TTL_S
         for state in [s for s in self.sessions.values() if s.seen < limit]:
-            if state.client == "claude-code" and (state.busy or state.wait) and state.seen >= self.clock() - HOOK_BUSY_TTL_S:
+            if state.client in HOOK_CLIENTS and (state.busy or state.wait) and state.seen >= self.clock() - HOOK_BUSY_TTL_S:
                 continue
             self._end(state.session)
 

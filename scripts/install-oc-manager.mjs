@@ -11,6 +11,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
+import { codexOffice } from './codex-office-plugin.mjs'
 import { DEFAULT_USER, PASSWORD_NOTICE, passwordProblem, userName } from './dashboard-account.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './rename-migration.mjs'
@@ -232,6 +233,7 @@ async function uninstall(win, unix) {
   removeCommand(win, unix), ok('oc-manager command removed')
   if (officePlugin('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Office plugin removed from Claude Code')
   if (limitsStatusLine('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Status line removed from Claude Code')
+  if (codexOffice('remove', { host: HOST, root: ROOT }).some(([, r]) => r === 'removed')) ok('Hooks removed from Codex')
   for (const dir of configDirs) {
     fs.rmSync(path.join(dir, 'opencode.json'), { force: true })
     // The Office plugin: only the files the app wrote.

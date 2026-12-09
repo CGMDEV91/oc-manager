@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { PlanMeters, resetText } from '../components/claudePlan'
+import { APP_FILTERS } from '../components/apps'
+import { PlanMeters, resetText, windowLabel } from '../components/claudePlan'
 import Details from '../office/Details'
 
 afterEach(cleanup)
@@ -31,5 +32,23 @@ describe('your Claude plan limits', () => {
     cleanup()
     render(<Details info={{ ...info, provider: 'claude-api' }} title="BUILD" model={{ known: false }} plan={limits} onClose={() => undefined} />)
     expect(screen.queryByRole('meter')).toBeNull()
+  })
+})
+
+describe('your ChatGPT plan limits (Codex)', () => {
+  it('names each window by its length when Codex says it, and says where the numbers were read', () => {
+    expect(windowLabel('five_hour', { used_percentage: 1, window_minutes: 300 })).toBe('5-hour session')
+    expect(windowLabel('seven_day', { used_percentage: 1, window_minutes: 10080 })).toBe('This week')
+    expect(windowLabel('seven_day', { used_percentage: 1, window_minutes: 43200 })).toBe('30-day window')
+    expect(windowLabel('five_hour', { used_percentage: 1, window_minutes: 45 })).toBe('45-minute window')
+    expect(windowLabel('five_hour', { used_percentage: 1 })).toBe('Current session')   // Claude does not say
+    const limits = { five_hour: { used_percentage: 30, window_minutes: 300 }, seven_day: { used_percentage: 8, window_minutes: 10080 }, at: new Date().toISOString() }
+    render(<PlanMeters limits={limits} app="codex" />)
+    expect(screen.getByRole('meter', { name: '5-hour session' }).getAttribute('aria-valuenow')).toBe('30')
+    expect(screen.getByText(/from the session files of your Codex/)).toBeTruthy()
+  })
+
+  it('Codex is one more app to filter Usage by', () => {
+    expect(APP_FILTERS.map(([, label]) => label)).toEqual(['All apps', 'OpenCode', 'Claude Code', 'Codex'])
   })
 })

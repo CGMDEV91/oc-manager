@@ -5,6 +5,7 @@ import { useLoad } from './hooks/useLoad'
 import Accounts from './pages/Accounts'
 import Errors from './pages/Errors'
 import ClaudeCode from './pages/ClaudeCode'
+import Codex from './pages/Codex'
 import Installed from './pages/Installed'
 import Login from './pages/Login'
 import Models from './pages/Models'
@@ -17,6 +18,7 @@ import Summary from './pages/Summary'
 import Guides from './pages/Guides'
 import Usage from './pages/Usage'
 import { RemoteConnection } from './components/RemoteConnection'
+import { Breadcrumb, CrumbProvider, GROUPS, groupOf, PageTabs, visiblePages, type PageKey } from './components/nav'
 import { api, ApiError, setUnauthorizedHandler } from './services/api'
 
 const PAGES = {
@@ -26,6 +28,7 @@ const PAGES = {
   models: { label: 'Models', icon: 'models', component: Models },
   usage: { label: 'Usage', icon: 'usage', component: Usage },
   claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode, badge: 'Experimental' },
+  codex: { label: 'Codex', icon: 'bolt', component: Codex, badge: 'Experimental' },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
   remote: { label: 'Remote', icon: 'shield', component: Remote },
@@ -35,7 +38,9 @@ const PAGES = {
   notifications: { label: 'Logs', icon: 'logs', component: Notifications },
   errors: { label: 'Logs', icon: 'logs', component: Errors, hidden: true },
 } satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; badge?: string; hidden?: boolean }>
-type PageKey = keyof typeof PAGES
+// The pages are grouped in components/nav.tsx; this table has their components (and a label for old links).
+const _check: Record<PageKey, unknown> = PAGES
+void _check
 const pageFromHash = (): PageKey => {
   const key = location.hash.slice(1).split('/')[0]
   return key in PAGES ? (key as PageKey) : 'summary'
@@ -79,18 +84,23 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
       <div className="-mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3">
         {!collapsed && <div className="eyebrow px-2 pb-2">Workspace</div>}
         <nav className="flex flex-col gap-1" aria-label="Main">
-          {(Object.keys(PAGES) as PageKey[]).filter((key) => !('hidden' in PAGES[key]) && !(remote && key === 'remote')).map((key) => (
-            <a key={key} href={`#${key}`} onClick={onNavigate} aria-current={key === page || (key === 'notifications' && page === 'errors') ? 'page' : undefined}
-              className="nav-item" title={collapsed ? PAGES[key].label : undefined}>
-              <Icon name={PAGES[key].icon} />
-              {!collapsed && <span className="flex-1 whitespace-nowrap">{PAGES[key].label}</span>}
-              {!collapsed && key === 'claude' && <span className="pill-experimental">{PAGES.claude.badge}</span>}
-              {key === 'notifications' && unread > 0 && (
-                <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
-                  style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
-              )}
-            </a>
-          ))}
+          {GROUPS.map((g) => {
+            const pages = visiblePages(g, remote)
+            if (!pages.length) return null
+            const here = g.id === groupOf(page).id
+            return (
+              <a key={g.id} href={`#${pages[0].key}`} onClick={onNavigate} aria-current={here ? 'page' : undefined}
+                className="nav-item" title={collapsed ? g.label : undefined}>
+                <Icon name={g.icon} />
+                {!collapsed && <span className="flex-1 whitespace-nowrap">{g.label}</span>}
+                {!collapsed && g.badge && <span className="pill-experimental">{g.badge}</span>}
+                {g.id === 'logs' && unread > 0 && (
+                  <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
+                    style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
+                )}
+              </a>
+            )
+          })}
         </nav>
       </div>
       <div className="shrink-0 space-y-2 pt-4">
@@ -175,6 +185,7 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
   return (
     <>
       <Backdrop />
+      <CrumbProvider page={page}>
       <div className="relative z-[1] flex min-h-screen gap-5 p-3 lg:p-4">
         <div className="sticky top-4 hidden h-[calc(100vh-2rem)] lg:block">{sidebar(false)}</div>
         {drawer && (
@@ -187,9 +198,7 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
           <header className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button className="icon-btn lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" /></button>
-              <div className="muted flex items-center gap-2 text-[13px]">
-                <span>Workspace</span><span>/</span><span className="text-[var(--ink)]">{PAGES[page].label}</span>
-              </div>
+              <Breadcrumb page={page} remote={remote} />
             </div>
             <div className="flex items-center gap-2">
               <span className="pill hidden sm:inline-flex"><span className="dot-live" /> {remote ? 'Remote connection' : 'Live on 127.0.0.1'}</span>
@@ -202,9 +211,10 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
               </button>
             </div>
           </header>
-          <div key={page} className="mx-auto max-w-[1280px]"><PageGuard><Current /></PageGuard></div>
+          <div key={page} className="mx-auto max-w-[1280px]"><PageTabs page={page} remote={remote} /><PageGuard><Current /></PageGuard></div>
         </main>
       </div>
+      </CrumbProvider>
     </>
   )
 }

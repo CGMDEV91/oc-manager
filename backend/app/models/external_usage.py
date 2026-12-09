@@ -15,7 +15,7 @@ class ExternalUsage(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-    client: Mapped[str] = mapped_column(String(20), default="claude-code")   # claude-code | opencode
+    client: Mapped[str] = mapped_column(String(20), default="claude-code")   # claude-code | codex | opencode
     provider: Mapped[str] = mapped_column(String(64), default="claude-subscription")
     session: Mapped[str] = mapped_column(String(100), index=True)
     model: Mapped[str] = mapped_column(String(120))

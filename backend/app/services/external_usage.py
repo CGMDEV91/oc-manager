@@ -1,5 +1,6 @@
 """Tokens of models that do not go through this proxy, reported by the Office plugins (ADR-042, ADR-043):
 - the user's own Claude Code on their subscription (scripts/claude-hook.mjs): session totals per model, when a turn ends;
+- the user's own Codex on their ChatGPT plan (scripts/codex-hook.mjs): the session's running total, with the model in use;
 - OpenCode's own providers (opencode_plugin): session totals, with the model in use.
 Only what is new since the previous report of that session is stored, so repeated or late reports never count twice.
 Models of this app's own OpenCode providers are left out: the proxy counts them already. Numbers only: no prompt, path or
@@ -16,6 +17,7 @@ from app.models import ExternalUsage
 from app.utils import as_utc, utcnow
 
 SUBSCRIPTION = "claude-subscription"
+CODEX_SUBSCRIPTION = "chatgpt-subscription"
 
 
 def own_providers(settings: Settings) -> set[str]:
@@ -36,6 +38,8 @@ def counted(settings: Settings, event: dict) -> bool:
         return False
     if event.get("client") == "claude-code":
         return event["provider"] == SUBSCRIPTION and settings.external_usage is not False
+    if event.get("client") == "codex":
+        return event["provider"] == CODEX_SUBSCRIPTION and settings.external_usage is not False
     if event.get("client") == "opencode":
         return settings.external_usage is True and event["provider"] not in own_providers(settings)
     return False
@@ -49,7 +53,7 @@ def record(db: Session, settings: Settings, events: list[dict]) -> int:
             continue
         t, client, session, model = e["tokens"], e["client"], e["session"], e["model"]
         now = (t["input"], t["output"] + t.get("reasoning", 0), t["cached"])
-        # Claude: totals per model. OpenCode: totals of the session, whatever the model; what is new goes to the
+        # Claude: totals per model. OpenCode and Codex: totals of the session, whatever the model; what is new goes to the
         # model in use now.
         scope = [ExternalUsage.client == client, ExternalUsage.session == session]
         if client == "claude-code":

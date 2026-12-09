@@ -3,7 +3,7 @@ import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, Empty, ErrorBox, fmtAgo, fmtTime, Page, Segmented, Status } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
-import { LogTabs } from '../components/logTabs'
+import { LogNote } from '../components/logTabs'
 import { api, type Notice } from '../services/api'
 
 export default function Notifications() {
@@ -26,7 +26,7 @@ export default function Notifications() {
         <button className="btn btn-danger" disabled={level === 'all' && !unread && !data?.length} onClick={() => void clear()}><Icon name="trash" size={14} />Clear all</button>
       </>
     }>
-      <LogTabs current="events" />
+      <LogNote />
       <ErrorBox error={error} />
       <Card>
         {data?.length === 0 && <Empty icon="bell">{level === 'all' ? 'Nothing logged yet.' : 'Nothing at this level.'}</Empty>}

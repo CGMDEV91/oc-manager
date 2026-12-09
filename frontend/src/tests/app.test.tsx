@@ -44,6 +44,7 @@ const routes: Record<string, unknown> = {
         { dimension: 'tpd', window: 'quota_day', used: 10, limit: null, limit_source: null, percent: null, resets_at: '2026-12-04T08:00:00Z', blocked_until: null }],
         totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])) }] }],
     models: [{ model: 'gemini-3.5-flash-lite', accounts: [1], totals: Object.fromEntries(['quota_day', '7d', '30d', 'all'].map((k, i) => [k, { requests: 4 + i, input_tokens: 10, output_tokens: 2, errors: 1 }])) }] },
+  '/api/office/claude-limits': null, '/api/office/codex-limits': null,
   '/api/notifications': [{ id: 1, ts: '2026-12-03T10:00:00', kind: 'quota_exhausted', severity: 'error', title: 'Daily limit reached', message: 'm', read: false }],
   '/api/settings': { host: '0.0.0.0', port: 8787, public_base_url: 'http://127.0.0.1:8787', timezone: 'Europe/Madrid',
     opencode_config_path: '/x/opencode.json', opencode_config_filename: 'opencode.json', opencode_format: '',
@@ -80,12 +81,12 @@ describe('dashboard', () => {
     await screen.findByText(/No dashboard user yet/)
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'some-password-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-    await screen.findByText(/Daily limit reached/)
+    await screen.findByText('Personal')   // the account's row on the overview
     expect(screen.queryByText(/paid one/)).toBeNull()  // no advice to move to a paid account
   })
 
   it.each([
-    ['summary', 'project:demo-proj-1'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
+    ['summary', 'Personal'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
     ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'], ['guides', 'aistudio.google.com/apikey'],
   ])('renders the %s page', async (page, text) => {
     go(page)
@@ -123,14 +124,20 @@ describe('dashboard', () => {
     await screen.findByText('Latest')
     const names = screen.getAllByText(/^(Older|Never|Latest)$/).map((e) => e.textContent)
     expect(names).toEqual(['Latest', 'Older', 'Never'])
-    expect(screen.getAllByText('Used today').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Used today')).toBeNull()   // the models are on the account's usage page, not in its row
+    expect(screen.getByLabelText('Latest: usage and limits').getAttribute('href')).toBe('#usage/3')
     routes['/api/usage/live'] = live
   })
 
-  it('the overview and the menu lead to the guide for free keys', async () => {
+  it('the overview and the settings tabs lead to the guide for free keys', async () => {
+    const live = routes['/api/usage/live'] as any
+    routes['/api/usage/live'] = { ...live, accounts: [], models: [] }
     go('summary')
-    expect((await screen.findByRole('link', { name: 'Start for free' })).getAttribute('href')).toBe('#guides')
-    expect(screen.getByRole('link', { name: 'Guides' }).getAttribute('href')).toBe('#guides')
+    expect((await screen.findByRole('link', { name: 'How to get a free key' })).getAttribute('href')).toBe('#guides')
+    cleanup()
+    routes['/api/usage/live'] = live
+    go('settings')
+    expect((await screen.findByRole('link', { name: 'Guides' })).getAttribute('href')).toBe('#guides')
   })
 
   it('lists one row per account and a summary per model on the usage page', async () => {

@@ -2,13 +2,13 @@
 export const HELP = {
   overview: (
     <>
-      <p>Your accounts at a glance for the current <b>quota day</b> (it starts and resets at midnight Pacific time, shown in your time zone).</p>
+      <p>Everything used <b>today</b>, whatever the app, in one place. Each block says where its numbers come from: <b>Claude Code</b> and <b>Codex</b> run on your own plans, outside this app; <b>OpenCode</b> uses the accounts you added here, through its proxy.</p>
       <ul>
-        <li><b>Accounts</b>: one card per account (Gemini, Claude or OpenAI), the one used last first, with the models it used today. For Gemini the bar shows the <b>daily quota</b> (requests today) and when it resets. Per-minute limits refill by themselves and OpenCode waits for them. Claude and OpenAI have no daily quota, so they show their per-minute limits. <b>limited</b> means the provider blocked it until the time shown.</li>
-        <li><b>Unread notifications</b>: the latest limits, recoveries and errors. See them all in Notifications.</li>
-        <li>Click <b>View usage</b> on a card for that account's details.</li>
+        <li><b>Top figures</b>: requests and tokens add up all three. Errors are only those of the accounts you added.</li>
+        <li><b>Claude Code and Codex</b>: how much of your 5-hour session and your week is used and when each resets, and today's tokens by model. They show once you connect them (<code>oc-manager claude limits install</code>, <code>oc-manager codex office install</code>).</li>
+        <li><b>OpenCode</b>: one row per account, the one used last first. The bar is its quota (for Gemini, the daily one; it only shows when the provider reports the limit). Open a row for that account's details.</li>
       </ul>
-      <p>All figures are local estimates of the traffic that went through this app.</p>
+      <p>Per-minute limits refill by themselves and OpenCode waits for them. All figures are local estimates.</p>
     </>
   ),
   usage: (
@@ -72,6 +72,16 @@ export const HELP = {
   quota: <p>Limits of this account per model. "provider" means the provider reported it, "configured" means you entered it. Enter a value from AI Studio to see percentages, or leave it empty to remove yours.</p>,
   addModel: <p>The list comes from the provider with this account's key. Every ticked model uses the same key and shares its quota. Context and output limits come from the provider or the public models.dev catalogue. For a model neither knows, enter them (they are model limits, not quota). Unticking a model removes it from OpenCode and deletes its usage, errors and limits; to keep them, disable it on the Models page instead.</p>,
   claude: <p>The shortcut opens Claude Code in its own terminal window (not the Claude desktop app) that uses the chosen model and your API key for it. Free models have small daily limits and may handle files and commands worse than Claude. Subscription models never go through this app.</p>,
+  codex: (
+    <>
+      <p>Codex is OpenAI's coding agent. Your own Codex, signed in with ChatGPT, talks to OpenAI directly, so it never goes through this app. What you see here comes from <b>hooks</b> that Codex runs, which you add with <code>oc-manager codex office install</code> and trust once with <code>/hooks</code>.</p>
+      <ul>
+        <li><b>Office</b>: each Codex session is a character, like Claude Code's.</li>
+        <li><b>Plan limits</b>: how much of your 5-hour and weekly windows is used, read from Codex's own session file when a turn ends. That file's format is not official, so it may stop working after a Codex update.</li>
+        <li><b>Tokens</b>: totals by model, counted once however many times they are reported.</li>
+      </ul>
+    </>
+  ),
   models: (
     <>
       <p><b>Ready in</b> says whether OpenCode and Claude Code can use each one; Claude Code models are enabled on the Claude Code page. Every model OpenCode shows in <code>/models</code>, each bound to one account. <b>Section</b> is the group it appears under: Free Accounts (Gemini), Claude, OpenAI (Codex), OpenRouter Free or OpenRouter.</p>

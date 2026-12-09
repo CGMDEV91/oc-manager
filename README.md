@@ -168,18 +168,18 @@ It installs the app the first time, applies updates if there are any, and ends w
 
 The dashboard lives at **http://oc-manager.localhost:8788** (`oc-manager open`). Every page has a **How does this work?** panel with a short explanation.
 
-| Page | What it's for |
+| Menu entry | What it's for |
 |---|---|
-| **Overview** | Today at a glance: requests, tokens, errors, available accounts and alerts. |
-| **Office** | Your OpenCode agents working live, and the office pet. [More below](#-the-office). |
-| **Accounts** | **The one place to add things.** Add a key, tick the models it can use, test, edit, disable or delete. |
-| **Models** | What OpenCode sees, grouped by section: enable, disable or delete. |
-| **Usage** | Two sections: **OpenCode** (your accounts by account and model, and its own providers), then **Claude** (your plan's limits, what your Claude Code spent on it, and the Claude you use through OC Manager). |
-| **Guides** | Start for free: create a Google AI Studio or OpenRouter account, get the API key and add it. |
-| **Claude Code** | Use your Claude keys (and, experimentally, other providers) in Claude Code. |
-| **Store** / **Installed** | Agents, skills and MCP servers for OpenCode and Claude Code, and your [own bundles](#-own-bundles). |
-| **Settings** | OpenCode sync, notifications, how long logs are kept, backups. |
-| **Logs** | **Events** (limits, recoveries, rejected keys…, filter by error / warning / normal) and **Failed requests**. |
+| **Overview** | Everything used today, by app: requests and tokens of all of them, your **Claude Code** and **Codex** plan limits, and one compact row per OpenCode account, the one used last first. A strip shows only when something needs attention. |
+| **Office** | Your agents working live, and the office pet. [More below](#-the-office). |
+| **Accounts** | Tabs **Accounts** (the one place to add things: a key, the models it can use, test, edit, disable, delete) and **Models** (what OpenCode sees, by section). |
+| **Usage** | **OpenCode** (your accounts by account and model, and its own providers), **Claude** and **Codex** (your plan's limits and what they spent). Filter by app. |
+| **Apps** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
+| **Store** | Tabs **Store** and **Installed**: agents, skills and MCP servers, and your [own bundles](#-own-bundles). |
+| **Logs** | Tabs **Events** (limits, recoveries, rejected keys...) and **Failed requests**. |
+| **Settings** | Tabs **General** (OpenCode sync, notifications, backups), **Remote** and **Guides** (start for free with a Google AI Studio or OpenRouter key). |
+
+A clickable breadcrumb in the header shows where you are (`Overview › Accounts › Models`). Old links such as `#models` or `#guides` still work.
 
 <div align="center">
 <img src="docs/images/usage.png" alt="Usage page: the OpenCode section with totals and accounts, above the Claude section" width="900">
@@ -380,6 +380,20 @@ A plain `claude` keeps working as before: only that process gets the settings.
 </details>
 
 ---
+
+## 🧩 Codex on your ChatGPT plan
+
+Your own **Codex** (the ChatGPT coding agent, signed in with ChatGPT) talks to OpenAI directly, so it never goes through OC Manager. Like Claude Code, it can still show up here:
+
+```bash
+oc-manager codex office install
+```
+
+Then open Codex, run `/hooks` once to review and trust the new hooks (Codex does not run new hooks before that) and start a session. It adds entries to `~/.codex/hooks.json`, keeps yours and marks its own; `oc-manager codex office remove` takes only those away, `status` shows them.
+
+- **Office:** each Codex session is a character, like Claude Code's.
+- **Usage and Overview:** tokens by model (marked *Codex app*) and how much of your 5-hour and weekly windows is used. A turn ending sends numbers only (states, tool and model names, token counts, limit percentages), never your messages, files or keys. Counting is off when Codex uses an API key or another endpoint, since that is not your plan.
+- **Limits come from Codex's own session files**, whose format is not official. If a Codex update changes it, the limits simply stop updating; nothing else breaks.
 
 ## ⬆️ Updates
 

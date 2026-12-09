@@ -525,3 +525,20 @@ def test_the_proxy_tells_the_office_when_a_claude_request_ends(client):
     hub = client.app.state.office
     client.post("/anthropic/v1/messages", json={"model": "x"}, headers=PROXY)
     assert hub.claude_requests == 0 and hub.claude_last > float("-inf")
+
+
+def test_codex_limits_are_kept_apart_from_claudes(client):
+    def report(**body):
+        return client.post("/office/limits", json={"v": 1, **body}, headers=PROXY)
+
+    assert client.get("/api/office/codex-limits", headers=ADMIN).json() is None
+    assert report(app="codex", five_hour={"used_percentage": 30, "resets_at": 1796745000, "window_minutes": 300},
+                  seven_day={"used_percentage": 8.5, "window_minutes": 10080}).json() == {"ok": True}
+    got = client.get("/api/office/codex-limits", headers=ADMIN).json()
+    assert got["five_hour"] == {"used_percentage": 30.0, "resets_at": 1796745000, "window_minutes": 300}
+    assert got["seven_day"]["window_minutes"] == 10080 and "at" in got
+    assert client.get("/api/office/claude-limits", headers=ADMIN).json() is None   # Claude's is untouched
+    assert report(five_hour={"used_percentage": 9}).status_code == 200            # no app: Claude's status line
+    assert client.get("/api/office/claude-limits", headers=ADMIN).json()["five_hour"]["used_percentage"] == 9.0
+    assert client.get("/api/office/codex-limits", headers=ADMIN).json()["five_hour"]["used_percentage"] == 30.0
+    assert report(app="other", five_hour={"used_percentage": 9}).status_code == 422

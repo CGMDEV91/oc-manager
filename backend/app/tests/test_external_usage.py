@@ -76,3 +76,18 @@ def test_the_setting_is_read_back(client):
     assert client.get("/api/settings", headers=ADMIN).json()["external_usage"] is None
     setting(client, True)
     assert client.get("/api/settings", headers=ADMIN).json()["external_usage"] is True
+
+
+def test_codex_counts_per_model_and_only_on_the_chatgpt_plan(client):
+    chatgpt = "chatgpt-subscription"
+    send(client, [usage(1, "ses_c", "gpt-5.5-codex", 200, 20, 100, provider=chatgpt)], kind="codex")
+    send(client, [usage(1, "ses_c", "gpt-5.5-codex", 200, 20, 100, provider=chatgpt)], kind="codex")   # again: no double count
+    send(client, [usage(1, "ses_c", "gpt-5.5-codex", 260, 50, 150, provider=chatgpt)], kind="codex")
+    send(client, [usage(1, "ses_d", "gpt-5.5-codex", 9, 9, 9, provider="openai-api-key")], kind="codex")   # an API key: not the plan
+    rows = [r for r in external(client) if r["client"] == "codex"]
+    assert len(rows) == 1
+    assert rows[0] == {**rows[0], "provider": chatgpt, "model": "gpt-5.5-codex", "turns": 2,
+                       "input_tokens": 260, "output_tokens": 50, "cached_tokens": 150}
+    setting(client, False)
+    send(client, [usage(1, "ses_e", "gpt-5.5-codex", 500, 5, 0, provider=chatgpt)], kind="codex")
+    assert sum(r["input_tokens"] for r in external(client) if r["client"] == "codex") == 260

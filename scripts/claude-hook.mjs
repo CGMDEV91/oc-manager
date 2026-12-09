@@ -11,10 +11,10 @@ import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } f
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/
-const NAME = /^[A-Za-z0-9_.:-]{1,48}$/
-const SKILL = /^[A-Za-z0-9_.:-]{1,64}$/
-const MODEL = /^(?=.{1,96}$)[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$/
+export const ID = /^[A-Za-z0-9_-]{1,64}$/
+export const NAME = /^[A-Za-z0-9_.:-]{1,48}$/
+export const SKILL = /^[A-Za-z0-9_.:-]{1,64}$/
+export const MODEL = /^(?=.{1,96}$)[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9_.:@-]*)?$/
 // Claude Code's tool names as the Office knows them (they decide the animation).
 const TOOLS = { Read: 'read', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Write: 'write', Bash: 'bash',
   PowerShell: 'shell', Grep: 'grep', Glob: 'glob', WebFetch: 'webfetch', WebSearch: 'websearch', Task: 'task', Agent: 'task',
@@ -22,8 +22,8 @@ const TOOLS = { Read: 'read', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'ed
 const ERRORS = { rate_limit: 429, authentication_failed: 401, billing_error: 402, invalid_request: 400,
   model_not_found: 404, server_error: 500, overloaded: 529 }
 
-const named = (v, re) => (typeof v === 'string' && re.test(v) ? v : undefined)
-const agentName = (v) => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32) || undefined : undefined)
+export const named = (v, re) => (typeof v === 'string' && re.test(v) ? v : undefined)
+export const agentName = (v) => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32) || undefined : undefined)
 
 /** The provider name of the user's own Claude Code on their subscription (its tokens are counted in Usage). */
 export const SUBSCRIPTION = 'claude-subscription'

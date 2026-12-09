@@ -80,3 +80,30 @@ export function HeadlineMeter({ a, w, resetsAt }: { a: LiveAccount; w: W; resets
     </div>
   )
 }
+
+const SHORT: Record<LiveWindow['dimension'], string> = { rpm: 'per minute', tpm: 'tokens per minute', rpd: 'daily requests', tpd: 'daily tokens' }
+
+/** The headline of an account on the Overview: one thin bar with its percentage, or the plain count when the provider
+ *  has not said the limit (an empty bar looks broken). A block says when the account is usable again. */
+export function CompactMeter({ a, w, resetsAt }: { a: LiveAccount; w: W; resetsAt: string }) {
+  const blockedUntil = w.blocked_until ?? a.recovery_at
+  if (w.limit === null && !blockedUntil) {
+    return <div className="text-xs"><b className="num">{fmtNum(w.used)}</b> <span className="muted">{w.dimension === 'rpd' ? 'requests today' : DIM_LABEL[w.dimension].toLowerCase()}</span></div>
+  }
+  const p = Math.min(100, Math.max(0, w.percent ?? (blockedUntil ? 100 : 0)))
+  const color = blockedUntil || p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+        <span className="muted truncate" title={DIM_LABEL[w.dimension]}>{SHORT[w.dimension]}</span>
+        <span className="num shrink-0"><b>{Math.round(p)}%</b> <span className="muted">{w.limit ? `${fmtNum(w.used)} / ${fmtNum(w.limit)}` : ''}</span></span>
+      </div>
+      <div className="meter" role="meter" aria-label={`${DIM_LABEL[w.dimension]} of ${a.display_name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
+        <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
+      </div>
+      <div className="mt-1 truncate text-[11.5px]" style={blockedUntil ? { color: 'var(--warn)' } : undefined}>
+        {blockedUntil ? `Usable again at ${fmtClock(blockedUntil)}` : <span className="muted">Resets at {fmtClock(w.resets_at ?? resetsAt)}</span>}
+      </div>
+    </div>
+  )
+}

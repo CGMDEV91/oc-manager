@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, SourceChip, sumTokens as tokens, type AppFilter, type Source } from '../components/apps'
 import { Sparkline, StackedBars, seriesColor } from '../components/charts'
-import { ClaudePlanCard, planShort, usePlanLimits } from '../components/claudePlan'
+import { useCrumb } from '../components/nav'
+import { ClaudePlanCard, CodexPlanCard, planShort, usePlanLimits } from '../components/claudePlan'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Card, Empty, ErrorBox, fmtClock, fmtCompact, fmtDuration, fmtNum, fmtTime, Meter, Page, Segmented, StatTile, Status, toDate, useNow } from '../components/ui'
@@ -15,7 +16,7 @@ const HISTORY_DAYS: Record<Period, number> = { quota_day: 7, '7d': 7, '30d': 30,
 const periodLabel = (p: Period) => PERIODS.find(([k]) => k === p)![1].toLowerCase()
 /** Days of the history outside this app shown for each period (it is kept by calendar day). */
 const OUTSIDE_DAYS: Record<Period, number> = { quota_day: 1, '7d': 7, '30d': 30, all: 90 }
-const OUTSIDE_SOURCE: Record<string, string> = { 'claude-subscription': 'Claude subscription' }
+const OUTSIDE_SOURCE: Record<string, string> = { 'claude-subscription': 'Claude subscription', 'chatgpt-subscription': 'ChatGPT plan' }
 
 /** Models that do not go through this app: your own Claude Code on its plan, and OpenCode's own providers. The Office
  *  plugins report their tokens; they are not part of the totals above. */
@@ -38,7 +39,7 @@ const outsideLabel = (period: Period) => (period === 'quota_day' ? 'today' : per
 
 /** What one app used without OC Manager in between, by model. The Office plugins report it. */
 export function OutsideCard({ stats, period, client, title, subtitle, source }: {
-  stats: Stats | null; period: Period; client: 'claude-code' | 'opencode'; title: string; subtitle: string; source: Source
+  stats: Stats | null; period: Period; client: 'claude-code' | 'codex' | 'opencode'; title: string; subtitle: string; source: Source
 }) {
   const list = outsideTotals(stats, period, client)
   return (
@@ -209,7 +210,7 @@ function Tiles({ t, hint }: { t: ReturnType<typeof pick>; hint: string }) {
   )
 }
 
-function SectionTitle({ app, title, children }: { app: 'claude-code' | 'opencode'; title: string; children: string }) {
+function SectionTitle({ app, title, children }: { app: 'claude-code' | 'codex' | 'opencode'; title: string; children: string }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-[var(--border)] pb-2 pt-2">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><AppDot color={APPS.find((a) => a.key === app)!.color} />{title}</h2>
@@ -222,6 +223,7 @@ function SectionTitle({ app, title, children }: { app: 'claude-code' | 'opencode
  *  keeps only the one it names. */
 export function Overview({ live, stats, period, app }: { live: Live; stats: Stats | null; period: Period; app: AppFilter }) {
   const plan = usePlanLimits()
+  const codexPlan = usePlanLimits('codex')
   const total = pick(live, period, 'all')
   const label = periodLabel(period)
   const daily = (id: number, client: Client) => (stats?.days ?? []).map((d) => (stats?.rows ?? [])
@@ -242,6 +244,7 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
           <span><span className="muted">Through OC Manager, {label}: </span><b>{fmtNum(total.requests)} requests · {fmtCompact(tokens(total))} tokens</b></span>
           {total.errors > 0 && <a className="link" href={errorsHref()}>{fmtNum(total.errors)} errors</a>}
           <span><span className="muted">Claude app: </span><b>{plan ? planShort(plan) : 'limits not reported yet'}</b></span>
+          <span><span className="muted">Codex: </span><b>{codexPlan ? planShort(codexPlan) : 'limits not reported yet'}</b></span>
         </div>
       )}
       {app !== 'claude-code' && (
@@ -260,7 +263,7 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
             subtitle="Models that do not go through OC Manager" />}
         </section>
       )}
-      {app !== 'opencode' && (
+      {app !== 'opencode' && app !== 'codex' && (
         <section aria-label="Claude" className="space-y-5">
           <SectionTitle app="claude-code" title="Claude">Your Claude app, and the Claude you use through OC Manager</SectionTitle>
           <ClaudePlanCard limits={plan} action={<SourceChip source="claude-app" />} />
@@ -278,6 +281,14 @@ export function Overview({ live, stats, period, app }: { live: Live; stats: Stat
               <ModelTable live={live} models={ccModels} period={period} app="claude-code" />
             </Card>
           )}
+        </section>
+      )}
+      {(app === 'all' || app === 'codex') && (
+        <section aria-label="Codex" className="space-y-5">
+          <SectionTitle app="codex" title="Codex">Your own Codex on your ChatGPT plan</SectionTitle>
+          <CodexPlanCard limits={codexPlan} action={<SourceChip source="codex-app" />} />
+          <OutsideCard stats={stats} period={period} client="codex" source="codex-app" title="Codex on your ChatGPT plan"
+            subtitle="Tokens your own Codex spent on your plan" />
         </section>
       )}
     </>
@@ -365,6 +376,7 @@ export default function Usage() {
   const live = useLoad<Live>('/usage/live', 10000)
   const stats = useLoad<Stats>(`/stats?days=${HISTORY_DAYS[period]}`, 30000)
   const account = id ? live.data?.accounts.find((a) => a.id === id) : undefined
+  useCrumb(account?.display_name)
   const resets = live.data ? <>Quota day resets at {fmtClock(live.data.quota_day.resets_at)} (midnight Pacific)</> : null
   const toggle = <><Segmented label="App" value={app} options={APP_FILTERS} onChange={setApp} /><Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} /></>
 
