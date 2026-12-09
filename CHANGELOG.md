@@ -6,6 +6,7 @@
 
 - The jump between free accounts is now a model of its own: **OC Manager Autoswitch** (`ocm-autoswitch`). It shows in OpenCode's `/models` in its own section and works from Claude Code. Your other models never switch accounts, so you choose each time between the pool and one account.
 - It is available only while the switch in Settings > Free accounts is on; off, it answers with an error that says to turn it on. It uses free accounts across providers, oldest first, stays on one until it is limited, and never uses a paid account.
+- In Settings you choose which free accounts take part and reorder them (put one provider's accounts first to try it first). Autoswitch also appears in the model list of the Claude Code launcher while it is on.
 - With it on, Settings shows the command to start Claude Code with it (`oc-manager claude --model ocm-autoswitch`) and a script to download. Removed: the option to allow different models.
 
 ## 0.13.0 - Groq, Cerebras, Mistral and NVIDIA

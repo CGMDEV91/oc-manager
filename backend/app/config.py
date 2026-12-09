@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     external_usage: bool | None = None
     # Switch to another FREE account when a free one hits a limit (opt-in, never to or from a paid one).
     auto_switch_free: bool = False
+    autoswitch_order: list[int] = Field(default_factory=list)      # account ids, first tried first; others follow by id
+    autoswitch_excluded: list[int] = Field(default_factory=list)   # account ids left out of Autoswitch
     office_plugin: bool = True               # add the Office tab's plugin to the generated config
     opencode_bin: str = "opencode"
     opencode_provider_id: str = "free-accounts"

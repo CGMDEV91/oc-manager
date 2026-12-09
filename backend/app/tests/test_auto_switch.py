@@ -123,3 +123,18 @@ def test_signatures_of_a_tool_call_follow_the_conversation_to_the_other_account(
     assert cache.get(1, "call_abc") == {"google": {"thought_signature": "sig"}}
     assert cache.get(2, "call_abc") == {"google": {"thought_signature": "sig"}}   # another account of the same person
     assert cache.get(2, "call_other") is None
+
+
+def test_the_person_chooses_which_accounts_take_part_and_in_which_order(client, two_accounts, gemini):
+    p, t = two_accounts
+    turn(client)
+    route = gemini.post("/chat/completions").mock(return_value=httpx.Response(200, json=ok_body(content="ok")))
+    r = client.put("/api/settings", headers=ADMIN, json={"autoswitch_order": [t["id"], p["id"]]})
+    assert r.json()["autoswitch_order"] == [t["id"], p["id"]]
+    client.post(URL, headers=PROXY, json=AUTO)
+    assert KEY_WORK in route.calls[0].request.headers["authorization"]   # Work first now
+    client.put("/api/settings", headers=ADMIN, json={"autoswitch_excluded": [t["id"]]})
+    client.post(URL, headers=PROXY, json=AUTO)
+    assert KEY_PERSONAL in route.calls[1].request.headers["authorization"]   # Work is out
+    client.put("/api/settings", headers=ADMIN, json={"autoswitch_excluded": [t["id"], p["id"]]})
+    assert client.post(URL, headers=PROXY, json=AUTO).json()["error"]["code"] == "no_free_account"

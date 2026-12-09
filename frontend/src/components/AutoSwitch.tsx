@@ -1,13 +1,50 @@
 import { useState } from 'react'
-import { api } from '../services/api'
+import { api, providerLabel, type Account } from '../services/api'
 import { useLoad } from '../hooks/useLoad'
 import { claudeCommand, save, shellLauncher, type AppInfo } from '../services/launchers'
 import { Command } from './Command'
 import { Icon } from './icons'
 
-type S = { auto_switch_free?: boolean }
+type S = { auto_switch_free?: boolean; autoswitch_order?: number[]; autoswitch_excluded?: number[] }
 
 export const AUTOSWITCH_MODEL = 'ocm-autoswitch'
+
+/** Which free accounts Autoswitch uses, and in which order: the first of the list is tried first. */
+function Pool({ order, excluded, save: saveValues, busy }: { order: number[]; excluded: number[]; save: (v: S) => Promise<void>; busy: boolean }) {
+  const { data } = useLoad<Account[]>('/accounts')
+  const free = (Array.isArray(data) ? data : []).filter((a) => a.tier === 'free' && a.enabled)
+  const rank = (id: number) => (order.includes(id) ? order.indexOf(id) : order.length + id)
+  const list = [...free].sort((a, b) => rank(a.id) - rank(b.id))
+  if (!data) return null
+  if (!list.length) return <p className="muted text-sm">There are no free accounts yet. <a className="link" href="#accounts">Add one</a> to use Autoswitch.</p>
+  const ids = list.map((a) => a.id)
+  const move = (i: number, by: -1 | 1) => {
+    const next = [...ids]
+    ;[next[i], next[i + by]] = [next[i + by], next[i]]
+    return saveValues({ autoswitch_order: next })
+  }
+  const toggle = (id: number) => saveValues({ autoswitch_excluded: excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id] })
+  return (
+    <div className="space-y-1">
+      <p className="text-sm"><b>Accounts in Autoswitch</b>: tick the ones to use and put them in the order to try. It stays on the first that can answer.</p>
+      <ol className="space-y-1">
+        {list.map((a, i) => {
+          const used = !excluded.includes(a.id)
+          return (
+            <li key={a.id} className="model-row">
+              <input type="checkbox" checked={used} disabled={busy} aria-label={`Use ${a.display_name} in Autoswitch`} onChange={() => void toggle(a.id)} />
+              <span className="muted w-5 text-right text-xs">{used ? list.slice(0, i).filter((x) => !excluded.includes(x.id)).length + 1 : ''}</span>
+              <span className="min-w-0 flex-1"><span className="block break-words font-medium">{a.display_name}</span><span className="muted block text-xs">{providerLabel(a.provider).replace(' (API key)', '')}</span></span>
+              <button type="button" className="btn btn-sm" disabled={busy || i === 0} aria-label={`Move ${a.display_name} up`} onClick={() => void move(i, -1)}>↑</button>
+              <button type="button" className="btn btn-sm" disabled={busy || i === list.length - 1} aria-label={`Move ${a.display_name} down`} onClick={() => void move(i, 1)}>↓</button>
+            </li>
+          )
+        })}
+      </ol>
+      <p className="muted text-xs">To try one provider first, put its accounts at the top. Paid accounts never appear here.</p>
+    </div>
+  )
+}
 
 /** How to use the virtual model from Claude Code: the command to copy, and a script to download. */
 function ClaudeCodeUse() {
@@ -36,7 +73,7 @@ export function AutoSwitch({ compact = false }: { compact?: boolean }) {
   if (!data) return error ? <p className="text-xs" role="alert" style={{ color: 'var(--bad)' }}>{error}</p> : null
   const on = data.auto_switch_free === true
 
-  const set = async (values: S) => {
+  const set = async (values: S): Promise<void> => {
     setBusy(true)
     setProblem(null)
     try {
@@ -69,6 +106,7 @@ export function AutoSwitch({ compact = false }: { compact?: boolean }) {
       {on && !compact && (
         <div className="ml-14 space-y-3">
           <p className="text-sm"><b>In OpenCode</b>, open <code>/models</code> and pick <b>OC Manager Autoswitch</b> (restart OpenCode after the first sync). Pick another model whenever you want to use one account only.</p>
+          <Pool order={data.autoswitch_order ?? []} excluded={data.autoswitch_excluded ?? []} save={set} busy={busy} />
           <ClaudeCodeUse />
           <p className="muted text-xs">It uses the free accounts across providers, oldest first, and stays on one until it is limited. Usage shows which account answered, and the reply carries it in <code>x-ocm-routed-via</code>. Keep to each provider's terms: every account must be your own.</p>
         </div>

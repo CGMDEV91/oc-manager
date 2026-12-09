@@ -319,9 +319,10 @@ async function offerCodexOffice() {
 /** A desktop shortcut on Windows that runs `oc-manager claude --model <id>` in the folder the user picks. */
 async function shortcut(own) {
   if (HOST === 'linux') { fail('Desktop shortcuts are for Windows. On Linux run: oc-manager claude --model <id>'); return 2 }
-  const model = (await api('GET', '/api/aliases')).find((a) => a.alias_id === own.model)
+  const auto = own.model === 'ocm-autoswitch' ? { alias_id: 'ocm-autoswitch', claude_code: (await api('GET', '/api/settings')).auto_switch_free ? 'ready' : 'off' } : null
+  const model = auto ?? (await api('GET', '/api/aliases')).find((a) => a.alias_id === own.model)
   if (!own.model || !model) { fail('Usage: oc-manager claude shortcut --model <id>  (see: oc-manager claude models)'); return 2 }
-  if (model.claude_code !== 'ready') { fail(`'${own.model}' is not enabled for Claude Code. Enable it on the Claude Code page of the dashboard.`); return 2 }
+  if (model.claude_code !== 'ready') { fail(own.model === 'ocm-autoswitch' ? 'OC Manager Autoswitch is turned off. Turn it on in the dashboard (Settings > Free accounts).' : `'${own.model}' is not enabled for Claude Code. Enable it on the Claude Code page of the dashboard.`); return 2 }
   refreshWindowsCommand()
   console.log('Choose the folder where Claude Code will work (the window may open behind this one).')
   const r = powershell(`
@@ -364,6 +365,7 @@ async function claude() {
   if (rest[0] === 'shortcut') return shortcut(parseArgs(rest.slice(1)))
   if (rest[0] === 'models') {
     const usable = (await api('GET', '/api/aliases')).filter((a) => a.claude_code === 'ready')
+    if ((await api('GET', '/api/settings')).auto_switch_free) usable.unshift({ alias_id: 'ocm-autoswitch', display_name: 'OC Manager Autoswitch (your free accounts, one after another)' })
     for (const a of usable) console.log(`${a.alias_id}  ${a.display_name}`)
     if (!usable.length) console.log('No model is enabled. Enable one on the Claude Code page of the dashboard.')
     return 0

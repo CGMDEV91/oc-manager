@@ -45,3 +45,27 @@ describe('OC Manager Autoswitch', () => {
     expect(screen.queryByText(/oc-manager claude/)).toBeNull()
   })
 })
+
+describe('accounts in Autoswitch', () => {
+  it('lets the person leave an account out and reorder the rest', async () => {
+    stored.auto_switch_free = true
+    const accounts = [
+      { id: 1, provider: 'gemini', display_name: 'Gem A', tier: 'free', enabled: true },
+      { id: 2, provider: 'openrouter', display_name: 'Router B', tier: 'free', enabled: true },
+      { id: 3, provider: 'gemini', display_name: 'Paid C', tier: 'paid', enabled: true },
+    ]
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      if (init.method === 'PUT') { const v = JSON.parse(init.body ?? '{}'); puts.push(v); stored = { ...stored, ...v }; return Response.json(stored) }
+      if (String(url).endsWith('/accounts')) return Response.json(accounts)
+      if (String(url).endsWith('/claude/launcher')) return Response.json({})
+      return Response.json(stored)
+    })
+    render(<AutoSwitch />)
+    expect(await screen.findByLabelText('Use Gem A in Autoswitch')).toBeTruthy()
+    expect(screen.queryByLabelText('Use Paid C in Autoswitch')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Move Router B up'))
+    await waitFor(() => expect(puts).toContainEqual({ autoswitch_order: [2, 1] }))
+    fireEvent.click(await screen.findByLabelText('Use Gem A in Autoswitch'))
+    await waitFor(() => expect(puts).toContainEqual({ autoswitch_excluded: [1] }))
+  })
+})

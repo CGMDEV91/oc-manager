@@ -42,3 +42,21 @@ it('copies the same short command for every terminal, and the shortcut one', () 
   expect(claudeCommand('flash', "/a b/it's")).toBe("oc-manager claude --model flash --dir '/a b/it'\\''s'")
   expect(shortcutCommand('flash')).toBe('oc-manager claude shortcut --model flash')
 })
+
+it('lists OC Manager Autoswitch in the launcher only while it is on in Settings', async () => {
+  let on = true
+  vi.stubGlobal('fetch', async (url: string) => {
+    const data = url.includes('/claude/launcher') ? { dir: '/home/a/app', node: '/usr/bin/node', distro: 'Ubuntu' } : url.includes('/settings') ? { claude_bridge: false, auto_switch_free: on } : []
+    return new Response(JSON.stringify(data))
+  })
+  render(<ClaudeCode />)
+  const second = await screen.findByRole('button', { name: /Create a launcher/ })
+  await waitFor(() => expect((second as HTMLButtonElement).disabled).toBe(false))
+  if (second.getAttribute('aria-expanded') !== 'true') fireEvent.click(second)
+  expect(((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value).toBe('ocm-autoswitch')
+  expect(await screen.findByRole('button', { name: 'Copy oc-manager claude shortcut --model ocm-autoswitch' })).toBeTruthy()
+  cleanup()
+  on = false
+  render(<ClaudeCode />)
+  expect((await screen.findByRole('button', { name: /Create a launcher/ }) as HTMLButtonElement).disabled).toBe(true)
+})

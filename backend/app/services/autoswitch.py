@@ -4,7 +4,7 @@ It is a model of its own (`ocm-autoswitch`), shown in OpenCode and usable from C
 never move by themselves: choosing one of those always uses that account. Autoswitch works only while the person has
 it turned on in the dashboard; off, it answers with an error that says so. It never uses a paid account.
 
-It takes the free accounts in a fixed order (oldest first) and stays on the first one that can answer, so a
+It takes the free accounts in the order the person set in Settings (oldest first by default) and stays on the first one that can answer, so a
 conversation does not change model at every turn; when that account is limited, rejected or down, the same request goes
 to the next one, across providers, until one answers or none is left. A reply already streaming is never moved.
 """
@@ -31,12 +31,16 @@ NONE_MESSAGE = ("OC Manager Autoswitch has no free account that can answer: add 
                 "dashboard, or wait for a limit to reset.")
 
 
-def pool(session, needs_tools: bool, has_images: bool, tried_accounts: set[int], tried_scopes: set[str]) -> list:
+def pool(session, needs_tools: bool, has_images: bool, tried_accounts: set[int], tried_scopes: set[str],
+         order: list[int] | None = None, excluded: list[int] | None = None) -> list:
     """The free models that can answer now, in the order they are tried. Paid accounts are never in it."""
+    rank = {acc_id: i for i, acc_id in enumerate(order or [])}
     ranked = []
     for alias in model_registry.enabled_aliases(session):
         acc = alias.account
         if acc.tier != Tier.free or acc.id in tried_accounts or acc.quota_scope in tried_scopes or acc.quota_scope == "unknown":
+            continue
+        if acc.id in (excluded or []):
             continue
         if acc.status in (AccountStatus.auth_failed, AccountStatus.disabled):
             continue
@@ -44,9 +48,9 @@ def pool(session, needs_tools: bool, has_images: bool, tried_accounts: set[int],
             continue
         if quota_manager.active_block(session, acc.id, alias.upstream_model):
             continue
-        ranked.append((acc.id, alias.id, alias))
-    ranked.sort(key=lambda r: r[:2])
-    return [r[2] for r in ranked]
+        ranked.append((rank.get(acc.id, len(rank)), acc.id, alias.id, alias))
+    ranked.sort(key=lambda r: r[:3])
+    return [r[3] for r in ranked]
 
 
 def _anthropic_images(body: dict) -> bool:
@@ -84,7 +88,8 @@ class AutoSwitch:
         resp = None
         for _ in range(MAX_TRIES):
             with session_scope() as s:
-                found = pool(s, needs_tools, has_images, tried_accounts, tried_scopes)
+                found = pool(s, needs_tools, has_images, tried_accounts, tried_scopes, self.settings.autoswitch_order,
+                             self.settings.autoswitch_excluded)
                 if not found:
                     break
                 nxt = found[0]

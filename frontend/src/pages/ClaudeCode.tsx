@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { HELP } from '../components/help'
+import { AUTOSWITCH_MODEL } from '../components/AutoSwitch'
 import { Command } from '../components/Command'
 import { Icon } from '../components/icons'
 import { ErrorBox, Page } from '../components/ui'
@@ -103,12 +104,18 @@ function Step({ n, title, hint, status, open, done, locked, onToggle, children }
 /** Everything about Claude Code in one place: which models it may use, and the launcher for the selected one. */
 export default function ClaudeCode() {
   const { data: aliases, error, reload } = useLoad<Alias[]>('/aliases', 15000)
-  const { data: settings, reload: reread } = useLoad<{ claude_bridge: boolean }>('/settings')
+  const { data: settings, reload: reread } = useLoad<{ claude_bridge: boolean; auto_switch_free?: boolean }>('/settings')
   const { data: app } = useLoad<Partial<AppInfo>>('/claude/launcher')
   const [picked, setPicked] = useState('')
   const [kind, setKind] = useState<Launcher>('windows')
   const [failed, setFailed] = useState<string | null>(null)
-  const ready = aliases?.filter((a) => a.claude_code === 'ready') ?? []
+  // OC Manager Autoswitch is one more model to open Claude Code with, while it is on in Settings.
+  const autoswitch: Alias[] = settings?.auto_switch_free ? [{
+    id: -1, alias_id: AUTOSWITCH_MODEL, qualified_id: AUTOSWITCH_MODEL, section: 'OC Manager Autoswitch', account_id: -1, account_name: 'Autoswitch',
+    quota_scope: '', upstream_model: AUTOSWITCH_MODEL, display_name: 'OC Manager Autoswitch (your free accounts, one after another)',
+    context_limit: 128000, output_limit: 8192, cap_tools: true, cap_vision: false, cap_reasoning: false, enabled: true, claude_code: 'ready',
+  }] : []
+  const ready = [...autoswitch, ...(aliases?.filter((a) => a.claude_code === 'ready') ?? [])]
   const model = ready.find((a) => a.alias_id === picked) ?? ready[0]
   const known = app?.dir ? (app as AppInfo) : null
   const [open, setOpen] = useState<1 | 2 | null>(null)
