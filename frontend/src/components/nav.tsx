@@ -7,14 +7,14 @@ import type { IconName } from './icons'
 export type PageKey = 'summary' | 'office' | 'accounts' | 'models' | 'usage' | 'claude' | 'codex' | 'store' | 'installed'
   | 'remote' | 'settings' | 'guides' | 'notifications' | 'errors'
 
-export type Group = { id: string; label: string; icon: IconName; pages: { key: PageKey; tab: string }[]; badge?: string }
+export type Group = { id: string; label: string; icon: IconName; pages: { key: PageKey; tab: string }[] }
 
 export const GROUPS: Group[] = [
   { id: 'summary', label: 'Overview', icon: 'overview', pages: [{ key: 'summary', tab: 'Overview' }] },
   { id: 'office', label: 'Office', icon: 'office', pages: [{ key: 'office', tab: 'Office' }] },
   { id: 'accounts', label: 'Accounts', icon: 'accounts', pages: [{ key: 'accounts', tab: 'Accounts' }, { key: 'models', tab: 'Models' }] },
   { id: 'usage', label: 'Usage', icon: 'usage', pages: [{ key: 'usage', tab: 'Usage' }] },
-  { id: 'apps', label: 'Claude & Codex', icon: 'bolt', badge: 'Experimental', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },
+  { id: 'apps', label: 'Claude & Codex', icon: 'bolt', pages: [{ key: 'claude', tab: 'Claude Code' }, { key: 'codex', tab: 'Codex' }] },
   { id: 'store', label: 'Store', icon: 'store', pages: [{ key: 'store', tab: 'Store' }, { key: 'installed', tab: 'Installed' }] },
   { id: 'logs', label: 'Logs', icon: 'logs', pages: [{ key: 'notifications', tab: 'Events' }, { key: 'errors', tab: 'Failed requests' }] },
   { id: 'guides', label: 'Guides', icon: 'info', pages: [{ key: 'guides', tab: 'Guides' }] },

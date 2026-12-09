@@ -13,7 +13,7 @@ export default function Codex() {
   const stats = useLoad<Stats>('/stats?days=7', 30000)
   const seen = limits !== null || outsideTotals(stats.data, '7d', 'codex', false).length > 0
   return (
-    <Page title="Codex" help={HELP.codex} subtitle="Your own Codex on your ChatGPT plan, in the Office and in Usage. It does not go through OC Manager.">
+    <Page title="Codex" badge="Experimental" help={HELP.codex} subtitle="Your own Codex on your ChatGPT plan, in the Office and in Usage. It does not go through OC Manager.">
       <ErrorBox error={stats.error} />
       <Card title="Connection" action={<SourceChip source="codex-app" />}
         subtitle={seen ? 'Your Codex is reporting to this app.' : 'Nothing received from Codex yet.'}>

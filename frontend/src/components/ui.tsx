@@ -69,14 +69,17 @@ export function Help({ title = 'How does this work?', children }: { title?: stri
   )
 }
 
-export function Page({ title, subtitle, actions, help, children }: {
-  title: string; subtitle?: ReactNode; actions?: ReactNode; help?: ReactNode; children: ReactNode
+export function Page({ title, subtitle, actions, help, badge, children }: {
+  title: string; badge?: string; subtitle?: ReactNode; actions?: ReactNode; help?: ReactNode; children: ReactNode
 }) {
   return (
     <div className="space-y-5">
       <div className="anim-in flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="gradient-text text-[22px] font-semibold tracking-tight sm:text-[26px]">{title}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="gradient-text text-[22px] font-semibold tracking-tight sm:text-[26px]">{title}</h1>
+            {badge && <span className="pill-experimental">{badge}</span>}
+          </div>
           {subtitle && <p className="muted mt-1 text-[13px]">{subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">{actions}</div>

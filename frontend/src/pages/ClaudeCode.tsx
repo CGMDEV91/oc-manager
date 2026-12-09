@@ -136,7 +136,7 @@ export default function ClaudeCode() {
   })
 
   return (
-    <Page title="Claude Code" help={HELP.claude} subtitle="Choose which models Claude Code can use. Your normal Claude and your subscription stay as they are.">
+    <Page title="Claude Code" badge="Experimental" help={HELP.claude} subtitle="Choose which models Claude Code can use. Your normal Claude and your subscription stay as they are.">
       <ErrorBox error={error ?? failed} />
       <div className="space-y-3 text-sm">
         <Step n={1} title="Enable models for Claude Code" hint="Turn on the models of your accounts that Claude Code may use." open={open === 1} done={ready.length > 0} onToggle={() => toggle(1)}

@@ -27,8 +27,8 @@ const PAGES = {
   accounts: { label: 'Accounts', icon: 'accounts', component: Accounts },
   models: { label: 'Models', icon: 'models', component: Models },
   usage: { label: 'Usage', icon: 'usage', component: Usage },
-  claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode, badge: 'Experimental' },
-  codex: { label: 'Codex', icon: 'bolt', component: Codex, badge: 'Experimental' },
+  claude: { label: 'Claude Code', icon: 'bolt', component: ClaudeCode },
+  codex: { label: 'Codex', icon: 'bolt', component: Codex },
   store: { label: 'Store', icon: 'store', component: Store },
   installed: { label: 'Installed', icon: 'download', component: Installed },
   remote: { label: 'Remote', icon: 'shield', component: Remote },
@@ -37,7 +37,7 @@ const PAGES = {
   // Logs: the app's events (notifications) and the failed requests, two tabs of one page at the end of the menu.
   notifications: { label: 'Logs', icon: 'logs', component: Notifications },
   errors: { label: 'Logs', icon: 'logs', component: Errors, hidden: true },
-} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; badge?: string; hidden?: boolean }>
+} satisfies Record<string, { label: string; icon: IconName; component: () => JSX.Element; hidden?: boolean }>
 // The pages are grouped in components/nav.tsx; this table has their components (and a label for old links).
 const _check: Record<PageKey, unknown> = PAGES
 void _check
@@ -92,12 +92,7 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
               <a key={g.id} href={`#${pages[0].key}`} onClick={onNavigate} aria-current={here ? 'page' : undefined}
                 className="nav-item" title={collapsed ? g.label : undefined}>
                 <Icon name={g.icon} className="flex-none" />
-                {!collapsed && (
-                  <span className="flex min-w-0 flex-1 flex-col items-start leading-tight">
-                    <span className="whitespace-nowrap">{g.label}</span>
-                    {g.badge && <span className="pill-experimental mt-0.5">{g.badge}</span>}
-                  </span>
-                )}
+                {!collapsed && <span className="min-w-0 flex-1 whitespace-nowrap">{g.label}</span>}
                 {g.id === 'logs' && unread > 0 && (
                   <span className={`num rounded-full px-1.5 text-[11px] font-semibold ${collapsed ? 'absolute right-1 top-1' : ''}`}
                     style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>{unread > 99 ? '99+' : unread}</span>
