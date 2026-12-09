@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, providerLabel, type Account } from '../services/api'
+import { api, providerLabel, type Account, type Alias } from '../services/api'
 import { useLoad } from '../hooks/useLoad'
 import { claudeCommand, save, shellLauncher, type AppInfo } from '../services/launchers'
 import { Command } from './Command'
@@ -9,40 +9,70 @@ type S = { auto_switch_free?: boolean; autoswitch_order?: number[]; autoswitch_e
 
 export const AUTOSWITCH_MODEL = 'ocm-autoswitch'
 
-/** Which free accounts Autoswitch uses, and in which order: the first of the list is tried first. */
+/** Account priority: which free accounts Autoswitch uses, with their models, in the order they are tried (drag to reorder). */
 function Pool({ order, excluded, save: saveValues, busy }: { order: number[]; excluded: number[]; save: (v: S) => Promise<void>; busy: boolean }) {
   const { data } = useLoad<Account[]>('/accounts')
+  const { data: aliases } = useLoad<Alias[]>('/aliases')
+  const [dragging, setDragging] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
   const free = (Array.isArray(data) ? data : []).filter((a) => a.tier === 'free' && a.enabled)
   const rank = (id: number) => (order.includes(id) ? order.indexOf(id) : order.length + id)
   const list = [...free].sort((a, b) => rank(a.id) - rank(b.id))
   if (!data) return null
-  if (!list.length) return <p className="muted text-sm">There are no free accounts yet. <a className="link" href="#accounts">Add one</a> to use Autoswitch.</p>
   const ids = list.map((a) => a.id)
-  const move = (i: number, by: -1 | 1) => {
+  const models = (id: number) => (Array.isArray(aliases) ? aliases : []).filter((m) => m.account_id === id && m.enabled)
+  const reorder = (from: number, to: number) => {
+    if (from === to) return Promise.resolve()
+    const next = ids.filter((x) => x !== from)
+    next.splice(next.indexOf(to), 0, from)
+    return saveValues({ autoswitch_order: next })
+  }
+  const move = (i: number, by: -1 | 1) => {   // the same as a drag, for the keyboard
     const next = [...ids]
     ;[next[i], next[i + by]] = [next[i + by], next[i]]
     return saveValues({ autoswitch_order: next })
   }
   const toggle = (id: number) => saveValues({ autoswitch_excluded: excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id] })
+  const used = list.filter((a) => !excluded.includes(a.id)).length
   return (
-    <div className="space-y-1">
-      <p className="text-sm"><b>Accounts in Autoswitch</b>: tick the ones to use and put them in the order to try. It stays on the first that can answer.</p>
-      <ol className="space-y-1">
-        {list.map((a, i) => {
-          const used = !excluded.includes(a.id)
-          return (
-            <li key={a.id} className="model-row">
-              <input type="checkbox" checked={used} disabled={busy} aria-label={`Use ${a.display_name} in Autoswitch`} onChange={() => void toggle(a.id)} />
-              <span className="muted w-5 text-right text-xs">{used ? list.slice(0, i).filter((x) => !excluded.includes(x.id)).length + 1 : ''}</span>
-              <span className="min-w-0 flex-1"><span className="block break-words font-medium">{a.display_name}</span><span className="muted block text-xs">{providerLabel(a.provider).replace(' (API key)', '')}</span></span>
-              <button type="button" className="btn btn-sm" disabled={busy || i === 0} aria-label={`Move ${a.display_name} up`} onClick={() => void move(i, -1)}>↑</button>
-              <button type="button" className="btn btn-sm" disabled={busy || i === list.length - 1} aria-label={`Move ${a.display_name} down`} onClick={() => void move(i, 1)}>↓</button>
-            </li>
-          )
-        })}
-      </ol>
-      <p className="muted text-xs">To try one provider first, put its accounts at the top. Paid accounts never appear here.</p>
-    </div>
+    <details className="rounded-lg border border-[var(--border)] p-3">
+      <summary className="cursor-pointer font-semibold">Account priority <span className="muted text-sm font-normal">· {used} of {list.length} in use</span></summary>
+      {!list.length ? <p className="muted mt-2 text-sm">There are no free accounts yet. <a className="link" href="#accounts">Add one</a> to use Autoswitch.</p> : (
+        <div className="mt-3 space-y-2">
+          <p className="muted text-sm">Drag the accounts into the order to try them, and untick the ones to leave out. It stays on the first that can answer. To try a provider first, put its accounts at the top. Paid accounts never appear here.</p>
+          <ol className="space-y-1">
+            {list.map((a, i) => {
+              const on = !excluded.includes(a.id)
+              const ms = models(a.id)
+              return (
+                <li key={a.id} draggable={!busy} aria-label={`${a.display_name}, position ${i + 1}`}
+                  onDragStart={(e) => { setDragging(a.id); e.dataTransfer?.setData('text/plain', String(a.id)) }}
+                  onDragOver={(e) => { e.preventDefault(); setOver(a.id) }}
+                  onDragLeave={() => setOver((o) => (o === a.id ? null : o))}
+                  onDrop={(e) => { e.preventDefault(); const from = dragging; setDragging(null); setOver(null); if (from !== null) void reorder(from, a.id) }}
+                  onDragEnd={() => { setDragging(null); setOver(null) }}
+                  className="model-row cursor-grab items-start"
+                  style={{ opacity: dragging === a.id ? 0.5 : 1, outline: over === a.id && dragging !== a.id ? '2px dashed var(--accent)' : undefined }}>
+                  <span aria-hidden className="muted select-none pt-0.5" title="Drag to reorder">⠿</span>
+                  <input type="checkbox" className="mt-1" checked={on} disabled={busy} aria-label={`Use ${a.display_name} in Autoswitch`} onChange={() => void toggle(a.id)} />
+                  <span className="min-w-0 flex-1" style={{ opacity: on ? 1 : 0.55 }}>
+                    <span className="block break-words font-medium">{i + 1}. {a.display_name} <span className="muted text-xs font-normal">· {providerLabel(a.provider).replace(' (API key)', '')}</span></span>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {ms.length ? ms.map((m) => <span key={m.alias_id} className="chip" title={m.upstream_model}>{m.upstream_model}</span>)
+                        : <span className="muted text-xs">No model yet: add one in Accounts, or it is skipped.</span>}
+                    </span>
+                  </span>
+                  <span className="flex flex-none gap-1">
+                    <button type="button" className="btn btn-sm" disabled={busy || i === 0} aria-label={`Move ${a.display_name} up`} onClick={() => void move(i, -1)}>↑</button>
+                    <button type="button" className="btn btn-sm" disabled={busy || i === list.length - 1} aria-label={`Move ${a.display_name} down`} onClick={() => void move(i, 1)}>↓</button>
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      )}
+    </details>
   )
 }
 

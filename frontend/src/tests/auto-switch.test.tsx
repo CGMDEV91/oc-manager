@@ -57,13 +57,19 @@ describe('accounts in Autoswitch', () => {
     vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
       if (init.method === 'PUT') { const v = JSON.parse(init.body ?? '{}'); puts.push(v); stored = { ...stored, ...v }; return Response.json(stored) }
       if (String(url).endsWith('/accounts')) return Response.json(accounts)
+      if (String(url).endsWith('/aliases')) return Response.json([{ account_id: 1, alias_id: 'g1', upstream_model: 'gemini-flash', enabled: true }])
       if (String(url).endsWith('/claude/launcher')) return Response.json({})
       return Response.json(stored)
     })
     render(<AutoSwitch />)
+    expect(await screen.findByText('gemini-flash')).toBeTruthy()   // the models of each account
     expect(await screen.findByLabelText('Use Gem A in Autoswitch')).toBeTruthy()
     expect(screen.queryByLabelText('Use Paid C in Autoswitch')).toBeNull()
-    fireEvent.click(screen.getByLabelText('Move Router B up'))
+    const [first, second] = screen.getAllByRole('listitem')
+    fireEvent.dragStart(second)
+    fireEvent.drop(first)
+    await waitFor(() => expect(puts).toContainEqual({ autoswitch_order: [2, 1] }))
+    fireEvent.click(screen.getByLabelText('Move Gem A up'))
     await waitFor(() => expect(puts).toContainEqual({ autoswitch_order: [2, 1] }))
     fireEvent.click(await screen.findByLabelText('Use Gem A in Autoswitch'))
     await waitFor(() => expect(puts).toContainEqual({ autoswitch_excluded: [1] }))
