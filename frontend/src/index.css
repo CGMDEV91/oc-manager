@@ -271,7 +271,7 @@ body {
 .cmd-copy:focus-visible { outline: 2px solid var(--accent); }
 .pill-experimental { font-size: 9px !important; padding: 0 .35rem !important; white-space: nowrap; }
 
-.modal.card.pet-console { width: min(600px, 100%); background: linear-gradient(180deg, #4a3f78, #352c5c); border-color: #6a5ca8; }
+.modal.card.pet-console { width: min(440px, 100%); background: linear-gradient(180deg, #4a3f78, #352c5c); border-color: #6a5ca8; }
 .pet-console .modal-head { border-bottom: 0; padding-bottom: .4rem; color: #f4f0ff; }
 .pet-console .modal-head .muted { color: #c9c2e0; }
 .pet-console .modal-body { overflow-y: auto; overflow-x: hidden; padding: .2rem 1rem 1rem; display: flex; flex-direction: column; align-items: center; gap: .8rem; }
@@ -316,7 +316,7 @@ body {
   .pet-pad { min-width: 0; padding: .45rem .3rem; }
   .pet-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.modal.card.pet-picker { width: min(560px, 100%); }
+.modal.card.pet-picker { width: min(480px, 100%); }
 .pet-picker .modal-body { display: flex; flex-direction: column; gap: .8rem; }
 .pet-picker-note { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .pet-picker-stage { position: relative; border-radius: 14px; overflow: hidden; background: #1c1730; padding: 6px; }
@@ -448,3 +448,4 @@ body {
 .week-card { border-radius: 4% / 6.4%; box-shadow: 0 10px 30px rgb(0 0 0 / .35); transition: transform .2s ease, box-shadow .2s ease; }
 .week-card:hover { transform: translateY(-3px) rotate(-.4deg); box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
 @media (prefers-reduced-motion: reduce) { .week-card, .week-card:hover { transition: none; transform: none; } }
+
