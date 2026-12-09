@@ -257,8 +257,8 @@ You choose the room (office, night shift, rooftop garden, beach, space station, 
 <td width="50%"><img src="docs/images/office-night.png" alt="Snow cabin at night: one agent waiting for permission, another with error 500"><br><sub><b>Your room, your hours.</b> Here the snow cabin at night, with a permission request and an error.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img width="300" src="docs/images/office-care.png" alt="Care window of the cat Mochi: mood, energy and food bars and the action buttons"><br><sub><b>Look after the pet.</b> Pet, treat, play, walk, shop, photo, rest.</sub></td>
-<td width="50%"><img width="300" src="docs/images/office-pets.png" alt="Office pet picker with four kinds, each with its level"><br><sub><b>Choose your pet.</b> Only the one in the office gains experience.</sub></td>
+<td width="50%"><img width="280" src="docs/images/office-care.png" alt="Care window of the pet: mood, energy and food bars and the action buttons"><br><sub><b>Look after the pet.</b> Pet, treat, play, walk, shop, photo, rest.</sub></td>
+<td width="50%"><img width="280" src="docs/images/office-pets.png" alt="Office pet picker with four kinds, each with its level"><br><sub><b>Choose your pet.</b> Only the one in the office gains experience.</sub></td>
 </tr>
 </table>
 
