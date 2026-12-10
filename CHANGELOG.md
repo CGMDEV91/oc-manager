@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.26.0 - Plan usage from WSL or Windows, your choice
+
+- **New**: Settings › Plan usage: choose where the share used of your Claude and ChatGPT plans is read when Claude Code or Codex is logged in on more than one side of the computer (WSL and Windows can each have another account). Automatic shows the freshest; each side lists its account and whether its login has expired.
+- The runner reads Claude Code's login on both sides (WSL and, through `/mnt/c`, Windows) and the Codex hook and Claude Code's status line say which side they ran on. Each side's figures are kept apart.
+- The Claude card says where its figures come from: "from the login of Claude Code in WSL for you@example.com".
+- Needs the runner restarted once (`och start` does it).
+
 ## 0.25.3 - The Claude plan card says when its login is another one, or has expired
 
 - **Fixed**: after switching account in the Claude desktop app, the Claude Code card kept showing the old account's figures without a word. The runner reads the login of Claude Code in a terminal (`~/.claude/.credentials.json`), not the desktop app's, which keeps its own out of reach; that login was the old account and its token had expired. The card now says for which account the figures were read and, when that login has expired, is missing or is refused, says so and how to fix it: run `claude` in a terminal to renew it, or `/login` there to switch account.

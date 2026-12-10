@@ -1,6 +1,7 @@
 import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
 import { AutoSwitch } from '../components/AutoSwitch'
+import { PlanSources } from '../components/PlanSources'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Banner, Card, ErrorBox, Field, Page } from '../components/ui'
@@ -12,6 +13,7 @@ type S = {
   opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
   quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
   limit_error_status_long: number; log_retention: Retention; external_usage: boolean | null; repair_tool_calls?: boolean
+  claude_plan_side?: string; codex_plan_side?: string
 }
 
 type Retention = 'session' | '7d' | '30d'
@@ -30,6 +32,8 @@ export default function Settings() {
   const [retention, setRetention] = useState<Retention>('7d')
   const [outside, setOutside] = useState(false)
   const [repair, setRepair] = useState(true)
+  const [claudeSide, setClaudeSide] = useState('auto')
+  const [codexSide, setCodexSide] = useState('auto')
   const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -41,6 +45,8 @@ export default function Settings() {
     setRetention(data.log_retention ?? '7d')
     setOutside(data.external_usage === true)
     setRepair(data.repair_tool_calls !== false)
+    setClaudeSide(data.claude_plan_side ?? 'auto')
+    setCodexSide(data.codex_plan_side ?? 'auto')
   }, [data])
 
   async function run(fn: () => Promise<string>) {
@@ -53,6 +59,7 @@ export default function Settings() {
   const save = () => run(async () => {
     await api('/settings', 'PUT', {
       opencode_format: format, opencode_config_filename: filename, muted_kinds: muted, log_retention: retention, external_usage: outside, repair_tool_calls: repair,
+      claude_plan_side: claudeSide, codex_plan_side: codexSide,
       quota_thresholds: thresholds.split(',').map((t) => Number(t.trim())).filter(Boolean),
     })
     await reload()
@@ -113,6 +120,9 @@ export default function Settings() {
               </span>
             </label>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>
+          </Card>
+          <Card title="Plan usage" subtitle="Where the share used of your Claude and ChatGPT plans is read, when Claude Code or Codex is logged in on more than one side (WSL and Windows).">
+            <PlanSources claude={claudeSide} codex={codexSide} onClaude={setClaudeSide} onCodex={setCodexSide} />
           </Card>
           <Card title="Notifications" help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>

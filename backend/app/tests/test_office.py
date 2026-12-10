@@ -277,7 +277,7 @@ def test_the_status_line_reports_the_claude_plan_limits_and_nothing_else(client)
     assert got["five_hour"] == {"used_percentage": 9.0, "resets_at": 1796745000}
     assert got["seven_day"]["used_percentage"] == 41.5 and "at" in got
     assert report(five_hour={"used_percentage": 12}).status_code == 200   # only the last one is kept
-    assert client.get("/api/office/claude-limits", headers=ADMIN).json().keys() == {"five_hour", "at"}
+    assert client.get("/api/office/claude-limits", headers=ADMIN).json().keys() == {"five_hour", "at", "side"}
     for bad in (report(), report(five_hour={"used_percentage": 140}), report(five_hour={"used_percentage": "9"}),
                 report(five_hour={"used_percentage": 9}, prompt="SECRET"), report(five_hour={"used_percentage": 9, "x": 1})):
         assert bad.status_code == 422 and bad.json() == {"detail": "Invalid limits"}
@@ -299,11 +299,37 @@ def test_a_login_that_cannot_be_read_keeps_the_figures_and_says_why(client):
     kept = got()
     assert kept["five_hour"]["used_percentage"] == 30.0 and kept["problem"] == "expired" and "problem_at" in kept
     assert report(account="new@example.com", problem="refused").status_code == 200   # another account: old figures go
-    assert got().keys() == {"account", "problem", "problem_at"}
+    assert got().keys() == {"account", "problem", "problem_at", "side"}
     assert report(five_hour={"used_percentage": 5}, account="new@example.com").status_code == 200
-    assert got().keys() == {"five_hour", "account", "at"}   # fresh figures clear the problem
+    assert got().keys() == {"five_hour", "account", "at", "side"}   # fresh figures clear the problem
     assert report(problem="stale").status_code == 422
     assert report(account="x@example.com").status_code == 422   # neither figures nor a problem
+
+
+def test_each_side_keeps_its_own_plan_figures_and_settings_choose_which_one_shows(client):
+    def report(**body):
+        return client.post("/office/limits", json={"v": 1, **body}, headers=PROXY)
+
+    def shown(app="claude"):
+        return client.get(f"/api/office/{app}-limits", headers=ADMIN).json()
+
+    assert report(five_hour={"used_percentage": 10}, account="wsl@example.com", side="wsl").status_code == 200
+    assert report(five_hour={"used_percentage": 70}, account="win@example.com", side="windows").status_code == 200
+    assert shown()["side"] == "windows" and shown()["account"] == "win@example.com"   # auto: the freshest
+    assert client.put("/api/settings", json={"claude_plan_side": "wsl"}, headers=ADMIN).json()["claude_plan_side"] == "wsl"
+    assert shown()["side"] == "wsl" and shown()["five_hour"]["used_percentage"] == 10.0
+    assert report(account="wsl@example.com", problem="expired", side="wsl").status_code == 200
+    assert shown()["problem"] == "expired" and shown()["five_hour"]["used_percentage"] == 10.0
+    sources = client.get("/api/office/plan-sources", headers=ADMIN).json()
+    assert sources["claude-code"]["chosen"] == "wsl"
+    assert {s["side"]: s["problem"] for s in sources["claude-code"]["sides"]} == {"wsl": "expired", "windows": None}
+    assert sources["codex"] == {"chosen": "auto", "sides": []}
+    assert client.put("/api/settings", json={"claude_plan_side": "mac"}, headers=ADMIN).status_code == 200
+    assert shown() is None   # nothing read on that side
+    assert client.put("/api/settings", json={"codex_plan_side": "dos"}, headers=ADMIN).status_code == 422
+    assert report(five_hour={"used_percentage": 5}, side="android").status_code == 422
+    assert report(app="codex", five_hour={"used_percentage": 30}, side="windows").status_code == 200
+    assert shown("codex")["side"] == "windows"
 
 
 def test_agents_no_longer_reported_are_forgotten(client, monkeypatch):

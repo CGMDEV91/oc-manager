@@ -10,6 +10,7 @@ import path from 'node:path'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { envOf } from './claude-hook.mjs'
+import { sideOf } from './plan-side.mjs'
 
 const WINDOWS = ['five_hour', 'seven_day']
 
@@ -38,14 +39,14 @@ export function lineOf(input, limits) {
 
 const CACHE = path.join(os.tmpdir(), 'och-claude-limits.json')
 
-async function send(limits, root) {
+async function send(limits, root, side) {
   let text = ''
   try { text = readFileSync(path.join(root, '.env'), 'utf8') } catch { return }
   const file = Object.fromEntries(text.split(/\r?\n/).filter((l) => l && !l.startsWith('#') && l.includes('='))
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
   const token = envOf(file, 'API_TOKEN')
   if (!token) return
-  const body = JSON.stringify({ v: 1, ...limits })
+  const body = JSON.stringify({ v: 1, ...limits, ...(side ? { side } : {}) })
   // The status line redraws often: only a change is sent.
   try { if (readFileSync(CACHE, 'utf8') === body) return } catch { /* first time */ }
   const r = await fetch(`http://127.0.0.1:${envOf(file, 'PORT') || '8787'}/office/limits`, {
@@ -63,7 +64,7 @@ async function main() {
   try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { /* nothing to show */ }
   const limits = limitsOf(input)
   process.stdout.write(`${lineOf(input, limits)}\n`)
-  if (limits) await send(limits, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')).catch(() => {})
+  if (limits) await send(limits, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), sideOf(input?.transcript_path)).catch(() => {})
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

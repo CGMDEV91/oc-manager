@@ -41,7 +41,13 @@ describe('your Claude plan limits', () => {
     expect(screen.queryByRole('status')).toBeNull()
     cleanup()
     render(<PlanMeters limits={{ ...limits, problem: 'expired' }} />)
-    expect(screen.getByRole('status').textContent).toMatch(/login on this computer has expired \(me@example.com\).*\/login.*from before/)
+    expect(screen.getByRole('status').textContent).toMatch(/Claude Code on this computer has expired \(me@example.com\).*\/login.*from before/)
+    cleanup()
+    render(<PlanMeters limits={{ ...limits, side: 'wsl' }} />)
+    expect(screen.getByText(/from the login of Claude Code in WSL for me@example.com\./)).toBeTruthy()
+    cleanup()
+    render(<PlanMeters limits={{ ...limits, side: 'windows', problem: 'refused' }} />)
+    expect(screen.getByRole('status').textContent).toMatch(/refused the login of Claude Code in Windows/)
   })
 })
 
@@ -60,5 +66,18 @@ describe('your ChatGPT plan limits (Codex)', () => {
 
   it('Codex is one more app to filter Usage by', () => {
     expect(APP_FILTERS.map(([, label]) => label)).toEqual(['All apps', 'OpenCode', 'Claude Code', 'Codex'])
+  })
+})
+
+describe('where the plan usage is read (Settings)', () => {
+  it('offers the freshest, every side that reported with its account and state, and a chosen side not seen yet', async () => {
+    const { sideOptions } = await import('../components/PlanSources')
+    const sides = [{ side: null }, { side: 'wsl' as const, account: 'a@example.com', problem: 'expired' as const }, { side: 'windows' as const, account: 'b@example.com' }]
+    expect(sideOptions(sides, 'auto')).toEqual([
+      { value: 'auto', label: 'Automatic (the freshest)' },
+      { value: 'wsl', label: 'WSL · a@example.com · login expired' },
+      { value: 'windows', label: 'Windows · b@example.com' },
+    ])
+    expect(sideOptions([], 'windows').at(-1)).toEqual({ value: 'windows', label: 'Windows · nothing read yet' })
   })
 })

@@ -11,6 +11,7 @@ import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } f
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { agentName, envOf, ID, localPath, named, NAME, officialSettings, SKILL } from './claude-hook.mjs'
+import { sideOf } from './plan-side.mjs'
 
 // Codex's tool names as the Office knows them (they decide the animation). Others are shown by their own name.
 const TOOLS = { Bash: 'bash', exec_command: 'bash', shell: 'bash', local_shell: 'bash', apply_patch: 'edit', Edit: 'edit', Write: 'write',
@@ -143,7 +144,8 @@ export async function report(input, official, distro = '') {
   await post(url, official.token, { v: 1, client: 'codex', src: randomBytes(4).toString('hex'), events })
   if (input.hook_event_name === 'Stop' && typeof input.transcript_path === 'string' && !named(input.agent_id, ID)) {
     const limits = read(input.transcript_path)?.limits
-    if (limits) await post(new URL('limits', url), official.token, { v: 1, app: 'codex', ...limits })
+    const side = sideOf(input.transcript_path)
+    if (limits) await post(new URL('limits', url), official.token, { v: 1, app: 'codex', ...limits, ...(side ? { side } : {}) })
   }
 }
 

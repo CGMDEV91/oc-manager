@@ -223,3 +223,18 @@ test("the Claude plan's usage is read with Claude Code's own login, only read, a
   assert.deepEqual(await readUsage({ home, fetchFn }), { limits: null, account: null, problem: 'expired' })   // Claude Code renews it, not us
   assert.equal(seen.length, 3)
 })
+
+test('the plan usage says on which side it was read, and the runner reads both sides of a Windows computer', async () => {
+  const { sideOf } = await import('./plan-side.mjs')
+  assert.equal(sideOf('C:\\Users\\me\\.claude\\projects\\x.jsonl', 'wsl'), 'windows')
+  assert.equal(sideOf('/home/me/.claude/projects/x.jsonl', 'wsl'), 'wsl')
+  assert.equal(sideOf('/home/me/.codex/sessions/x.jsonl', 'windows'), 'wsl')
+  assert.equal(sideOf('\\\\wsl.localhost\\Ubuntu\\home\\me\\x.jsonl', 'windows'), 'wsl')
+  assert.equal(sideOf('/mnt/c/Users/me/x.jsonl', 'wsl'), 'windows')
+  assert.equal(sideOf('/Users/me/x.jsonl', 'mac'), 'mac')
+  assert.equal(sideOf(undefined, 'wsl'), null)
+  const { usageSides } = await import('./och-runner.mjs')
+  assert.deepEqual(usageSides('wsl', () => [{ side: 'wsl', dir: '/home/me/.claude' }, { side: 'windows', dir: '/mnt/c/Users/me/.claude' }]),
+    [{ side: 'wsl', home: '/home/me' }, { side: 'windows', home: '/mnt/c/Users/me' }])
+  assert.deepEqual(usageSides('linux', () => { throw new Error('no') }), [{ side: 'linux', home: os.homedir() }])
+})

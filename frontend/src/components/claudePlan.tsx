@@ -8,19 +8,26 @@ import { Card, fmtDuration, toDate, useNow } from './ui'
 export type PlanWindow = { used_percentage: number; resets_at?: number; window_minutes?: number }
 export type PlanApp = 'claude-code' | 'codex'
 export type PlanProblem = 'no-login' | 'expired' | 'refused'
-export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string; account?: string; problem?: PlanProblem }
+export type PlanSide = 'wsl' | 'windows' | 'linux' | 'mac'
+export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string; account?: string; problem?: PlanProblem; side?: PlanSide | null }
+export const SIDE_NAMES: Record<PlanSide, string> = { wsl: 'WSL', windows: 'Windows', linux: 'Linux', mac: 'macOS' }
+const where = (side?: PlanSide | null) => (side ? ` in ${SIDE_NAMES[side]}` : ' on this computer')
 
 /** Why the figures are not fresh: the runner reads the login of Claude Code in a terminal, not the desktop app's. */
-export function problemText(problem: PlanProblem, account?: string) {
-  const who = account ? ` (${account})` : ''
-  const lead = problem === 'no-login' ? 'Claude Code is not logged in on this computer'
-    : problem === 'expired' ? `The Claude Code login on this computer has expired${who}`
-      : `Anthropic refused the Claude Code login on this computer${who}`
-  return `${lead}: run claude in a terminal to renew it, or /login there to switch account (the desktop app keeps its own login).`
+export function problemText(problem: PlanProblem, account?: string, side?: PlanSide | null) {
+  const who = account ? ` (${account})` : '', at = where(side)
+  const lead = problem === 'no-login' ? `Claude Code is not logged in${at}`
+    : problem === 'expired' ? `The login of Claude Code${at} has expired${who}`
+      : `Anthropic refused the login of Claude Code${at}${who}`
+  return `${lead}: run claude in a terminal there to renew it, or /login to switch account (the desktop app keeps its own login).`
 }
 
 const ROWS = [['five_hour', 'Current session'], ['seven_day', 'This week']] as const
-const SOURCE: Record<PlanApp, string> = { 'claude-code': 'your Claude account (read every 2 minutes by the runner)', codex: 'the session files of your Codex' }
+/** Where the figures shown were read: Claude Code's login (or its status line) and Codex's session files, on which side. */
+export function sourceText(app: PlanApp, side?: PlanSide | null) {
+  return app === 'codex' ? `the session files of your Codex${side ? ` in ${SIDE_NAMES[side]}` : ''}`
+    : `the login of Claude Code${where(side)}`
+}
 
 /** What a window is called: by its length when the app says it (Codex), else the usual names. */
 export function windowLabel(key: 'five_hour' | 'seven_day', w: PlanWindow) {
@@ -64,10 +71,10 @@ export function PlanMeters({ limits, app = 'claude-code' }: { limits: PlanLimits
         )
       })}
       {app === 'claude-code' && limits.problem && (
-        <p role="status" className="text-[11.5px] text-[var(--warn)]">{problemText(limits.problem, limits.account)}{rows.length ? ' The figures above are from before.' : ''}</p>
+        <p role="status" className="text-[11.5px] text-[var(--warn)]">{problemText(limits.problem, limits.account, limits.side)}{rows.length ? ' The figures above are from before.' : ''}</p>
       )}
       {limits.at && (
-        <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from {SOURCE[app]}{limits.account ? ` for ${limits.account}` : ''}.</p>
+        <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from {sourceText(app, limits.side)}{limits.account ? ` for ${limits.account}` : ''}.</p>
       )}
     </div>
   )

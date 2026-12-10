@@ -19,7 +19,7 @@ from app.models import Account, AppSetting, ModelAlias, QuotaState
 from app.models.provider import QuotaDimension
 from app.security import sessions
 from app.security.auth import is_remote, require_admin, require_proxy_token, session_token
-from app.services import external_usage, office_progress, pet_care, quota_manager
+from app.services import external_usage, office_progress, pet_care, quota_manager, ui_settings
 from app.services.sections import of_alias
 from app.utils import as_utc, utcnow
 
@@ -44,6 +44,10 @@ PROGRESS_KEY = "office_progress"   # counters only, see office_progress
 LIMITS_KEY = "claude_limits"   # the Claude plan's usage limits, from the status line
 CODEX_LIMITS_KEY = "codex_limits"   # the ChatGPT plan's usage limits, from the Codex hook
 LIMIT_KEYS = {"claude-code": LIMITS_KEY, "codex": CODEX_LIMITS_KEY}
+# Each side of the computer keeps its own figures (WSL and Windows can be logged in with different accounts), under
+# "<key>@<side>"; reports that do not say their side (older status lines and hooks) keep the plain key.
+PLAN_SIDES = ("wsl", "windows", "linux", "mac")
+PLAN_SIDE_SETTING = {"claude-code": "claude_plan_side", "codex": "codex_plan_side"}   # in ui_settings: auto or a side
 PET_KEY = "office_pet"   # how the pet feels: numbers and timestamps, see pet_care
 AGENTS_KEY = "office_agents"   # {name: last time it was reported}
 AGENT_TTL_S = 30 * 24 * 3600
@@ -106,6 +110,7 @@ class PlanLimits(BaseModel):
     account: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None   # the email, when known
     # Why the runner could not read them: the figures kept are from before, and the dashboard says so
     problem: Literal["no-login", "expired", "refused"] | None = None
+    side: Literal["wsl", "windows", "linux", "mac"] | None = None   # where it was read
 
 
 class AgentList(BaseModel):
@@ -185,7 +190,7 @@ async def ingest_limits(request: Request, db: Session = Depends(get_db)):
     limits = await read_batch(request, PlanLimits)
     if limits is None or (limits.five_hour is None and limits.seven_day is None and limits.problem is None):
         return invalid("Invalid limits")
-    key = LIMIT_KEYS[limits.app]
+    key = LIMIT_KEYS[limits.app] + (f"@{limits.side}" if limits.side else "")
     row = db.get(AppSetting, key)
     now = utcnow().isoformat()
     if limits.five_hour is None and limits.seven_day is None:
@@ -195,7 +200,7 @@ async def ingest_limits(request: Request, db: Session = Depends(get_db)):
         before.pop("problem", None)
         value = {**before, **limits.model_dump(include={"account", "problem"}, exclude_none=True), "problem_at": now}
     else:
-        value = {**limits.model_dump(exclude={"v", "app", "problem"}, exclude_none=True), "at": now}
+        value = {**limits.model_dump(exclude={"v", "app", "problem", "side"}, exclude_none=True), "at": now}
     if row is None:
         db.add(AppSetting(key=key, value=value))
     else:
@@ -393,18 +398,45 @@ def read_model(provider: ProviderId, model: ModelId, db: Session = Depends(get_d
             "blocked_until": as_utc(block.blocked_until) if block else None}
 
 
+def _plan_rows(db: Session, app: str) -> dict:
+    """The kept figures of one app's plan, by side (None: a report that did not say)."""
+    base = LIMIT_KEYS[app]
+    rows = {None: db.get(AppSetting, base), **{side: db.get(AppSetting, f"{base}@{side}") for side in PLAN_SIDES}}
+    return {side: dict(row.value) for side, row in rows.items() if row is not None and isinstance(row.value, dict)}
+
+
+def plan_limits(db: Session, app: str) -> dict | None:
+    """What the dashboard shows of one plan: the side chosen in Settings, or with "auto" the freshest figures of any."""
+    rows = _plan_rows(db, app)
+    chosen = ui_settings.load(db).get(PLAN_SIDE_SETTING[app], "auto")
+    if chosen != "auto":
+        return {**rows[chosen], "side": chosen} if chosen in rows else None
+    if not rows:
+        return None
+    side = max(rows, key=lambda s: (bool(rows[s].get("at")), rows[s].get("at") or rows[s].get("problem_at") or ""))
+    return {**rows[side], "side": side}
+
+
 @router.get("/claude-limits")
 def claude_limits(db: Session = Depends(get_db)):
-    """The last limits of the Claude plan, with when they were read; null before the status line sent any."""
-    row = db.get(AppSetting, LIMITS_KEY)
-    return row.value if row is not None else None
+    """The limits of the Claude plan shown, with when and where they were read; null before any was sent."""
+    return plan_limits(db, "claude-code")
 
 
 @router.get("/codex-limits")
 def codex_limits(db: Session = Depends(get_db)):
-    """The last limits of the ChatGPT plan read by the Codex hook, with when they were read; null before any."""
-    row = db.get(AppSetting, CODEX_LIMITS_KEY)
-    return row.value if row is not None else None
+    """The limits of the ChatGPT plan shown, read by the Codex hook, with when and where; null before any."""
+    return plan_limits(db, "codex")
+
+
+@router.get("/plan-sources")
+def plan_sources(db: Session = Depends(get_db)):
+    """For Settings: each plan's chosen side and every side that has reported, with its account and state."""
+    stored = ui_settings.load(db)
+    return {app: {"chosen": stored.get(PLAN_SIDE_SETTING[app], "auto"),
+                  "sides": [{"side": side, "account": v.get("account"), "at": v.get("at"), "problem": v.get("problem")}
+                            for side, v in _plan_rows(db, app).items()]}
+            for app in LIMIT_KEYS}
 
 
 @router.get("/state")

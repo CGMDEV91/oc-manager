@@ -33,6 +33,10 @@ class SettingsUpdate(BaseModel):
     autoswitch_note: bool | None = Field(None, description="tell the new model when Autoswitch moves a conversation")
     repair_tool_calls: bool | None = Field(None, description="turn tool calls written as text into real ones")
     log_retention: Literal["session", "7d", "30d"] | None = Field(None, description="how long Logs keeps entries")
+    claude_plan_side: Literal["auto", "wsl", "windows", "linux", "mac"] | None = Field(
+        None, description="where the Claude plan's usage shown is read: the freshest, or one side's Claude Code")
+    codex_plan_side: Literal["auto", "wsl", "windows", "linux", "mac"] | None = Field(
+        None, description="where the ChatGPT plan's usage shown is read: the freshest, or one side's Codex")
 
     @field_validator("opencode_config_filename")
     @classmethod
@@ -64,6 +68,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "autoswitch_excluded": settings.autoswitch_excluded, "autoswitch_smart": settings.autoswitch_smart,
             "autoswitch_note": settings.autoswitch_note, "repair_tool_calls": settings.repair_tool_calls,
             "muted_kinds": stored.get("muted_kinds", []),
+            "claude_plan_side": stored.get("claude_plan_side", "auto"), "codex_plan_side": stored.get("codex_plan_side", "auto"),
             "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}
 

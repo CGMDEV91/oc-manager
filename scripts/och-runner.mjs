@@ -14,6 +14,8 @@ import { withLegacy } from './och-migration.mjs'
 import { decodeFiles, openCodeParts, readPiece, slim } from './och-runner-files.mjs'
 import { ownProviders } from './och-runner-own.mjs'
 import { readUsage } from './och-runner-usage.mjs'
+import { claudeHomes } from './claude-office-plugin.mjs'
+import { HOST } from './plan-side.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PROTOCOL = 1
@@ -393,6 +395,11 @@ const version = (bin) => {
   return r.status === 0 ? r.stdout.trim().split(/\s+/)[0] : null
 }
 
+/** Where Claude Code may be logged in, by side: this one, and on Windows with WSL the other one too. */
+export function usageSides(host = HOST, homes = claudeHomes) {
+  try { return homes(host).map((h) => ({ side: h.side === 'linux' && host === 'mac' ? 'mac' : h.side, home: path.dirname(h.dir) })) } catch { return [{ side: host, home: os.homedir() }] }
+}
+
 export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCODE || 'opencode' } = {}) {
   const port = env.OCH_PORT || '8787'
   const token = env.OCH_API_TOKEN
@@ -504,21 +511,26 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   }
   setInterval(() => sendOwn(), 30_000).unref?.()
 
-  // The person's own Claude plan usage, as claude.ai shows it, every 2 minutes: a change goes at once, the same figures
-  // again every 10 minutes (so "read 3 minutes ago" is true), and right after Claude Code's login file changes (a /login).
-  let usageSent = '', usageAt = 0
+  // The person's own Claude plan usage, as claude.ai shows it, every 2 minutes, from each side Claude Code is logged in
+  // on (WSL and Windows can each have another account): a change goes at once, the same figures again every 10 minutes
+  // (so "read 3 minutes ago" is true), and right after Claude Code's login file changes here (a /login).
+  const usageHomes = versions.claude ? usageSides() : []
+  const usageSent = new Map()
   async function sendUsage() {
-    if (!versions.claude) return
-    const { limits, account, problem } = await readUsage()
-    if (!limits && !problem) return   // no answer: next time
-    const body = JSON.stringify({ v: 1, ...(limits || {}), ...(account ? { account } : {}), ...(problem ? { problem } : {}) })
-    if (body === usageSent && Date.now() - usageAt < 600_000) return
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/office/limits`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body })
-      await r.arrayBuffer()
-      if (r.ok) { usageSent = body; usageAt = Date.now() }
-    } catch { /* the server is restarting: next time */ }
+    for (const { side, home } of usageHomes) {
+      const { limits, account, problem } = await readUsage({ home })
+      if (!limits && !problem) continue   // no answer: next time
+      if (problem === 'no-login' && side !== HOST) continue   // no Claude Code login on the other side: nothing to say
+      const body = JSON.stringify({ v: 1, ...(limits || {}), ...(account ? { account } : {}), ...(problem ? { problem } : {}), side })
+      const last = usageSent.get(side)
+      if (last && last.body === body && Date.now() - last.at < 600_000) continue
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/office/limits`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body })
+        await r.arrayBuffer()
+        if (r.ok) usageSent.set(side, { body, at: Date.now() })
+      } catch { /* the server is restarting: next time */ }
+    }
   }
   setTimeout(() => void sendUsage(), 5_000).unref?.()
   setInterval(() => void sendUsage(), 120_000).unref?.()
