@@ -103,6 +103,9 @@ class PlanLimits(BaseModel):
     app: Literal["claude-code", "codex"] = "claude-code"   # the status line of Claude Code does not send it
     five_hour: PlanWindow | None = None   # the short window (Codex: the primary one)
     seven_day: PlanWindow | None = None   # the long window (Codex: the secondary one)
+    account: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None   # the email, when known
+    # Why the runner could not read them: the figures kept are from before, and the dashboard says so
+    problem: Literal["no-login", "expired", "refused"] | None = None
 
 
 class AgentList(BaseModel):
@@ -176,14 +179,23 @@ async def ingest(request: Request, db: Session = Depends(get_db), settings: Sett
 
 @ingest_router.post("/limits", dependencies=[Depends(require_proxy_token)])
 async def ingest_limits(request: Request, db: Session = Depends(get_db)):
-    """The plan's limits, sent by the status line of the user's own Claude Code or the hook of their Codex. Only the
-    last one of each app is kept."""
+    """The plan's limits, sent by the status line of the user's own Claude Code, by the runner, or by the hook of their
+    Codex. Only the last one of each app is kept. One that only says why they could not be read keeps the last figures
+    (of the same account) and adds the problem; the next figures clear it."""
     limits = await read_batch(request, PlanLimits)
-    if limits is None or (limits.five_hour is None and limits.seven_day is None):
+    if limits is None or (limits.five_hour is None and limits.seven_day is None and limits.problem is None):
         return invalid("Invalid limits")
-    value = {**limits.model_dump(exclude={"v", "app"}, exclude_none=True), "at": utcnow().isoformat()}
     key = LIMIT_KEYS[limits.app]
     row = db.get(AppSetting, key)
+    now = utcnow().isoformat()
+    if limits.five_hour is None and limits.seven_day is None:
+        before = dict(row.value or {}) if row is not None else {}
+        if limits.account and before.get("account") and before["account"] != limits.account:
+            before = {}   # the figures were of another account: they say nothing of this one
+        before.pop("problem", None)
+        value = {**before, **limits.model_dump(include={"account", "problem"}, exclude_none=True), "problem_at": now}
+    else:
+        value = {**limits.model_dump(exclude={"v", "app", "problem"}, exclude_none=True), "at": now}
     if row is None:
         db.add(AppSetting(key=key, value=value))
     else:

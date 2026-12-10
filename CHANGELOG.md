@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.25.3 - The Claude plan card says when its login is another one, or has expired
+
+- **Fixed**: after switching account in the Claude desktop app, the Claude Code card kept showing the old account's figures without a word. The runner reads the login of Claude Code in a terminal (`~/.claude/.credentials.json`), not the desktop app's, which keeps its own out of reach; that login was the old account and its token had expired. The card now says for which account the figures were read and, when that login has expired, is missing or is refused, says so and how to fix it: run `claude` in a terminal to renew it, or `/login` there to switch account.
+- A `/login` is picked up within seconds (the runner watches the login file), and the same figures are sent again every 10 minutes so "Read … ago" stays true.
+- Needs the runner restarted once (`och start` does it).
+
 ## 0.25.2 - Your Claude plan's usage, as claude.ai shows it
 
 - **Fixed**: the Claude Code card (current session and week) fell behind what claude.ai shows: it only changed while Claude Code's status line was open in a terminal, and the desktop app never reports it. The runner now asks Anthropic every 2 minutes, with the login Claude Code already keeps on this computer (only read: never renewed or written; when its token has expired it waits until Claude Code renews it). Only the two percentages and their reset times reach this app.

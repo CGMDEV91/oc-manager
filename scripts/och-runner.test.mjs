@@ -202,16 +202,24 @@ test("the Claude plan's usage is read with Claude Code's own login, only read, a
   { five_hour: { used_percentage: 56, resets_at: 1796909400 }, seven_day: { used_percentage: 99.5, resets_at: 1797177599 } })
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-usage-'))
   const seen = []
-  const fetchFn = async (url, init) => { seen.push([url, init.headers.authorization]); return new Response(JSON.stringify({ five_hour: { utilization: 10 } })) }
-  assert.equal(await readUsage({ home, fetchFn }), null)   // no Claude login here
+  let status = 200
+  const fetchFn = async (url, init) => { seen.push([url, init.headers.authorization]); return new Response(JSON.stringify({ five_hour: { utilization: 10 } }), { status }) }
+  assert.deepEqual(await readUsage({ home, fetchFn }), { limits: null, account: null, problem: 'no-login' })
   fs.mkdirSync(path.join(home, '.claude'))
   const file = path.join(home, '.claude', '.credentials.json')
-  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() + 3_600_000 } }))
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() + 3_600_000, accountUuid: 'a1' } }))
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com', accountUuid: 'a1' } }))
   const before = fs.readFileSync(file, 'utf8')
-  assert.deepEqual(await readUsage({ home, fetchFn }), { five_hour: { used_percentage: 10 } })
+  assert.deepEqual(await readUsage({ home, fetchFn }), { limits: { five_hour: { used_percentage: 10 } }, account: 'me@example.com', problem: null })
   assert.deepEqual(seen, [['https://api.anthropic.com/api/oauth/usage', 'Bearer tok']])
   assert.equal(fs.readFileSync(file, 'utf8'), before)   // never written
-  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() - 1 } }))
-  assert.equal(await readUsage({ home, fetchFn }), null)   // expired: Claude Code renews it, not us
-  assert.equal(seen.length, 1)
+  status = 401
+  assert.deepEqual(await readUsage({ home, fetchFn }), { limits: null, account: 'me@example.com', problem: 'refused' })
+  status = 503
+  assert.deepEqual(await readUsage({ home, fetchFn }), { limits: null, account: 'me@example.com', problem: null })   // next time
+  // Claude Code's settings name another account than the login file (switched elsewhere): no email is said
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'other@example.com', accountUuid: 'b2' } }))
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() - 1, accountUuid: 'a1' } }))
+  assert.deepEqual(await readUsage({ home, fetchFn }), { limits: null, account: null, problem: 'expired' })   // Claude Code renews it, not us
+  assert.equal(seen.length, 3)
 })

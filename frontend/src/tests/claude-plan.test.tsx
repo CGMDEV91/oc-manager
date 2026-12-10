@@ -33,6 +33,16 @@ describe('your Claude plan limits', () => {
     render(<Details info={{ ...info, provider: 'claude-api' }} title="BUILD" model={{ known: false }} plan={limits} onClose={() => undefined} />)
     expect(screen.queryByRole('meter')).toBeNull()
   })
+
+  it('says for which account they were read, and when that login can no longer be read', () => {
+    const limits = { five_hour: { used_percentage: 9 }, at: new Date().toISOString(), account: 'me@example.com' }
+    render(<PlanMeters limits={limits} />)
+    expect(screen.getByText(/for me@example.com\./)).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+    cleanup()
+    render(<PlanMeters limits={{ ...limits, problem: 'expired' }} />)
+    expect(screen.getByRole('status').textContent).toMatch(/login on this computer has expired \(me@example.com\).*\/login.*from before/)
+  })
 })
 
 describe('your ChatGPT plan limits (Codex)', () => {

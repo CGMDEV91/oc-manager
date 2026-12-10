@@ -504,21 +504,32 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   }
   setInterval(() => sendOwn(), 30_000).unref?.()
 
-  // The person's own Claude plan usage, as claude.ai shows it, every 2 minutes (only a change is sent).
-  let usageSent = ''
+  // The person's own Claude plan usage, as claude.ai shows it, every 2 minutes: a change goes at once, the same figures
+  // again every 10 minutes (so "read 3 minutes ago" is true), and right after Claude Code's login file changes (a /login).
+  let usageSent = '', usageAt = 0
   async function sendUsage() {
-    const limits = versions.claude ? await readUsage() : null
-    const body = limits ? JSON.stringify({ v: 1, ...limits }) : ''
-    if (!body || body === usageSent) return
+    if (!versions.claude) return
+    const { limits, account, problem } = await readUsage()
+    if (!limits && !problem) return   // no answer: next time
+    const body = JSON.stringify({ v: 1, ...(limits || {}), ...(account ? { account } : {}), ...(problem ? { problem } : {}) })
+    if (body === usageSent && Date.now() - usageAt < 600_000) return
     try {
       const r = await fetch(`http://127.0.0.1:${port}/office/limits`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body })
       await r.arrayBuffer()
-      if (r.ok) usageSent = body
+      if (r.ok) { usageSent = body; usageAt = Date.now() }
     } catch { /* the server is restarting: next time */ }
   }
   setTimeout(() => void sendUsage(), 5_000).unref?.()
   setInterval(() => void sendUsage(), 120_000).unref?.()
+  let loginChanged = null
+  try {
+    fs.watch(path.join(os.homedir(), '.claude'), { persistent: false }, (_, name) => {
+      if (name && name !== '.credentials.json') return
+      clearTimeout(loginChanged)
+      loginChanged = setTimeout(() => void sendUsage(), 2_000)
+    })
+  } catch { /* no ~/.claude: Claude Code is not set up here */ }
 
   const quit = async () => { claude?.stopAll(); await server.stop(); process.exit(0) }
   process.on('SIGINT', quit)

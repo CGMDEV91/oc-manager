@@ -286,6 +286,26 @@ def test_the_status_line_reports_the_claude_plan_limits_and_nothing_else(client)
     assert client.get("/api/office/claude-limits", headers=PROXY).status_code == 401
 
 
+def test_a_login_that_cannot_be_read_keeps_the_figures_and_says_why(client):
+    def report(**body):
+        return client.post("/office/limits", json={"v": 1, **body}, headers=PROXY)
+
+    def got():
+        return client.get("/api/office/claude-limits", headers=ADMIN).json()
+
+    assert report(five_hour={"used_percentage": 30}, account="old@example.com").status_code == 200
+    assert got()["account"] == "old@example.com" and "problem" not in got()
+    assert report(account="old@example.com", problem="expired").status_code == 200
+    kept = got()
+    assert kept["five_hour"]["used_percentage"] == 30.0 and kept["problem"] == "expired" and "problem_at" in kept
+    assert report(account="new@example.com", problem="refused").status_code == 200   # another account: old figures go
+    assert got().keys() == {"account", "problem", "problem_at"}
+    assert report(five_hour={"used_percentage": 5}, account="new@example.com").status_code == 200
+    assert got().keys() == {"five_hour", "account", "at"}   # fresh figures clear the problem
+    assert report(problem="stale").status_code == 422
+    assert report(account="x@example.com").status_code == 422   # neither figures nor a problem
+
+
 def test_agents_no_longer_reported_are_forgotten(client, monkeypatch):
     client.post("/office/agents", json={"v": 1, "agents": ["old"]}, headers=PROXY)
     later = time.time() + 31 * 24 * 3600

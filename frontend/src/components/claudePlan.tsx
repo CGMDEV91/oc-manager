@@ -7,7 +7,17 @@ import { Card, fmtDuration, toDate, useNow } from './ui'
 
 export type PlanWindow = { used_percentage: number; resets_at?: number; window_minutes?: number }
 export type PlanApp = 'claude-code' | 'codex'
-export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string }
+export type PlanProblem = 'no-login' | 'expired' | 'refused'
+export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string; account?: string; problem?: PlanProblem }
+
+/** Why the figures are not fresh: the runner reads the login of Claude Code in a terminal, not the desktop app's. */
+export function problemText(problem: PlanProblem, account?: string) {
+  const who = account ? ` (${account})` : ''
+  const lead = problem === 'no-login' ? 'Claude Code is not logged in on this computer'
+    : problem === 'expired' ? `The Claude Code login on this computer has expired${who}`
+      : `Anthropic refused the Claude Code login on this computer${who}`
+  return `${lead}: run claude in a terminal to renew it, or /login there to switch account (the desktop app keeps its own login).`
+}
 
 const ROWS = [['five_hour', 'Current session'], ['seven_day', 'This week']] as const
 const SOURCE: Record<PlanApp, string> = { 'claude-code': 'your Claude account (read every 2 minutes by the runner)', codex: 'the session files of your Codex' }
@@ -53,7 +63,12 @@ export function PlanMeters({ limits, app = 'claude-code' }: { limits: PlanLimits
           </div>
         )
       })}
-      <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from {SOURCE[app]}.</p>
+      {app === 'claude-code' && limits.problem && (
+        <p role="status" className="text-[11.5px] text-[var(--warn)]">{problemText(limits.problem, limits.account)}{rows.length ? ' The figures above are from before.' : ''}</p>
+      )}
+      {limits.at && (
+        <p className="muted text-[11.5px]">Read {ageText(now - toDate(limits.at).getTime())} from {SOURCE[app]}{limits.account ? ` for ${limits.account}` : ''}.</p>
+      )}
     </div>
   )
 }
