@@ -44,6 +44,12 @@ async def messages(request: Request):
         return anthropic_error(400, "'model' and 'messages' are required", "invalid_request_error")
     if body["model"] in AUTOSWITCH_IDS:
         return await request.app.state.autoswitch.messages(body, clients.detect(request.headers))
+    if body["model"].startswith("oc:"):   # a model of the person's own OpenCode providers (the dashboard chat's Claude Code)
+        found = request.app.state.runners.own_model(body["model"])
+        if found is None:
+            return anthropic_error(404, f"'{body['model']}' is not one of your OpenCode providers' models right now "
+                                   "(the runner sends them while it is connected).", "not_found_error")
+        return await request.app.state.bridge.handle_own(body, *found)
     provider, refused = _bridged(request, body["model"])
     if refused:
         return refused
@@ -62,6 +68,8 @@ async def count_tokens(request: Request):
     if body["model"] in AUTOSWITCH_IDS:
         if not request.app.state.settings.auto_switch_free:
             return anthropic_error(403, OFF_MESSAGE, "permission_error", "autoswitch_disabled")
+        return {"input_tokens": anthropic_bridge.estimate_tokens(body)}
+    if body["model"].startswith("oc:"):
         return {"input_tokens": anthropic_bridge.estimate_tokens(body)}
     provider, refused = _bridged(request, body["model"])
     if refused:

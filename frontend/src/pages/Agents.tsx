@@ -869,7 +869,7 @@ export default function Agents() {
           note={autoswitch && via ? <span title="The account and model Autoswitch used for the last answer">Answered via {via}</span> : undefined}>
           {view === 'projects' && <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />}
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
-            footer={client === 'opencode' && models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
+            footer={models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
             display={modelShown?.label ?? 'Model'} />
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />

@@ -174,3 +174,23 @@ test('a session seen busy long ago does not hold a restart forever', async () =>
   now = 3_600_001
   assert.equal(busy.any, false)
 })
+
+test("the person's own OpenCode providers: comments allowed, key from the environment, only Chat Completions ones", async () => {
+  const { ownProviders, parseJsonc } = await import('./och-runner-own.mjs')
+  assert.deepEqual(parseJsonc('{ // note\n "a": "http://x//y", /* b */ "c": [1,], }'), { a: 'http://x//y', c: [1] })
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-own-'))
+  fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true })
+  fs.writeFileSync(path.join(home, '.config', 'opencode', 'opencode.jsonc'), `{
+    // the person's own
+    "provider": {
+      "Team OnPremise": { "npm": "@ai-sdk/openai-compatible", "options": { "baseURL": "http://localhost:4666/v1/", "apiKey": "{env:TEAM_KEY}" },
+        "models": { "qwen3-coder": { "name": "Qwen3 Coder" } } },
+      "anthropic-native": { "npm": "@ai-sdk/anthropic", "options": { "baseURL": "https://x" }, "models": { "m": {} } },
+      "no-address": { "models": { "m": {} } },
+    },
+  }`)
+  const list = ownProviders({ env: { TEAM_KEY: 'k-123' }, home })
+  assert.deepEqual(list, [{ id: 'Team OnPremise', slug: 'team-onpremise', name: 'Team OnPremise', baseURL: 'http://localhost:4666/v1', key: 'k-123',
+    models: [{ id: 'qwen3-coder', name: 'Qwen3 Coder' }] }])
+  assert.equal(ownProviders({ env: {}, home })[0].key, '')   // the variable is not set: no key, never the reference text
+})

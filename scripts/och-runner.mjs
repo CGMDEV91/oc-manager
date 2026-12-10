@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { ClaudeSessions, MODES, UUID } from './och-runner-claude.mjs'
 import { withLegacy } from './och-migration.mjs'
 import { decodeFiles, openCodeParts, readPiece, slim } from './och-runner-files.mjs'
+import { ownProviders } from './och-runner-own.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PROTOCOL = 1
@@ -463,6 +464,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
       if (frame.t === 'welcome') {
         attempt = 0
         allowed = withChats(frame.allowed_dirs)
+        sendOwn(true)
         log(`Connected to OpenCode Harbor as ${frame.id}. Allowed folders: ${allowed.join(', ') || 'none yet'}`)
         if (!server.child) {
           const file = path.join(configDir, path.basename(frame.config_file || 'opencode.json'))
@@ -488,6 +490,18 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
     }
     ws.onerror = () => {}
   }
+
+  // The person's own OpenCode providers, for the chat's Claude Code: sent on connecting and when they change.
+  let ownSent = ''
+  function sendOwn(force = false) {
+    let list = []
+    try { list = ownProviders() } catch { list = [] }
+    const text = JSON.stringify(list)
+    if (!force && text === ownSent) return
+    ownSent = text
+    send({ t: 'own', providers: list })
+  }
+  setInterval(() => sendOwn(), 30_000).unref?.()
 
   const quit = async () => { claude?.stopAll(); await server.stop(); process.exit(0) }
   process.on('SIGINT', quit)

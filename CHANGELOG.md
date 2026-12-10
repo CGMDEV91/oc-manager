@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.25.0 - Your own OpenCode providers in the chat's Claude Code
+
+- **Claude Code in the chat can use the providers of your own OpenCode config** (for example an on-premise Qwen or DeepSeek behind a company gateway). They are listed after this app's models, one group per provider; **Choose providers…** hides the ones you do not want, now also for Claude Code.
+- How: the runner reads your global OpenCode config (only reads it) and, for each OpenAI-compatible provider with an address, sends this app its models, address and key (a key written as `{env:NAME}` is taken from the runner's environment). The key stays **in memory** on the server, is never stored, logged or shown, and goes away when the runner disconnects. Claude Code's requests are translated to Chat Completions and sent to that address with your key; inside Docker, `localhost` in the address means your computer.
+- These are not accounts of this app: no quota, usage or Autoswitch for them.
+- Needs the runner restarted once (`och start` does it).
+
 ## 0.24.0 - Free or paid for every provider, and the chat's OpenCode follows your changes
 
 - **Every list of models sorts them into Free, Paid and Not confirmed**, with a filter (*All · Free · Paid · Not confirmed*, with counts). On the free tier it starts on *Free*. Each model says why, on hover:

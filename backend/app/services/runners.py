@@ -6,6 +6,7 @@ reaches them through /api/agents (cookie session), locally or through Remote whe
 Everything runs on the event loop: no locks are needed."""
 import asyncio
 import json
+import re
 import ntpath
 import posixpath
 import secrets
@@ -105,10 +106,31 @@ class Runner:
     counter: int = 0
     server: bool = False             # its OpenCode server is up
     chats: str | None = None         # its folder for general conversations (not about a project), always allowed
+    # The person's own OpenCode providers, for the chat's Claude Code: address, models and key. In memory only: never
+    # stored, logged or listed (public() leaves it out).
+    own: list = field(default_factory=list, repr=False)
 
     def public(self) -> dict:
         return {"id": self.id, "machine": self.machine, "client": self.client, "versions": self.versions,
                 "since": self.since, "server": self.server, "chats": self.chats}
+
+
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
+_URL = re.compile(r"^https?://[^\s/?#]+(/[^\s?#]*)?$")
+
+
+def own_providers(raw: list) -> list[dict]:
+    """The runner's list of the person's own OpenCode providers, checked and trimmed (20 providers, 200 models)."""
+    out = []
+    for p in raw[:20]:
+        if not isinstance(p, dict) or not _SLUG.match(str(p.get("slug", ""))) or not _URL.match(str(p.get("baseURL", ""))):
+            continue
+        models = [{"id": str(m["id"])[:160], "name": str(m.get("name") or m["id"])[:120]} for m in (p.get("models") or [])[:200]
+                  if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] and not any(c.isspace() for c in m["id"])]
+        if models:
+            out.append({"id": str(p.get("id") or p["slug"])[:120], "slug": p["slug"], "name": str(p.get("name") or p["slug"])[:120],
+                        "baseURL": str(p["baseURL"]).rstrip("/"), "key": str(p.get("key") or "")[:4096], "models": models})
+    return out
 
 
 def hello_info(frame: dict) -> dict | None:
@@ -206,11 +228,24 @@ class RunnerHub:
             if event.get("type") in EVENT_TYPES:
                 self._publish("event", {"runner": runner.id, "directory": str(frame.get("directory") or "")[:MAX_DIR_LEN],
                                         "event": event})
+        elif kind == "own" and isinstance(frame.get("providers"), list):
+            runner.own = own_providers(frame["providers"])
         elif kind == "server":
             runner.server = bool(frame.get("up"))
             if isinstance(frame.get("versions"), dict):
                 runner.versions.update({k: str(v)[:40] for k, v in list(frame["versions"].items())[:4] if isinstance(k, str)})
             self._publish("runners", {"runners": self.listing()})
+
+    def own_model(self, model: str) -> tuple[dict, str] | None:
+        """(provider, model id) for "oc:<provider slug>/<model id>", from any connected runner."""
+        if not model.startswith("oc:") or "/" not in model:
+            return None
+        slug_, _, mid = model[3:].partition("/")
+        for runner in self.runners.values():
+            for p in runner.own:
+                if p["slug"] == slug_ and any(m["id"] == mid for m in p["models"]):
+                    return p, mid
+        return None
 
     # -- browsers
     def _publish(self, event: str, data: dict) -> None:

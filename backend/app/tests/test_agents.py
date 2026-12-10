@@ -339,3 +339,64 @@ def test_attachments_reach_the_runner_and_files_download_in_pieces(client):
         thread.join(5)
     assert seen[0]["args"]["files"] == files and seen[0]["args"]["text"] == ""
     assert [s["args"]["offset"] for s in seen[1:]] == [0, 10]
+
+
+def test_own_opencode_providers_reach_the_chats_claude_code_through_this_app(client):
+    import httpx
+    import respx
+    from app.tests.conftest import PROXY
+    client.app.state.settings.own_provider_localhost = "localhost"   # not inside Docker here
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    seen = []
+    own = {"t": "own", "providers": [
+        {"id": "Team OnPremise", "slug": "team-onpremise", "name": "Team OnPremise", "baseURL": "http://localhost:4666/v1",
+         "key": "secret-key-1", "models": [{"id": "qwen3-coder", "name": "Qwen3 Coder"}, {"id": "bad id", "name": "x"}]},
+        {"id": "Evil", "slug": "Bad Slug", "baseURL": "file:///etc", "models": [{"id": "m"}]}]}
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+        ws.send_text(json.dumps(own))
+
+        def fake_runner():
+            while len(seen) < 2:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                data = {"own": []} if req["op"] == "models" else {"ok": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        where = {"directory": "/home/me/code", "client": "claude"}
+        models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()["providers"]
+        assert models[-1] == {"id": "Team OnPremise", "name": "Team OnPremise", "models": [{"id": "oc:team-onpremise/qwen3-coder", "name": "Qwen3 Coder"}]}
+        assert "secret-key-1" not in json.dumps(client.get("/api/agents/runners", headers=ADMIN).json())   # never listed
+        r = client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN, json={**where, "text": "hi", "model": "oc:team-onpremise/qwen3-coder"})
+        assert r.status_code == 202, r.text
+        assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
+                           json={**where, "text": "hi", "model": "oc:team-onpremise/nope"}).status_code == 422
+        thread.join(5)
+        # Claude Code's own request then reaches the provider as Chat Completions, with the person's key.
+        with respx.mock(assert_all_called=True) as mock:
+            route = mock.post("http://localhost:4666/v1/chat/completions").mock(return_value=httpx.Response(200, json={
+                "id": "c1", "object": "chat.completion", "model": "qwen3-coder",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "Hola"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4}}))
+            r = client.post("/anthropic/v1/messages", headers=PROXY, json={"model": "oc:team-onpremise/qwen3-coder", "max_tokens": 50,
+                                                                          "messages": [{"role": "user", "content": "hi"}]})
+        assert r.status_code == 200 and r.json()["content"][0]["text"] == "Hola"
+        sent = route.calls[0].request
+        assert sent.headers["authorization"] == "Bearer secret-key-1" and json.loads(sent.content)["model"] == "qwen3-coder"
+    assert seen[1]["args"]["claude_model"] == {"id": "oc:team-onpremise/qwen3-coder", "context": 128000}
+    # The runner gone, its providers go with it.
+    r = client.post("/anthropic/v1/messages", headers=PROXY, json={"model": "oc:team-onpremise/qwen3-coder", "max_tokens": 5,
+                                                                  "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 404
+
+
+def test_own_provider_addresses_reach_the_computer_from_docker():
+    from app.services.anthropic_bridge import own_url
+    assert own_url("http://localhost:4666/v1/", "host.docker.internal") == "http://host.docker.internal:4666/v1"
+    assert own_url("http://127.0.0.1:4666/v1", "host.docker.internal") == "http://host.docker.internal:4666/v1"
+    assert own_url("https://api.example.com/v1", "host.docker.internal") == "https://api.example.com/v1"
+    assert own_url("http://localhostile.com/v1", "host.docker.internal") == "http://localhostile.com/v1"

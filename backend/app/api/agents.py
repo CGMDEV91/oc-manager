@@ -248,10 +248,14 @@ class Prompt(BaseModel):
     mode: str | None = Field(None, pattern=MODE)
 
 
-def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | None:
+def _claude_model(db: Session, settings: Settings, model: str | None, request: Request | None = None) -> dict | None:
     """A model of this app for Claude Code, a model of the person's own plan ("own:<name>"), or None for their default."""
     if not model:
         return None
+    if model.startswith("oc:"):   # a model of the person's own OpenCode providers, reached through this app
+        if request is None or hub(request).own_model(model) is None:
+            raise HTTPException(422, "That model of your OpenCode providers is not available now: is the runner connected?")
+        return {"id": model, "context": 128000}
     if model.startswith(OWN):
         name = model[len(OWN):]
         if not re.fullmatch(OWN_NAME, name):
@@ -290,7 +294,7 @@ def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, se
     if getattr(body, "mode", None):
         args["mode"] = _mode(request, cfg, body.mode)
     if body.client == "claude":
-        args["claude_model"] = _claude_model(db, settings, body.model)
+        args["claude_model"] = _claude_model(db, settings, body.model, request)
     elif body.provider and body.model:
         args["model"] = {"providerID": body.provider, "modelID": body.model}
     return args
@@ -407,6 +411,10 @@ async def models(request: Request, directory: str, client: str = Query("opencode
             pass
         groups.append({"id": "claude", "name": "Your Claude account",
                        "models": [{"id": f"{OWN}{m['id']}" if m["id"] else "", "name": str(m.get("name") or m["id"])[:80]} for m in own]})
+        found = hub(request).runners.get(runner)
+        # The person's own OpenCode providers (Qwen, DeepSeek… of their config), bridged by this app for Claude Code.
+        oc_groups = [{"id": p["id"], "name": p["name"], "models": [{"id": f"oc:{p['slug']}/{m['id']}", "name": m["name"]} for m in p["models"]]}
+                     for p in (found.own if found else [])]
         by: dict[str, dict] = {}
         for a in db.scalars(select(ModelAlias).order_by(ModelAlias.display_name, ModelAlias.alias_id)):
             if readiness(a, settings)["claude_code"] != "ready":
@@ -414,7 +422,7 @@ async def models(request: Request, directory: str, client: str = Query("opencode
             sec = sections.of_alias(settings, a)
             by.setdefault(sec.provider_id, {"id": sec.provider_id, "name": sec.name, "models": []})["models"].append(
                 {"id": a.alias_id, "name": a.display_name or a.alias_id})
-        return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"])}
+        return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"]) + oc_groups}
     return await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
 
 

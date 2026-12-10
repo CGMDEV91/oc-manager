@@ -5,6 +5,8 @@ nothing is retried or switched. Thinking blocks are dropped and Anthropic's serv
 """
 import json
 import logging
+import os
+import re
 import time
 import uuid
 
@@ -244,6 +246,14 @@ def estimate_tokens(body: dict) -> int:
     return len(json.dumps([body.get("system"), body.get("messages"), body.get("tools")], ensure_ascii=False)) // 4
 
 
+def own_url(base: str, localhost: str = "") -> str:
+    """The address of an own provider as this server reaches it: inside Docker, "localhost" is the container itself."""
+    host = localhost or ("host.docker.internal" if os.path.exists("/.dockerenv") else "")
+    if not host:
+        return base.rstrip("/")
+    return re.sub(r"^(https?://)(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)", lambda m: m.group(1) + host, base.rstrip("/"))
+
+
 class Bridge:
     def __init__(self, proxy: Proxy):
         self.proxy = proxy
@@ -312,6 +322,73 @@ class Bridge:
         self.proxy._record_success(self._record(base, t0, usage, request_body, 0,
                                                 sum(b["type"] == "tool_use" for b in answer["content"])))
         return JSONResponse(answer)
+
+    async def handle_own(self, body: dict, provider: dict, model: str) -> Response:
+        """Claude Code on a model of the person's own OpenCode providers: the request goes, as Chat Completions, to the
+        address in their OpenCode config with their key. Not one of this app's accounts: no quota, usage or switching."""
+        try:
+            request_body = to_openai(body, "own")
+        except (Unsupported, AttributeError, KeyError, TypeError) as exc:
+            text = str(exc) if isinstance(exc, Unsupported) else "The request is not a valid Messages request."
+            return anthropic_error(400, text, "invalid_request_error")
+        request_body["model"] = model
+        name = f"{provider['name']} - {model}"
+        url = own_url(provider["baseURL"], self.proxy.settings.own_provider_localhost) + "/chat/completions"
+        headers = {"content-type": "application/json", **({"authorization": f"Bearer {provider['key']}"} if provider["key"] else {})}
+        client = self.proxy.client
+        request = client.build_request("POST", url, json=request_body, headers=headers,
+                                       timeout=httpx.Timeout(600.0, connect=10.0))
+        try:
+            upstream = await client.send(request, stream=True)
+        except httpx.HTTPError as exc:
+            return anthropic_error(502, f"{name}: could not reach {provider['name']} ({type(exc).__name__}).", "api_error")
+        if upstream.status_code != 200:
+            raw = await upstream.aread()
+            await upstream.aclose()
+            try:
+                detail = json.loads(raw).get("error") or {}
+                detail = detail.get("message") if isinstance(detail, dict) else str(detail)
+            except (ValueError, AttributeError):
+                detail = raw[:300].decode(errors="replace")
+            status = upstream.status_code if 400 <= upstream.status_code < 600 and upstream.status_code != 413 else 400
+            return anthropic_error(status, f"{name}: provider error ({upstream.status_code}). {str(detail)[:400]}".strip(),
+                                   "rate_limit_error" if upstream.status_code == 429 else "api_error")
+        if body.get("stream"):
+            return StreamingResponse(self._relay_own(upstream, f"oc:{provider['slug']}/{model}"), media_type="text/event-stream",
+                                     headers={"cache-control": "no-cache", "x-accel-buffering": "no"})
+        try:
+            return JSONResponse(from_openai(json.loads(await upstream.aread()), f"oc:{provider['slug']}/{model}"))
+        except (ValueError, AttributeError, TypeError, httpx.HTTPError):
+            return anthropic_error(502, f"{name}: the provider's answer could not be read.", "api_error")
+        finally:
+            await upstream.aclose()
+
+    @staticmethod
+    async def _relay_own(upstream, model: str):
+        stream = Stream(model)
+        try:
+            yield stream.start()
+            async for line in upstream.aiter_lines():
+                if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+                    continue
+                try:
+                    obj = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if isinstance(obj, dict) and obj.get("error"):
+                    message = obj["error"].get("message") if isinstance(obj["error"], dict) else str(obj["error"])
+                    yield _event("error", {"error": {"type": "api_error", "message": str(message)[:400]}})
+                    return
+                if isinstance(obj, dict):
+                    out = stream.chunk(obj)
+                    if out:
+                        yield out
+            yield stream.end()
+        except httpx.HTTPError as exc:
+            yield _event("error", {"error": {"type": "api_error", "message": f"The connection to the provider broke ({type(exc).__name__})."}})
+        finally:
+            with anyio.CancelScope(shield=True):
+                await upstream.aclose()
 
     @staticmethod
     def _record(base: UsageRecord, t0: float, usage: dict, body: dict, out_chars: int, tools: int, **kw) -> UsageRecord:

@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     mcp_registry_url: str = "https://registry.modelcontextprotocol.io"
     gemini_pricing_url: str = "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
     vercel_models_url: str = "https://vercel.com/ai-gateway/models"
+    # Host used for "localhost" in the address of the person's own OpenCode providers. Empty: host.docker.internal
+    # inside Docker (the providers listen on the computer, not in the container), localhost otherwise.
+    own_provider_localhost: str = ""
     upstream_timeout_s: float = 300.0
 
     opencode_config_path: Path = Path("~/.config/opencode-accounts-manager/opencode.json")
