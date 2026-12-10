@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.22.0 - Free or paid models for more providers
+
+- **Free tier lists only free models** now also for **Kilo Gateway** (its own `isFree` marker), **Pollinations** (its `paid_only` flag) and **Z.ai** (a price of 0 in the models.dev catalogue: the GLM Flash models). With the **Paid** tier the list is split into *Free* and *Paid*. Where the provider does not say, the model is shown as such, never guessed.
+- Not for the others, on purpose: Groq, Cerebras, Mistral, Cohere, NVIDIA, Cloudflare and Hugging Face give their free plan to (almost) every model by rate limit or credits, and their price lists are the pay-as-you-go rates, so filtering by price would hide models that work. Ollama Cloud and LLM7 do not say in their listings which models are free; a model the provider refuses still shows "refused by the provider".
+- **Accounts**: after **Save changes** in *Add or remove models* the form closes and you are back on the list of accounts, with the result message at the top.
+- **Office**: "Your agents at work" (it is not only OpenCode agents any more).
+
 ## 0.21.1 - Edit and the other account forms come into view
 
 - **Accounts**: **Edit**, **Add or remove models** and **Quota** open their form above or below the list, out of sight when the list was scrolled: it looked as if the button did nothing. The page now goes to the form when it opens.

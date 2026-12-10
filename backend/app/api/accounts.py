@@ -17,6 +17,7 @@ from app.models.usage_event import UsageEvent
 from app.providers.registry import get_adapter
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
+from app.providers.compat import CATALOG
 from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, openrouter_limits, quota_manager
 from app.utils import utcnow
 from app.services.account_manager import LEGAL_NOTICE_TEXT, LEGAL_NOTICE_VERSION, AccountError
@@ -197,6 +198,9 @@ async def _model_infos(request: Request, provider, api_key: str) -> dict:
     except httpx.HTTPError as exc:
         raise HTTPException(502, {"message": f"Could not reach the provider ({type(exc).__name__}).", "code": "network_error"})
     models = sorted((model_catalog.enrich(provider, i) for i in infos), key=lambda m: m["id"])
+    if getattr(provider, "value", provider) == "zai":   # the catalogue could not be read: the app's own list of its free models
+        for m in models:
+            m.setdefault("free_tier", m["id"] in CATALOG["zai"].fixed_models)
     # Only Gemini has a free tier to tell apart. None = Google's pricing page does not say (or could not be read).
     pricing_checked = None
     if getattr(provider, "value", provider) == "gemini":

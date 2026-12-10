@@ -331,13 +331,13 @@ export default function Office() {
 
   return (
     <Page title="Office" help={HELP.office}
-      subtitle="Your OpenCode agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
+      subtitle="Your agents at work. Live shows real activity sent to this server; Demo lets you trigger each behaviour by hand.">
       <div className="office-source">
         <div className="seg" role="group" aria-label="Where the activity comes from">
           <button type="button" className={mode === 'live' ? 'seg-on' : ''} aria-pressed={mode === 'live'} title="Real activity from OpenCode" onClick={() => switchMode('live')}>Live</button>
           <button type="button" className={mode === 'demo' ? 'seg-on' : ''} aria-pressed={mode === 'demo'} title="Simulated agents, to try every behaviour" onClick={() => switchMode('demo')}>Demo</button>
         </div>
-        <span className="muted text-xs">{mode === 'live' ? 'Your real OpenCode agents.' : 'Simulated agents and a practice pet, from the default office each time. Try anything: nothing you change here is saved or reaches Live, and it is all gone when you leave Demo.'}</span>
+        <span className="muted text-xs">{mode === 'live' ? 'Your real agents.' : 'Simulated agents and a practice pet, from the default office each time. Try anything: nothing you change here is saved or reaches Live, and it is all gone when you leave Demo.'}</span>
         {mode === 'live' && <span role="status" className="chip text-xs">{STATUS[status]}{status === 'live' && (count ? ` · ${count} ${count === 1 ? 'session' : 'sessions'}` : ' · no activity yet')}</span>}
       </div>
       {mode === 'demo' && <details className="card office-demo">

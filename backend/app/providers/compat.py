@@ -119,8 +119,14 @@ class CompatAdapter(OpenAIAdapter):
         out = []
         for m in await self._listing(client, api_key):
             ctx = m.get("context_window") or m.get("max_context_length") or m.get("context_length") or m.get("max_model_len")
-            out.append({"id": m["id"], "name": m["id"], "context": int(ctx) if isinstance(ctx, (int, float)) else None,
-                        "output": int(m["max_completion_tokens"]) if isinstance(m.get("max_completion_tokens"), (int, float)) else None})
+            info = {"id": m["id"], "name": m["id"], "context": int(ctx) if isinstance(ctx, (int, float)) else None,
+                    "output": int(m["max_completion_tokens"]) if isinstance(m.get("max_completion_tokens"), (int, float)) else None}
+            # Two providers say in their own listing which models their free plan includes.
+            if self.entry.id == "kilo" and "isFree" in m:
+                info["free_tier"] = bool(m["isFree"]) or m["id"].endswith(":free")
+            elif self.entry.id == "pollinations" and "paid_only" in m:
+                info["free_tier"] = not m["paid_only"]
+            out.append(info)
         if self.entry.id == "ollama":
             await _ollama_details(client, self.base_url.removesuffix("/v1"), out)
         return out

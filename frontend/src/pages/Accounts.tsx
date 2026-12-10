@@ -39,7 +39,7 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
     ? [['Free', shown.filter((m) => m.free_tier === true)], ['Paid', shown.filter((m) => m.free_tier === false)],
        ['Price not confirmed', shown.filter((m) => typeof m.free_tier !== 'boolean')]]
     : [['', shown]]
-  const source = provider === 'openrouter' ? 'OpenRouter’s price list' : 'Google’s pricing page (read within the last hour)'
+  const source = FREE_SOURCE[provider] ?? 'the provider’s price list'
   const toggle = (m: ProviderModel) => {
     const inUse = active(m.id)
     if (inUse) {
@@ -141,6 +141,10 @@ const choices = (picked: Record<string, Pick>, prefix: string) => Object.entries
 
 const REMOVE_WARNING = 'are removed from OpenCode and their usage history, errors and limits are deleted. This cannot be undone.'
 const TIER_PROVIDERS: string[] = ['gemini', 'openrouter', ...COMPAT_PROVIDERS]
+/** Providers whose own data says which models are free (the others' free plans cover models by rate limit, not by price). */
+export const FREE_LISTED: string[] = ['gemini', 'openrouter', 'kilo', 'pollinations', 'zai']
+const FREE_SOURCE: Record<string, string> = { openrouter: 'OpenRouter’s price list', gemini: 'Google’s pricing page (read within the last hour)',
+  kilo: 'Kilo’s own list of free models', pollinations: 'Pollinations’ own list (models marked paid only are left out)', zai: 'Z.ai’s price list (the GLM Flash models are free)' }
 
 function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
   account: Account | null; aliases: Alias[]; notices: Record<string, string>; onDone: (msg?: string) => void; onAddModels: () => void
@@ -247,7 +251,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
               <input className="input mono" required value={f.project_id} onChange={(e) => { set('project_id', e.target.value); setModels(null); setPicked({}) }} />
             </Field>
           )}
-          <Field label="Tier" hint={`Free uses ${provider.label.replace(/ \([^)]*\)$/, '')}'s free tier, for your own use and within its terms. Which models are free is on its page: use Test to see if one is refused. Paid is billed by the provider.`}>
+          <Field label="Tier" hint={`Free uses ${provider.label.replace(/ \([^)]*\)$/, '')}'s free tier, for your own use and within its terms. ${FREE_LISTED.includes(f.provider) ? 'The list then shows only the models the provider marks as free.' : 'Which models are free is on its page: use Test to see if one is refused.'} Paid is billed by the provider.`}>
             <Select label="Tier" value={f.tier} onChange={(v) => set('tier', v)}
               options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
           </Field>
@@ -277,7 +281,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
             </div>
-            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && !compat && f.tier === 'free'} provider={f.provider} />}
+            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && FREE_LISTED.includes(f.provider) && f.tier === 'free'} provider={f.provider} />}
             {models && <ModelSummary existing={[]} adding={choices(picked, f.display_name).map((c) => c.display_name)} />}
           </div>
         )}
@@ -367,8 +371,10 @@ function Quota({ account }: { account: Account }) {
 }
 
 /** Adds more models to an existing account. The ones it already has stay ticked; a summary shows what changes. */
-function ModelForm({ account, aliases, onChanged, onClose }: {
+function ModelForm({ account, aliases, onChanged, onClose, onSaved }: {
   account: Account; aliases: Alias[]; onChanged: () => Promise<unknown>; onClose: () => void
+  /** The models were saved: the page closes this form, shows the message and goes back to the list of accounts. */
+  onSaved: (message: string) => void
 }) {
   const { data, error: loadError, reload } = useLoad<{ models: ProviderModel[] }>(`/accounts/${account.id}/models`)
   const [picked, setPicked] = useState<Record<string, Pick>>({})
@@ -400,7 +406,7 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
       await onChanged()
       const done = [list.length && `added ${list.map((c) => c.display_name).join(', ')}`,
         dropping.length && `removed ${dropping.map((a) => a.display_name).join(', ')}`].filter(Boolean).join('; ')
-      setResult(res.opencode_sync.ok
+      onSaved(res.opencode_sync.ok
         ? `Done: ${done}. The OpenCode config is updated: restart OpenCode (quit the desktop app completely) to see the change in /models.`
         : `✕ Saved (${done}), but the OpenCode config could not be written: ${res.opencode_sync.error}`)
     } catch (err) {
@@ -425,7 +431,7 @@ function ModelForm({ account, aliases, onChanged, onClose }: {
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={loadError} />
         {!data && !loadError && <p className="muted">Loading the models of this key...</p>}
-        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && TIER_PROVIDERS.includes(account.provider) && !COMPAT_PROVIDERS.includes(account.provider)}
+        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && FREE_LISTED.includes(account.provider)}
           removing={removing} setRemoving={(ids) => { setRemoving(ids); setResult(null) }} provider={account.provider} />}
         <ModelSummary existing={aliases.filter((a) => a.enabled).map((a) => a.display_name)} adding={list.map((c) => c.display_name)} removing={dropping.map((a) => a.display_name)} />
         <ErrorBox error={error} />
@@ -477,7 +483,7 @@ export default function Accounts() {
     <Page title="Accounts" help={HELP.accounts} subtitle="Gemini, Claude, OpenAI, OpenRouter and free-tier providers such as Groq, Cerebras, Mistral, NVIDIA, Cohere, Z.ai, Hugging Face, Ollama Cloud and Cloudflare. Each shows up in its own section of OpenCode's /models. Keys are encrypted and only the last 4 characters are ever shown."
       actions={<button className="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" size={15} />Add account</button>}>
       <ErrorBox error={error} />
-      <Banner message={message} onClose={() => setMessage(null)} />
+      {message && <Here key={message}><Banner message={message} onClose={() => setMessage(null)} /></Here>}
       {editing && (
         <Here key={editing === 'new' ? 'new' : editing.id}><AccountForm key={editing === 'new' ? 'new' : editing.id} account={editing === 'new' ? null : editing}
           aliases={editing === 'new' ? [] : aliases.data?.filter((m) => m.account_id === editing.id) ?? []}
@@ -486,7 +492,8 @@ export default function Accounts() {
       )}
       {modelFor && (
         <Here key={modelFor.id}><ModelForm key={modelFor.id} account={modelFor} aliases={aliases.data?.filter((m) => m.account_id === modelFor.id) ?? []}
-          onChanged={() => Promise.all([aliases.reload(), reload()])} onClose={() => setModelFor(null)} /></Here>
+          onChanged={() => Promise.all([aliases.reload(), reload()])} onClose={() => setModelFor(null)}
+          onSaved={(m) => { setModelFor(null); setMessage(m) }} /></Here>
       )}
       <Card>
         <table className="tbl">

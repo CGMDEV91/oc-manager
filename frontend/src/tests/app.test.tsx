@@ -212,7 +212,12 @@ describe('dashboard', () => {
     const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
     expect(names.sort()).toEqual(['Personal - Gemini 3.5 Flash', 'Personal - Gemini Pro Latest'])
     expect(await screen.findByText(/^Done: added Personal - .*removed Gemini Flash/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Sync OpenCode' }))
+    // Saved: the form closes and the list of accounts is what is left on the page.
+    expect(screen.queryByText('Models of Personal')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Operations for Personal' }).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Operations for Personal' })[0])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add or remove models' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync OpenCode' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/opencode/sync'))).toBe(true))
   })
 
@@ -239,6 +244,19 @@ describe('dashboard', () => {
     const body = JSON.parse(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/accounts'))!.body as string)
     expect(body).toMatchObject({ provider: 'openrouter', tier: 'paid', project_id: 'user_a',
       models: [{ model: 'vendor/coder', display_name: 'Team Router - Coder', context_limit: 262144, cap_vision: true, cap_tools: true }] })
+  })
+
+  it('a provider that marks its free models (Kilo) lists only those on the free tier, and says where that comes from', async () => {
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Provider' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Kilo Gateway (API key)' }))
+    fireEvent.change(screen.getByLabelText(/^Display name/), { target: { value: 'Kilo' } })
+    fireEvent.change(screen.getByLabelText(/^API key/), { target: { value: 'kilo-test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load models' }))
+    expect(await screen.findByRole('checkbox', { name: /Coder \(free\)/ })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: /^Coder vendor\/coder / })).toBeNull()
+    expect(screen.getByText(/Only free models, according to Kilo’s own list of free models/)).toBeTruthy()
   })
 
   it('shows Claude-Code-style meters only against known limits and switches period', async () => {

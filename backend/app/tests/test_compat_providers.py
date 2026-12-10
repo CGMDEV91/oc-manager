@@ -305,3 +305,28 @@ async def test_ollama_models_get_their_real_context_and_abilities_from_its_own_a
     assert (info["glm-5.4"]["context"], info["glm-5.4"]["output"]) == (202752, 32768)
     assert info["glm-5.4"]["tools"] and info["glm-5.4"]["reasoning"] and not info["glm-5.4"]["vision"]
     assert info["mystery"]["context"] is None   # not answered: left unknown, not made up
+
+
+@pytest.mark.asyncio
+async def test_kilo_pollinations_and_zai_say_which_models_are_free():
+    from app.providers.compat import CompatAdapter
+    from app.services import model_catalog
+    with respx.mock() as mock:
+        mock.get("https://api.kilo.ai/api/gateway/models").mock(return_value=httpx.Response(200, json={"data": [
+            {"id": "meta/muse:free", "isFree": True}, {"id": "openai/big", "isFree": False}]}))
+        mock.get("https://gen.pollinations.ai/v1/models").mock(return_value=httpx.Response(200, json={"data": [
+            {"id": "openai-fast", "paid_only": False}, {"id": "gpt-pro", "paid_only": True}, {"id": "no-flag"}]}))
+        async with httpx.AsyncClient() as c:
+            kilo = {m["id"]: m.get("free_tier") for m in await CompatAdapter(CATALOG["kilo"]).list_model_info(c, "k")}
+            poll = {m["id"]: m.get("free_tier", "unsaid") for m in await CompatAdapter(CATALOG["pollinations"]).list_model_info(c, "k")}
+    assert kilo == {"meta/muse:free": True, "openai/big": False}
+    assert poll == {"openai-fast": True, "gpt-pro": False, "no-flag": "unsaid"}   # nothing is guessed when the flag is missing
+    # Z.ai: a price of 0 in the catalogue is its free plan; other providers' prices say nothing about their free plan.
+    model_catalog._cache["data"] = {"zai": {"models": {"glm-4.5-flash": {"cost": {"input": 0, "output": 0}}, "glm-5": {"cost": {"input": 1, "output": 2}}}},
+                                    "groq": {"models": {"x": {"cost": {"input": 0, "output": 0}}}}}
+    try:
+        assert model_catalog.enrich("zai", {"id": "glm-4.5-flash"})["free_tier"] is True
+        assert model_catalog.enrich("zai", {"id": "glm-5"})["free_tier"] is False
+        assert "free_tier" not in model_catalog.enrich("groq", {"id": "x"})
+    finally:
+        model_catalog._cache["data"] = {}
