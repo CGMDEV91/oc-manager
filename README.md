@@ -4,7 +4,7 @@
 
 # OpenCode Harbor
 
-**Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral, NVIDIA, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo, Pollinations and Cloudflare API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
+**Use every Gemini, Claude, OpenAI (Codex), OpenRouter, Groq, Cerebras, Mistral, NVIDIA, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo, Pollinations, Vercel AI Gateway and Cloudflare API key you own as its own model in OpenCode, and see at a glance how much quota each one has left.**
 
 <sub>Independent project. Not made by, or affiliated with, OpenCode, Anthropic, Google, OpenAI, OpenRouter or the OpenCode Manager project at opencodemanager.app.</sub>
 
@@ -32,7 +32,7 @@
 
 OpenCode normally uses one key per provider. OpenCode Harbor runs a small **local proxy** on your computer, so every key you own becomes its own model:
 
-- 🌐 **Sixteen providers.** Google Gemini, Claude, OpenAI (Codex), OpenRouter, and the free tiers of **Groq**, **Cerebras**, **Mistral**, **NVIDIA NIM**, **Cohere**, **Z.ai**, **Hugging Face**, **Ollama Cloud**, **LLM7**, **Kilo Gateway**, **Pollinations** and **Cloudflare Workers AI**, each with a step-by-step guide.
+- 🌐 **Seventeen providers.** Google Gemini, Claude, OpenAI (Codex), OpenRouter, and the free tiers of **Groq**, **Cerebras**, **Mistral**, **NVIDIA NIM**, **Cohere**, **Z.ai**, **Hugging Face**, **Ollama Cloud**, **LLM7**, **Kilo Gateway**, **Pollinations**, **Vercel AI Gateway** and **Cloudflare Workers AI**, each with a step-by-step guide.
 - 🛠️ **Free models that call tools.** A tool call a model writes as text is turned into a real one, and Autoswitch skips a model the provider says has nothing left (or, with **Smart**, tries first the one that has worked best).
 - 🧩 **Each account is a model.** `/models` in OpenCode lists `Gemini Flash (Personal)`, `Gemini Flash (Work)`, `Team Claude - Claude Sonnet 5`… Pick one and go.
 - 📊 **Usage at a glance.** Requests, tokens and limits per account, per minute and per day.
@@ -117,7 +117,7 @@ You can run the installer again at any time (`och setup`): to enable the other s
 - **Claude:** [console.anthropic.com](https://console.anthropic.com) API keys.
 - **OpenAI (Codex):** [platform.openai.com](https://platform.openai.com) API keys.
 - **OpenRouter:** [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
-- **Groq, Cerebras, Mistral, NVIDIA NIM, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo Gateway, Pollinations, Cloudflare Workers AI** (this one also needs its account ID): each has a step-by-step page under **Guides** with its key page, its current free limits and its terms. They give no limit numbers here: free limits change, so read the provider's page, and set a limit by hand if you want a bar.
+- **Groq, Cerebras, Mistral, NVIDIA NIM, Cohere, Z.ai, Hugging Face, Ollama Cloud, LLM7, Kilo Gateway, Pollinations, Vercel AI Gateway, Cloudflare Workers AI** (the last one also needs its account ID): each has a step-by-step page under **Guides** with its key page, its current free limits and its terms. They give no limit numbers here: free limits change, so read the provider's page, and set a limit by hand if you want a bar.
 
 Only **API keys** work. Claude Pro/Max and ChatGPT Plus/Pro **subscriptions** can't be used here: their terms only allow the vendors' own apps.
 

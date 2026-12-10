@@ -84,6 +84,8 @@ GUIDES.push(
     note: 'A free plan with the models marked :free; the others use credit you buy.', limits: 'https://kilo.ai/docs/gateway', terms: 'https://kilo.ai/terms' }),
   compat('pollinations', 'Pollinations', 'Pollinations (API key)', 'Pollinations', { tagline: 'Free text models from an open-source project.', signup: 'https://enter.pollinations.ai', keys: 'https://enter.pollinations.ai',
     note: 'Free text models with a key from enter.pollinations.ai, limited by its own credit system.', limits: 'https://enter.pollinations.ai', terms: 'https://pollinations.ai/terms' }),
+  compat('vercel', 'Vercel AI Gateway', 'Vercel AI Gateway (API key)', 'Vercel AI Gateway', { tagline: 'One key for hundreds of models, at the providers\' own prices.', signup: 'https://vercel.com/signup', keys: 'https://vercel.com/~/ai-gateway/api-keys',
+    note: 'Every Vercel team gets a monthly free credit for a subset of models, rate limited per model; buying credits ends the free credit. Tokens carry no markup. The models list shows each price.', limits: 'https://vercel.com/docs/ai-gateway/pricing', terms: 'https://vercel.com/legal/terms' }),
   compat('cloudflare', 'Cloudflare Workers AI', 'Cloudflare Workers AI (API token)', 'Cloudflare Workers AI', { tagline: 'Open models on Cloudflare, with a daily free allocation.', signup: 'https://dash.cloudflare.com/sign-up', keys: 'https://dash.cloudflare.com/profile/api-tokens',
     note: 'A daily free allocation (Neurons) that resets at 00:00 UTC. Create the token with the Workers AI permission, and give the account ID too.', limits: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', terms: 'https://www.cloudflare.com/website-terms/' }),
 )

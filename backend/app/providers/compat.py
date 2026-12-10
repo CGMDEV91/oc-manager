@@ -15,6 +15,8 @@ from app.providers.openai import OpenAIAdapter
 from app.services.error_classifier import network_error
 
 # Models of an account that are not for chat (the lists also hold speech, embeddings, moderation and guard models).
+# Providers that refuse earlier reasoning sent back in the history.
+NO_REASONING_HISTORY = {"groq"}
 _NOT_CHAT = ("whisper", "tts", "playai", "embed", "moderation", "guard", "rerank", "transcribe", "orpheus", "image", "vision-preview")
 
 
@@ -73,6 +75,9 @@ CATALOG: dict[str, CatalogEntry] = {e.id: e for e in (
     CatalogEntry("pollinations", "Pollinations", "https://gen.pollinations.ai/v1", "https://enter.pollinations.ai",
                  "https://enter.pollinations.ai", "https://pollinations.ai/terms", "https://enter.pollinations.ai",
                  "Free text models with a key from enter.pollinations.ai, limited by its own credit system."),
+    CatalogEntry("vercel", "Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1", "https://vercel.com/~/ai-gateway/api-keys",
+                 "https://vercel.com/signup", "https://vercel.com/legal/terms", "https://vercel.com/docs/ai-gateway/pricing",
+                 "A monthly free credit for a subset of models, rate limited per model; buying credits ends the free credit. No markup on tokens."),
     CatalogEntry("cloudflare", "Cloudflare Workers AI", "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
                  "https://dash.cloudflare.com/profile/api-tokens", "https://dash.cloudflare.com/sign-up",
                  "https://www.cloudflare.com/website-terms/", "https://developers.cloudflare.com/workers-ai/platform/pricing/",
@@ -95,6 +100,10 @@ class CompatAdapter(OpenAIAdapter):
         return f"{self.kind}-key:{key_fingerprint[:16]}" if key_fingerprint else "unknown"
 
     def build_chat_request(self, client: httpx.AsyncClient, api_key: str, body: dict, path: str = "/chat/completions") -> httpx.Request:
+        if self.entry.id in NO_REASONING_HISTORY and isinstance(body.get("messages"), list):
+            # OpenCode sends earlier reasoning back as reasoning_content; Groq refuses the whole request for it (400).
+            body = {**body, "messages": [{k: v for k, v in m.items() if k not in ("reasoning_content", "reasoning", "reasoning_details")}
+                                         if isinstance(m, dict) and m.get("role") == "assistant" else m for m in body["messages"]]}
         request = super().build_chat_request(client, api_key, body, path)
         if self.entry.timeout_s:
             request.extensions["timeout"] = httpx.Timeout(self.entry.timeout_s, connect=10.0).as_dict()
@@ -119,8 +128,17 @@ class CompatAdapter(OpenAIAdapter):
         out = []
         for m in await self._listing(client, api_key):
             ctx = m.get("context_window") or m.get("max_context_length") or m.get("context_length") or m.get("max_model_len")
-            info = {"id": m["id"], "name": m["id"], "context": int(ctx) if isinstance(ctx, (int, float)) else None,
-                    "output": int(m["max_completion_tokens"]) if isinstance(m.get("max_completion_tokens"), (int, float)) else None}
+            out_max = m.get("max_completion_tokens") if isinstance(m.get("max_completion_tokens"), (int, float)) else m.get("max_tokens")
+            info = {"id": m["id"], "name": m["id"], "context": int(ctx) if isinstance(ctx, (int, float)) and ctx else None,
+                    "output": int(out_max) if isinstance(out_max, (int, float)) and out_max else None}
+            if self.entry.id == "vercel":   # its listing carries tags and a price per token for each model
+                tags = m.get("tags") or []
+                info.update(name=m.get("name") or m["id"], vision="vision" in tags, reasoning="reasoning" in tags, tools="tool-use" in tags)
+                for key, field in (("price_in", "input"), ("price_out", "output")):
+                    try:
+                        info[key] = round(float((m.get("pricing") or {})[field]) * 1_000_000, 4)
+                    except (KeyError, TypeError, ValueError):
+                        pass
             # Two providers say in their own listing which models their free plan includes.
             if self.entry.id == "kilo" and "isFree" in m:
                 info["free_tier"] = bool(m["isFree"]) or m["id"].endswith(":free")
@@ -140,6 +158,7 @@ class CompatAdapter(OpenAIAdapter):
         rows = data.get("data") or [{**m, "id": m.get("name")} for m in data.get("models") or [] if isinstance(m, dict)]
         rows = [m for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str)]
         rows = [m for m in rows if not any(x in m["id"].lower() for x in _NOT_CHAT)]
+        rows = [m for m in rows if m.get("type") in (None, "language")]   # Vercel also lists image, video and voice models
         return sorted(rows, key=lambda m: m["id"])
 
 

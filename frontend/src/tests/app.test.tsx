@@ -64,6 +64,7 @@ beforeEach(() => {
     const path = url.split('?')[0]
     if (path === '/api/auth/me' && !loggedIn) return Response.json({ detail: { message: 'Not logged in', setup_required: true } }, { status: 401 })
     if (path === '/api/auth/login') { loggedIn = true; return Response.json({ username: 'admin' }) }
+    if (path === '/api/accounts/provider-models' && path in routes) return Response.json(routes[path])
     if (path === '/api/accounts/provider-models') return Response.json({ owner: 'user_a', pricing_checked: true, models: [
       { id: 'vendor/coder:free', name: 'Coder (free)', context: 262144, output: 32000, vision: false, reasoning: true, tools: true, known: true, free_tier: true, price_in: 0, price_out: 0 },
       { id: 'vendor/coder', name: 'Coder', context: 262144, output: 32000, vision: true, reasoning: false, tools: true, known: true, free_tier: false, price_in: 0.3, price_out: 1.2 }] })
@@ -206,7 +207,9 @@ describe('dashboard', () => {
     expect(screen.getByText('− Gemini Flash')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: /Name shown/ })).toBeNull()  // the account name is the only name typed
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await answer(true, /Gemini Flash .*cannot be undone/)
+    // Adding and removing at once: one Save that says both, not a Delete.
+    await waitFor(() => expect([...document.querySelectorAll('.modal-confirm .modal-foot button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save']))
+    await answer(true, /Save changes\?.*To remove: Gemini Flash\..*cannot be undone\. To add: Personal - /)
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases'))).toHaveLength(2))
     expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/api/aliases/1'))).toBe(true)
     const names = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/aliases')).map((c) => JSON.parse(c.body as string).display_name)
@@ -244,6 +247,20 @@ describe('dashboard', () => {
     const body = JSON.parse(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/accounts'))!.body as string)
     expect(body).toMatchObject({ provider: 'openrouter', tier: 'paid', project_id: 'user_a',
       models: [{ model: 'vendor/coder', display_name: 'Team Router - Coder', context_limit: 262144, cap_vision: true, cap_tools: true }] })
+  })
+
+  it('a provider that does not say which models are free (Ollama) is said to be so when adding models', async () => {
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Provider' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Ollama Cloud (API key)' }))
+    fireEvent.change(screen.getByLabelText(/^Display name/), { target: { value: 'Ollama' } })
+    fireEvent.change(screen.getByLabelText(/^API key/), { target: { value: 'ollama-test' } })
+    routes['/api/accounts/provider-models'] = { models: [{ id: 'glm-5.4', name: 'glm-5.4', context: 1000, output: 100, vision: false, reasoning: false, tools: true, known: true }] }
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Load models' }))
+      expect(await screen.findByText(/Ollama Cloud does not say which models its free plan covers/)).toBeTruthy()
+    } finally { delete routes['/api/accounts/provider-models'] }
   })
 
   it('a provider that marks its free models (Kilo) lists only those on the free tier, and says where that comes from', async () => {

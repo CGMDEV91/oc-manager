@@ -19,6 +19,7 @@ class ProviderKind(str, enum.Enum):
     kilo = "kilo"
     pollinations = "pollinations"
     cloudflare = "cloudflare"
+    vercel = "vercel"
 
 
 class Tier(str, enum.Enum):

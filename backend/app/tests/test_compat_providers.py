@@ -1,4 +1,5 @@
 """Free-tier providers that speak the OpenAI API (Groq, Cerebras, Mistral, NVIDIA), described in providers/compat.py."""
+import json
 import httpx
 import pytest
 import respx
@@ -49,7 +50,7 @@ def alias(client, acc, alias_id, model="llama-chat-70b"):
 
 
 def test_the_catalog_has_each_provider_with_what_a_guide_needs():
-    assert set(CATALOG) == {"groq", "cerebras", "mistral", "nvidia", "cohere", "zai", "huggingface", "ollama", "llm7", "kilo", "pollinations", "cloudflare"}
+    assert set(CATALOG) == {"groq", "cerebras", "mistral", "nvidia", "cohere", "zai", "huggingface", "ollama", "llm7", "kilo", "pollinations", "cloudflare", "vercel"}
     for e in CATALOG.values():
         assert e.base_url.startswith("https://") and e.keys_url.startswith("https://") and e.terms_url.startswith("https://")
         assert e.free_note and e.limits_url.startswith("https://")
@@ -330,3 +331,46 @@ async def test_kilo_pollinations_and_zai_say_which_models_are_free():
         assert "free_tier" not in model_catalog.enrich("groq", {"id": "x"})
     finally:
         model_catalog._cache["data"] = {}
+
+
+@pytest.mark.asyncio
+async def test_vercel_lists_only_language_models_with_their_prices_and_abilities():
+    from app.providers.compat import CompatAdapter
+    with respx.mock() as mock:
+        mock.get("https://ai-gateway.vercel.sh/v1/models").mock(return_value=httpx.Response(200, json={"data": [
+            {"id": "openai/gpt-5.4-nano", "name": "GPT-5.4 Nano", "type": "language", "context_window": 400000, "max_tokens": 128000,
+             "tags": ["tool-use", "vision", "reasoning"], "pricing": {"input": "0.00000005", "output": "0.0000004"}},
+            {"id": "alibaba/happywan", "type": "video", "context_window": 0, "pricing": {}},
+            {"id": "voice/x", "type": "speech"}]}))
+        async with httpx.AsyncClient() as c:
+            info = await CompatAdapter(CATALOG["vercel"]).list_model_info(c, "k")
+    assert [m["id"] for m in info] == ["openai/gpt-5.4-nano"]   # no video or voice models
+    m = info[0]
+    assert (m["name"], m["context"], m["output"], m["vision"], m["reasoning"], m["tools"]) == ("GPT-5.4 Nano", 400000, 128000, True, True, True)
+    assert (m["price_in"], m["price_out"]) == (0.05, 0.4)   # USD per 1M tokens
+    assert "free_tier" not in m   # the free-tier subset is not in the API: nothing is guessed
+
+
+def test_a_402_switches_that_model_off_and_marks_it_as_needing_a_plan_not_the_account(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    alias(cclient, a, "groq-a-small", "small-chat-8b")
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(402, json={"error": {"message": "Add usage credits or subscribe"}}))
+    r = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    assert r.status_code == 402 and "needs a paid plan" in r.json()["error"]["message"]
+    assert {x["alias_id"]: x["enabled"] for x in cclient.get("/api/aliases", headers=ADMIN).json()} == {"groq-a-llama": False, "groq-a-small": True}
+    assert cclient.get("/api/accounts", headers=ADMIN).json()[0]["status"] == "available"
+    groq.get(f"{GROQ}/models").mock(return_value=httpx.Response(200, json={"data": [{"id": "llama-chat-70b"}, {"id": "small-chat-8b"}]}))
+    models = {m["id"]: m for m in cclient.get(f"/api/accounts/{a['id']}/models", headers=ADMIN).json()["models"]}
+    assert (models["llama-chat-70b"]["refused"], models["llama-chat-70b"]["needs_plan"]) == (True, True)
+    assert (models["small-chat-8b"]["refused"], models["small-chat-8b"]["needs_plan"]) == (False, False)
+
+
+def test_groq_gets_no_earlier_reasoning_in_the_history(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    route = groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(200, json=ok_body("llama-chat-70b")))
+    msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello", "reasoning_content": "thinking"}, {"role": "user", "content": "again"}]
+    assert cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", "messages": msgs}).status_code == 200
+    sent = json.loads(route.calls[0].request.content)
+    assert sent["messages"][1] == {"role": "assistant", "content": "hello"}

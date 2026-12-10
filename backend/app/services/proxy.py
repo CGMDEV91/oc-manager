@@ -136,6 +136,9 @@ def _error_for(settings: Settings, session, alias: ModelAlias, ce: ClassifiedErr
         # code context_length_exceeded lets OpenCode treat it as context overflow (compaction).
         return openai_error(400, f"{name}: the request exceeds the model's context window. {ce.provider_message}",
                             "invalid_request_error", "context_length_exceeded")
+    if ce.error_class == ErrorClass.model_unavailable and ce.upstream_status == 402:
+        return openai_error(402, f"{name}: model '{alias.upstream_model}' needs a paid plan or credits on this account. "
+                                 f"{ce.provider_message}".strip(), "invalid_request_error", "model_needs_plan")
     if ce.error_class == ErrorClass.model_unavailable:
         return openai_error(404, f"{name}: model '{alias.upstream_model}' is not available for this account. "
                                  f"{ce.provider_message}", "invalid_request_error", "model_not_found")

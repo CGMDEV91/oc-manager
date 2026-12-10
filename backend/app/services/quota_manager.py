@@ -188,7 +188,8 @@ def apply_error(session: Session, acc: Account, upstream_model: str, ce: Classif
 
 def _gone(ce: ClassifiedError) -> bool:
     from app.providers.openai import GONE, PLAN_ONLY
-    return bool(GONE.search(ce.provider_message) or PLAN_ONLY.search(ce.provider_message))
+    # 402 "add credits or subscribe" on a model: the plan does not include it, like the plan-only messages.
+    return ce.upstream_status == 402 or bool(GONE.search(ce.provider_message) or PLAN_ONLY.search(ce.provider_message))
 
 
 def _switch_off(session: Session, acc: Account, upstream_model: str, ce: ClassifiedError, alias_id: str | None) -> None:

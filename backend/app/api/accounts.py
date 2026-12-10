@@ -178,11 +178,14 @@ async def upstream_models(account_id: int, request: Request, db: Session = Depen
     # Google may list a model, even as free, and still refuse it ("no longer available to new users"). The only
     # source is that refusal: a model refused for this quota scope in the last 30 days is flagged.
     since = utcnow() - timedelta(days=30)
-    refused = set(db.scalars(select(UsageEvent.upstream_model).join(Account, Account.id == UsageEvent.account_id).where(
+    rows = db.execute(select(UsageEvent.upstream_model, UsageEvent.http_status).join(Account, Account.id == UsageEvent.account_id).where(
         Account.quota_scope == acc.quota_scope, UsageEvent.error_class == ErrorClass.model_unavailable.value,
-        UsageEvent.ts >= since)))
+        UsageEvent.ts >= since)).all()
+    refused = {model for model, _ in rows}
+    paid = {model for model, status in rows if status == 402}   # "add credits or subscribe"
     for m in out["models"]:
         m["refused"] = m["id"] in refused
+        m["needs_plan"] = m["id"] in paid
     return out
 
 

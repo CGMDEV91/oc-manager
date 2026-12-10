@@ -78,6 +78,8 @@ export type ProviderModel = {
   price_out?: number | null
   /** Refused by the provider for this account in the last 30 days (only for existing accounts). */
   refused?: boolean
+  /** Refused with 402 ("add credits or subscribe"): not in this account's plan. */
+  needs_plan?: boolean
 }
 export const PROVIDERS = [
   { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'OCH - Gemini', keyUrl: 'https://aistudio.google.com/apikey' },
@@ -95,10 +97,11 @@ export const PROVIDERS = [
   { id: 'llm7', label: 'LLM7 (token)', section: 'LLM7', keyUrl: 'https://token.llm7.io' },
   { id: 'kilo', label: 'Kilo Gateway (API key)', section: 'Kilo Gateway', keyUrl: 'https://app.kilo.ai' },
   { id: 'pollinations', label: 'Pollinations (API key)', section: 'Pollinations', keyUrl: 'https://enter.pollinations.ai' },
+  { id: 'vercel', label: 'Vercel AI Gateway (API key)', section: 'Vercel AI Gateway', keyUrl: 'https://vercel.com/~/ai-gateway/api-keys' },
   { id: 'cloudflare', label: 'Cloudflare Workers AI (API token)', section: 'Cloudflare Workers AI', keyUrl: 'https://dash.cloudflare.com/profile/api-tokens' },
 ] as const
 /** Providers with an OpenAI-compatible API and a free tier (providers/compat.py on the server). */
-export const COMPAT_PROVIDERS: string[] = ['groq', 'cerebras', 'mistral', 'nvidia', 'cohere', 'zai', 'huggingface', 'ollama', 'llm7', 'kilo', 'pollinations', 'cloudflare']
+export const COMPAT_PROVIDERS: string[] = ['groq', 'cerebras', 'mistral', 'nvidia', 'cohere', 'zai', 'huggingface', 'ollama', 'llm7', 'kilo', 'pollinations', 'cloudflare', 'vercel']
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 export const providerLabel = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id
 

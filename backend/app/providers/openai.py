@@ -141,6 +141,10 @@ class OpenAIAdapter(ProviderAdapter):
             delay, est = (retry, False) if retry is not None else (60.0, True)
             return result(ErrorClass.rate_limit_minute, retry_after_s=delay, recovery_at=now + timedelta(seconds=delay),
                           recovery_estimated=est, quota={"dimension": dim, "limit": self.limits_from_headers(headers).get(dim)})
+        if status == 402:
+            # "Add credits or subscribe": the key works, this model is not in its plan (Ollama Cloud, Mistral, Kilo).
+            # The model, not the account: the others keep working, and the model is marked in its list.
+            return result(ErrorClass.model_unavailable)
         if status in (403, 404) and PLAN_ONLY.search(message):
             # The key works but this model is not in its plan (Ollama Cloud, Kilo): the model, not the account.
             return result(ErrorClass.model_unavailable)

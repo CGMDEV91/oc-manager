@@ -2,6 +2,16 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.23.0 - Vercel AI Gateway
+
+- **New provider: Vercel AI Gateway.** One key (created at vercel.com/~/ai-gateway/api-keys) for hundreds of models of other providers, at their own prices with no markup. Add it in Accounts like the others; the models list shows the language models only (323 today, not image, video or voice) with context, abilities and **the price of each**, USD per 1M tokens.
+- No free/paid filter for it, on purpose: Vercel gives every team a monthly free credit for a *subset* of models, but that subset is not in its API, and a price of 0 covers only a handful of them. It would hide models the free credit does cover. The guide says so.
+- Database migration 0016 (runs by itself on start).
+- **A model the provider refuses with 402** ("add usage credits or subscribe", as Ollama Cloud and Mistral do for models outside the free plan) is now treated as *not in this account's plan*: that model is switched off, with a notice, and the account and its other models keep working. The chat says "needs a paid plan or credits on this account". In *Add or remove models* it is marked **needs a paid plan** and left out of the list for 30 days.
+- **Providers that do not say which models are free** (Ollama Cloud, Mistral, Groq, Cerebras, Cohere, NVIDIA, Hugging Face, LLM7, Cloudflare, Vercel) now say so above their list of models, instead of a list that looks filtered.
+- **Groq**: `openai/gpt-oss-20b` and other reasoning models failed from the second message (400 "reasoning_content is unsupported"). Earlier reasoning is no longer sent back to Groq.
+- **Add or remove models**: adding and removing at once asks one **Save changes?** with **Save**, saying what is removed (and that its history is deleted) and what is added. Removing only still asks **Remove**.
+
 ## 0.22.0 - Free or paid models for more providers
 
 - **Free tier lists only free models** now also for **Kilo Gateway** (its own `isFree` marker), **Pollinations** (its `paid_only` flag) and **Z.ai** (a price of 0 in the models.dev catalogue: the GLM Flash models). With the **Paid** tier the list is split into *Free* and *Paid*. Where the provider does not say, the model is shown as such, never guessed.

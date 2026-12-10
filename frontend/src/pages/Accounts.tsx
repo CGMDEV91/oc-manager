@@ -66,12 +66,12 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
           <input type="checkbox" checked={on} disabled={!!inUse && !setRemoving} onChange={() => toggle(m)} />
           <span className="min-w-0 break-words font-medium">{m.name}</span><span className="mono muted min-w-0 [overflow-wrap:anywhere] text-xs">{m.id}</span>
           {m.free_tier === true && provider === 'openrouter' && <span className="chip" style={{ color: 'var(--good)' }}>free</span>}
-          {m.free_tier === false && m.price_in != null && <span className="chip" title="USD per 1M tokens, input / output">${money(m.price_in)} / ${money(m.price_out ?? 0)} per 1M</span>}
+          {m.free_tier !== true && m.price_in != null && <span className="chip" title="USD per 1M tokens, input / output">${money(m.price_in)} / ${money(m.price_out ?? 0)} per 1M</span>}
           {m.context && <span className="chip">{fmtNum(m.context)} ctx</span>}
           {m.vision && <span className="chip">images</span>}
           {m.reasoning && <span className="chip">reasoning</span>}
           {m.known && !m.tools && <span className="chip" style={{ color: 'var(--warn)' }} title="OpenCode's agents need tool calls">no tools</span>}
-          {inUse && m.refused && <span className="chip" style={{ color: 'var(--bad)' }}>refused by the provider</span>}
+          {inUse && m.refused && <span className="chip" style={{ color: 'var(--bad)' }}>{m.needs_plan ? 'needs a paid plan' : 'refused by the provider'}</span>}
           {inUse && freeOnly && checked && m.free_tier !== true && <span className="chip" style={{ color: 'var(--warn)' }}>not free</span>}
           {inUse && !dropping && <span className="chip" style={{ color: 'var(--good)' }}>in OpenCode</span>}
           {dropping && <span className="chip" style={{ color: 'var(--bad)' }}>to remove</span>}
@@ -91,10 +91,13 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
   }
   return (
     <div className="min-w-0 space-y-2">
+      {!checked && COMPAT_PROVIDERS.includes(provider) && !FREE_LISTED.includes(provider) && (
+        <p className="text-xs" style={{ color: 'var(--warn)' }}>{PROVIDERS.find((p) => p.id === provider)?.section ?? provider} does not say which models its free plan covers, so this list cannot tell free from paid ones. A model it refuses (for example with “add credits or subscribe”) is marked as needing a paid plan and left out of this list for 30 days.</p>
+      )}
       {freeOnly && !checked && <p className="text-xs" style={{ color: 'var(--warn)' }}>The provider’s prices could not be read just now, so no model can be confirmed as free. Press Reload, or choose the Paid tier if this account has billing.</p>}
       {freeOnly && checked && <p className="muted text-xs">Only free models, according to {source}.{hidden > 0 && ` ${hidden} paid, unconfirmed or refused models are not listed.`}</p>}
       {grouped && <p className="muted text-xs">Free and paid models, according to {source}. Paid models are billed per token to this account.</p>}
-      {!freeOnly && hidden > 0 && <p className="muted text-xs">{hidden} model{hidden === 1 ? '' : 's'} refused by the provider for this account in the last 30 days {hidden === 1 ? 'is' : 'are'} not listed.</p>}
+      {!freeOnly && hidden > 0 && <p className="muted text-xs">{hidden} model{hidden === 1 ? '' : 's'} refused by the provider for this account in the last 30 days {hidden === 1 ? 'is' : 'are'} not listed (including those that need a paid plan).</p>}
       {models.length > 8 && <input className="input" placeholder="Filter models" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       <div className="max-h-96 space-y-1 overflow-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
         {groups.filter(([, list]) => list.length || !grouped).map(([title, list]) => (
@@ -389,7 +392,12 @@ function ModelForm({ account, aliases, onChanged, onClose, onSaved }: {
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!changes) { setError('Tick a model to add it or untick one to remove it.'); return }
-    if (dropping.length && !(await ask({ title: `Remove ${dropping.length === 1 ? 'this model' : `${dropping.length} models`}?`, message: `${dropping.map((a) => a.display_name).join(', ')} ${REMOVE_WARNING}`, confirm: 'Remove', danger: true }))) return
+    const names = (xs: string[]) => xs.join(', ')
+    if (dropping.length && list.length) {
+      // Adding and removing at once: one Save, saying both.
+      if (!(await ask({ title: 'Save changes?', confirm: 'Save',
+        message: `To remove: ${names(dropping.map((a) => a.display_name))}. They leave OpenCode and their usage history, errors and limits are deleted; this cannot be undone. To add: ${names(list.map((c) => c.display_name))}.` }))) return
+    } else if (dropping.length && !(await ask({ title: `Remove ${dropping.length === 1 ? 'this model' : `${dropping.length} models`}?`, message: `${names(dropping.map((a) => a.display_name))} ${REMOVE_WARNING}`, confirm: 'Remove', danger: true }))) return
     setBusy(true)
     setError(null)
     try {
