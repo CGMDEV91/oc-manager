@@ -565,6 +565,17 @@ export default function Agents() {
     api<Command[]>(`${base}/commands${where()}`).then((c) => setCommands(Array.isArray(c) ? c : []), () => setCommands([]))
   }, [runner, dir, base, ready, client, where])
 
+  // Back to this tab (accounts or models changed elsewhere): the model list is asked again, the choice kept.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState !== 'visible' || !runner || !dir || !ready) return
+      api<Models>(`${base}/models${where()}`).then(setModels, () => {})
+    }
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('focus', again)
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again) }
+  }, [runner, dir, base, ready, where])
+
   const openSession = useCallback(async (id: string | null, show = true) => {
     if (id) fresh.current = false
     setChat(emptyChat(id))

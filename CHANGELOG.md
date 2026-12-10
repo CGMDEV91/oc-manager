@@ -2,6 +2,17 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.24.0 - Free or paid for every provider, and the chat's OpenCode follows your changes
+
+- **Every list of models sorts them into Free, Paid and Not confirmed**, with a filter (*All · Free · Paid · Not confirmed*, with counts). On the free tier it starts on *Free*. Each model says why, on hover:
+  - the provider says it itself: Gemini, OpenRouter, Kilo, Pollinations, Z.ai, and now **Vercel** (from its models page, which marks the models of its free credit; the API does not say);
+  - the provider's free plan covers every model, with limits: Groq, Cerebras, NVIDIA, Cloudflare, Cohere;
+  - it answered for one of your free accounts of that provider in the last 30 days;
+  - it was refused with "add credits or subscribe" (402): **paid**, whatever else said otherwise.
+- **Check which are free**: for the providers that do not say (Ollama Cloud, Mistral, LLM7, Hugging Face…), one button sends one tiny request (1 token) to each model not confirmed, up to 40, and sorts them. It uses a few requests of the key's free limits; the result is remembered for 30 days.
+- **No more endless "Session compacted"** with small free plans: Groq refuses a whole OpenCode turn with 413 when it is bigger than the free plan's tokens per minute (`gpt-oss-20b`: 8,000). OpenCode took that 413 for a full context, summarised the session and tried again, over and over. Now it gets a plain error saying the plan's allowance is smaller than one turn, and Autoswitch moves on to another account.
+- **The chat's OpenCode restarts by itself** when accounts, models or the Store change its config, as soon as none of its sessions is working, so the new models appear without pressing *Restart OpenCode*. The chat also asks for the model list again when you come back to its tab (Claude Code's list too). Needs the runner restarted once (`och start` does it).
+
 ## 0.23.0 - Vercel AI Gateway
 
 - **New provider: Vercel AI Gateway.** One key (created at vercel.com/~/ai-gateway/api-keys) for hundreds of models of other providers, at their own prices with no markup. Add it in Accounts like the others; the models list shows the language models only (323 today, not image, video or voice) with context, abilities and **the price of each**, USD per 1M tokens.

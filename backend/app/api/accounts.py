@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_app_settings, get_cipher
 from app.api.models import add_alias
 from app.api.schemas import (AccountCreate, AccountOut, AccountUpdate, AliasCreate, LimitConfig, ModelChoice,
-                             ProviderModelsRequest)
+                             ModelCheckRequest, ProviderModelsRequest)
 from app.config import Settings
 from app.database import get_db
 from app.models import Account, NotificationKind, QuotaState, Severity
@@ -18,6 +18,7 @@ from app.providers.registry import get_adapter
 from app.security.auth import require_admin
 from app.security.crypto import CredentialCipher
 from app.providers.compat import CATALOG
+from app.services import free_detect, vercel_free
 from app.services import account_manager, free_tier, model_catalog, notification_service, opencode_sync, openrouter_limits, quota_manager
 from app.utils import utcnow
 from app.services.account_manager import LEGAL_NOTICE_TEXT, LEGAL_NOTICE_VERSION, AccountError
@@ -50,9 +51,31 @@ def _raise(exc: AccountError):
 
 
 @router.post("/provider-models")
-async def provider_models(payload: ProviderModelsRequest, request: Request):
+async def provider_models(payload: ProviderModelsRequest, request: Request, db: Session = Depends(get_db)):
     """Models a key can use, before the account is created (the key is not stored)."""
-    return await _model_infos(request, payload.provider, payload.api_key.get_secret_value().strip())
+    out = await _model_infos(request, payload.provider, payload.api_key.get_secret_value().strip())
+    free_detect.apply(db, payload.provider, out["models"])
+    return out
+
+
+@router.post("/check-models")
+async def check_models(payload: ModelCheckRequest, request: Request, db: Session = Depends(get_db),
+                       cipher: CredentialCipher = Depends(get_cipher)):
+    """Sends one tiny request (1 token) to each model to learn whether this key's plan includes it. Only for the
+    providers that do not say it themselves; it uses a few requests of the key's free limits."""
+    if payload.account_id is not None:
+        acc = _get(db, payload.account_id)
+        provider, key = acc.provider, cipher.decrypt(acc.encrypted_key)
+    elif payload.provider is not None and payload.api_key is not None:
+        provider, key = payload.provider, payload.api_key.get_secret_value().strip()
+    else:
+        raise HTTPException(422, "Give an account or a provider and its key.")
+    if provider.value not in CATALOG:
+        raise HTTPException(422, "This provider says itself which models are free: nothing to check.")
+    results = await free_detect.check(request.app.state.http, get_adapter(provider), key, payload.models)
+    free_detect.save_checks(db, provider, {m: r == "free" for m, r in results.items() if r in ("free", "paid")})
+    db.commit()
+    return {"results": results}
 
 
 @router.get("/legal-notice")
@@ -183,9 +206,10 @@ async def upstream_models(account_id: int, request: Request, db: Session = Depen
         UsageEvent.ts >= since)).all()
     refused = {model for model, _ in rows}
     paid = {model for model, status in rows if status == 402}   # "add credits or subscribe"
+    free_detect.apply(db, acc.provider, out["models"])
     for m in out["models"]:
         m["refused"] = m["id"] in refused
-        m["needs_plan"] = m["id"] in paid
+        m["needs_plan"] = m.get("needs_plan", False) or m["id"] in paid
     return out
 
 
@@ -210,6 +234,11 @@ async def _model_infos(request: Request, provider, api_key: str) -> dict:
         pricing_checked = await free_tier.refresh(request.app.state.http, settings.gemini_pricing_url)
         for m in models:
             m["free_tier"] = free_tier.lookup(m["id"]) if pricing_checked else None
+    if getattr(provider, "value", provider) == "vercel":
+        # Which models the free monthly credit covers is only on Vercel's models page.
+        pricing_checked = await vercel_free.refresh(request.app.state.http, settings.vercel_models_url)
+        for m in models:
+            m["free_tier"] = vercel_free.lookup(m["id"]) if pricing_checked else None
     owner = None
     if getattr(provider, "value", provider) == "openrouter":
         # Prices come with the list; the key's owner is the quota scope (limits are per user, not per key).

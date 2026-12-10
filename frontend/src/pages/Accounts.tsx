@@ -20,26 +20,44 @@ const money = (v: number) => (v >= 1 ? v.toFixed(2) : v.toPrecision(2)).replace(
 
 /** Checklist of the models a key can use. Models already in OpenCode start ticked: unticking one (when the caller
  *  allows it) marks it for removal. Each new tick becomes its own entry in OpenCode. */
-function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnly = false, removing, setRemoving, provider }: {
+function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnly = false, removing, setRemoving, provider, onCheck }: {
   models: ProviderModel[]; picked: Record<string, Pick>; setPicked: (p: Record<string, Pick>) => void; prefix: string
   existing?: Alias[]; freeOnly?: boolean; removing?: number[]; setRemoving?: (ids: number[]) => void; provider: string
+  /** Sends one tiny request to each model and says which ones answer (providers that do not list their free models). */
+  onCheck?: (ids: string[]) => Promise<Record<string, string>>
 }) {
   const [filter, setFilter] = useState('')
+  const [found, setFound] = useState<Record<string, string>>({})   // results of "Check which are free"
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
   const active = (id: string) => existing.find((a) => a.upstream_model === id && a.enabled)
   const removed = (id: string) => !active(id) && existing.some((a) => a.upstream_model === id)
-  // Free tier: only models the provider reports as free (Google's pricing page, OpenRouter's prices), and never one
-  // the provider already refused for this account. free_tier is undefined for providers without a free tier.
-  const checked = models.some((m) => typeof m.free_tier === 'boolean')
-  const usable = (m: ProviderModel) => !m.refused && (!freeOnly || m.free_tier === true)
+  // Free or paid, as the server worked it out (free_why says from where), updated by a check done here.
+  const free = (m: ProviderModel): boolean | null => (found[m.id] === 'free' ? true : found[m.id] === 'paid' ? false : typeof m.free_tier === 'boolean' ? m.free_tier : null)
+  const why = (m: ProviderModel) => (found[m.id] === 'free' || found[m.id] === 'paid' ? 'checked' : m.free_why)
+  // A model refused for another reason than the plan stays out of the list (unless it is in use).
+  const usable = (m: ProviderModel) => !m.refused || m.needs_plan || found[m.id] === 'paid'
+  const listed = models.filter(usable)
+  const count = { all: listed.length, free: listed.filter((m) => free(m) === true).length, paid: listed.filter((m) => free(m) === false).length,
+    unknown: listed.filter((m) => free(m) === null).length }
+  const [kind, setKind] = useState<'all' | 'free' | 'paid' | 'unknown'>(freeOnly && count.free > 0 ? 'free' : 'all')
+  useEffect(() => { setKind(freeOnly && count.free > 0 ? 'free' : 'all') }, [freeOnly])   // eslint-disable-line react-hooks/exhaustive-deps
+  const matches = (m: ProviderModel) => kind === 'all' || (kind === 'free' ? free(m) === true : kind === 'paid' ? free(m) === false : free(m) === null)
   const hidden = models.filter((m) => !usable(m) && !active(m.id)).length
-  const shown = models.filter((m) => (usable(m) || active(m.id)) && `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
-  // With both kinds on offer, free and paid models are listed under their own heading.
-  const grouped = !freeOnly && checked
-  const groups: [string, ProviderModel[]][] = grouped
-    ? [['Free', shown.filter((m) => m.free_tier === true)], ['Paid', shown.filter((m) => m.free_tier === false)],
-       ['Price not confirmed', shown.filter((m) => typeof m.free_tier !== 'boolean')]]
+  const shown = models.filter((m) => ((usable(m) && matches(m)) || active(m.id)) && `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
+  const known = count.free + count.paid > 0
+  const groups: [string, ProviderModel[]][] = known
+    ? [['Free', shown.filter((m) => free(m) === true)], ['Paid', shown.filter((m) => free(m) === false)], ['Not confirmed', shown.filter((m) => free(m) === null)]]
     : [['', shown]]
-  const source = FREE_SOURCE[provider] ?? 'the provider’s price list'
+  const source = FREE_SOURCE[provider] ?? 'the provider’s own data'
+  const section = PROVIDERS.find((p) => p.id === provider)?.section ?? provider
+  const unknownIds = listed.filter((m) => free(m) === null && !found[m.id]).map((m) => m.id)
+  async function check() {
+    if (!onCheck) return
+    setChecking(true)
+    setCheckError(null)
+    try { setFound({ ...found, ...(await onCheck(unknownIds.slice(0, 40))) }) } catch (e) { setCheckError((e as Error).message) } finally { setChecking(false) }
+  }
   const toggle = (m: ProviderModel) => {
     const inUse = active(m.id)
     if (inUse) {
@@ -65,14 +83,15 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
         <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <input type="checkbox" checked={on} disabled={!!inUse && !setRemoving} onChange={() => toggle(m)} />
           <span className="min-w-0 break-words font-medium">{m.name}</span><span className="mono muted min-w-0 [overflow-wrap:anywhere] text-xs">{m.id}</span>
-          {m.free_tier === true && provider === 'openrouter' && <span className="chip" style={{ color: 'var(--good)' }}>free</span>}
-          {m.free_tier !== true && m.price_in != null && <span className="chip" title="USD per 1M tokens, input / output">${money(m.price_in)} / ${money(m.price_out ?? 0)} per 1M</span>}
+          {free(m) === true && <span className="chip" style={{ color: 'var(--good)' }} title={WHY[why(m) ?? ''] ?? ''}>free</span>}
+          {free(m) === false && <span className="chip" style={{ color: 'var(--warn)' }} title={WHY[why(m) ?? ''] ?? ''}>{why(m) === 'refused' ? 'needs a paid plan' : 'paid'}</span>}
+          {free(m) !== true && m.price_in != null && <span className="chip" title="USD per 1M tokens, input / output">${money(m.price_in)} / ${money(m.price_out ?? 0)} per 1M</span>}
           {m.context && <span className="chip">{fmtNum(m.context)} ctx</span>}
           {m.vision && <span className="chip">images</span>}
           {m.reasoning && <span className="chip">reasoning</span>}
           {m.known && !m.tools && <span className="chip" style={{ color: 'var(--warn)' }} title="OpenCode's agents need tool calls">no tools</span>}
-          {inUse && m.refused && <span className="chip" style={{ color: 'var(--bad)' }}>{m.needs_plan ? 'needs a paid plan' : 'refused by the provider'}</span>}
-          {inUse && freeOnly && checked && m.free_tier !== true && <span className="chip" style={{ color: 'var(--warn)' }}>not free</span>}
+          {inUse && m.refused && !m.needs_plan && <span className="chip" style={{ color: 'var(--bad)' }}>refused by the provider</span>}
+          {found[m.id] === 'limited' && <span className="chip" title="Rate limited while checking: try again later">not checked (limit)</span>}
           {inUse && !dropping && <span className="chip" style={{ color: 'var(--good)' }}>in OpenCode</span>}
           {dropping && <span className="chip" style={{ color: 'var(--bad)' }}>to remove</span>}
           {removed(m.id) && !p && <span className="chip">disabled</span>}
@@ -91,16 +110,25 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
   }
   return (
     <div className="min-w-0 space-y-2">
-      {!checked && COMPAT_PROVIDERS.includes(provider) && !FREE_LISTED.includes(provider) && (
-        <p className="text-xs" style={{ color: 'var(--warn)' }}>{PROVIDERS.find((p) => p.id === provider)?.section ?? provider} does not say which models its free plan covers, so this list cannot tell free from paid ones. A model it refuses (for example with “add credits or subscribe”) is marked as needing a paid plan and left out of this list for 30 days.</p>
-      )}
-      {freeOnly && !checked && <p className="text-xs" style={{ color: 'var(--warn)' }}>The provider’s prices could not be read just now, so no model can be confirmed as free. Press Reload, or choose the Paid tier if this account has billing.</p>}
-      {freeOnly && checked && <p className="muted text-xs">Only free models, according to {source}.{hidden > 0 && ` ${hidden} paid, unconfirmed or refused models are not listed.`}</p>}
-      {grouped && <p className="muted text-xs">Free and paid models, according to {source}. Paid models are billed per token to this account.</p>}
-      {!freeOnly && hidden > 0 && <p className="muted text-xs">{hidden} model{hidden === 1 ? '' : 's'} refused by the provider for this account in the last 30 days {hidden === 1 ? 'is' : 'are'} not listed (including those that need a paid plan).</p>}
+      {known
+        ? <p className="muted text-xs">Free or paid according to {source}{count.unknown > 0 ? `; ${count.unknown} not confirmed` : ''}. A model answered for a free account, or checked here, counts as free; one refused with “add credits or subscribe” as paid.</p>
+        : <p className="text-xs" style={{ color: 'var(--warn)' }}>{section} does not say which models its free plan covers, so they are not confirmed yet. Check them below, or a model that answers (or is refused with “add credits or subscribe”) is sorted by itself.</p>}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Show models">
+        {([['all', 'All'], ['free', 'Free'], ['paid', 'Paid'], ['unknown', 'Not confirmed']] as const).map(([k, label]) => (
+          <button key={k} type="button" className={`btn btn-sm ${kind === k ? 'btn-primary' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}
+            disabled={k !== 'all' && count[k] === 0}>{label} · {count[k]}</button>
+        ))}
+        {onCheck && unknownIds.length > 0 && (
+          <button type="button" className="btn btn-sm" disabled={checking} onClick={() => void check()}
+            title="Sends one tiny request (1 token) to each model not confirmed yet, up to 40: it uses a few requests of this key's free limits.">
+            <Icon name="refresh" size={13} />{checking ? 'Checking…' : `Check which are free (${Math.min(40, unknownIds.length)})`}</button>
+        )}
+      </div>
+      {checkError && <p role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{checkError}</p>}
+      {hidden > 0 && <p className="muted text-xs">{hidden} model{hidden === 1 ? '' : 's'} refused by the provider for this account in the last 30 days {hidden === 1 ? 'is' : 'are'} not listed.</p>}
       {models.length > 8 && <input className="input" placeholder="Filter models" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       <div className="max-h-96 space-y-1 overflow-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
-        {groups.filter(([, list]) => list.length || !grouped).map(([title, list]) => (
+        {groups.filter(([, list]) => list.length || !known).map(([title, list]) => (
           <div key={title || 'all'} className="space-y-1">
             {title && <div className="eyebrow sticky top-0 z-[1] px-2 py-1" style={{ background: 'var(--surface-solid)' }}>{title} ({list.length})</div>}
             {list.map(row)}
@@ -146,7 +174,14 @@ const REMOVE_WARNING = 'are removed from OpenCode and their usage history, error
 const TIER_PROVIDERS: string[] = ['gemini', 'openrouter', ...COMPAT_PROVIDERS]
 /** Providers whose own data says which models are free (the others' free plans cover models by rate limit, not by price). */
 export const FREE_LISTED: string[] = ['gemini', 'openrouter', 'kilo', 'pollinations', 'zai']
-const FREE_SOURCE: Record<string, string> = { openrouter: 'OpenRouter’s price list', gemini: 'Google’s pricing page (read within the last hour)',
+/** Where a model's free or paid mark comes from (server: free_detect.py). */
+const WHY: Record<string, string> = { listed: 'Said by the provider itself', plan: 'The provider’s free plan includes every model, with limits',
+  used: 'It answered for a free account of this provider in the last 30 days', checked: 'Checked here with one tiny request',
+  refused: 'Refused with “add credits or subscribe”' }
+const FREE_SOURCE: Record<string, string> = {
+  groq: 'Groq’s free plan (every model, with rate limits)', cerebras: 'Cerebras’ free tier (every model, with rate limits)',
+  nvidia: 'NVIDIA’s API catalog (every model, with free credits)', cloudflare: 'Cloudflare’s daily free allocation (every model)',
+  cohere: 'Cohere’s trial keys (every model, with rate limits)', vercel: 'Vercel’s models page (free tier credit)', openrouter: 'OpenRouter’s price list', gemini: 'Google’s pricing page (read within the last hour)',
   kilo: 'Kilo’s own list of free models', pollinations: 'Pollinations’ own list (models marked paid only are left out)', zai: 'Z.ai’s price list (the GLM Flash models are free)' }
 
 function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
@@ -284,7 +319,8 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
               </button>
               <span className="muted text-xs">{models ? `${Object.keys(picked).length} selected. Each one is a separate model in OpenCode with the same key and quota.` : 'Enter the API key first: the list comes from the provider with that key.'}</span>
             </div>
-            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && FREE_LISTED.includes(f.provider) && f.tier === 'free'} provider={f.provider} />}
+            {models && <ModelPicker models={models} picked={picked} setPicked={setPicked} prefix={f.display_name} freeOnly={hasTier && f.tier === 'free'} provider={f.provider}
+              onCheck={compat ? async (ids) => (await api('/accounts/check-models', 'POST', { provider: f.provider, api_key: key, models: ids })).results : undefined} />}
             {models && <ModelSummary existing={[]} adding={choices(picked, f.display_name).map((c) => c.display_name)} />}
           </div>
         )}
@@ -439,7 +475,8 @@ function ModelForm({ account, aliases, onChanged, onClose, onSaved }: {
       <form onSubmit={submit} className="space-y-3">
         <ErrorBox error={loadError} />
         {!data && !loadError && <p className="muted">Loading the models of this key...</p>}
-        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && FREE_LISTED.includes(account.provider)}
+        {data && <ModelPicker models={data.models} picked={picked} setPicked={(p) => { setPicked(p); setResult(null) }} prefix={account.display_name} existing={aliases} freeOnly={account.tier === 'free' && TIER_PROVIDERS.includes(account.provider)}
+          onCheck={COMPAT_PROVIDERS.includes(account.provider) ? async (ids) => (await api('/accounts/check-models', 'POST', { account_id: account.id, models: ids })).results : undefined}
           removing={removing} setRemoving={(ids) => { setRemoving(ids); setResult(null) }} provider={account.provider} />}
         <ModelSummary existing={aliases.filter((a) => a.enabled).map((a) => a.display_name)} adding={list.map((c) => c.display_name)} removing={dropping.map((a) => a.display_name)} />
         <ErrorBox error={error} />

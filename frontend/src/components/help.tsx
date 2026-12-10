@@ -175,7 +175,7 @@ export const HELP = {
         <li><b>Claude Code</b>: “Claude with your own plan” uses your claude.ai login and plan, as when you run <code>claude</code> in a terminal (no proxy); a model of this app or Autoswitch goes through the proxy. Store agents and MCP servers are loaded like with <code>och claude</code>.</li>
         <li><b>Delete</b> (bin next to a session): OpenCode sessions are deleted; Claude Code sessions only leave this list, Claude Code keeps its own file.</li>
         <li><b>Also through Remote</b>: off by default. Then <b>Always allow</b> is not offered, and <b>Bypass permissions</b> only if you allowed it too, on the computer.</li>
-        <li>After changing accounts, models or the Store, click <b>Restart OpenCode</b> at the bottom of the session list: OpenCode reads its config only when it starts.</li>
+        <li>After changing accounts, models or the Store, the chat's OpenCode restarts by itself to read them, as soon as none of its sessions is working. <b>Restart OpenCode</b> at the bottom of the session list does it at once.</li>
       </ul>
     </>
   ),

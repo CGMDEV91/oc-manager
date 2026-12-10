@@ -39,6 +39,14 @@ class ProviderModelsRequest(BaseModel):
     api_key: SecretStr
 
 
+class ModelCheckRequest(BaseModel):
+    """Which of these models answer for a key (one tiny request each). The key is used once and never stored."""
+    provider: ProviderKind | None = None
+    api_key: SecretStr | None = None
+    account_id: int | None = None
+    models: list[str] = Field(min_length=1, max_length=40)
+
+
 class AccountUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     api_key: SecretStr | None = None

@@ -140,3 +140,37 @@ test('slash commands, shell, summary and undo go to OpenCode inside the allowed 
   await ops.undo({ ...where, redo: true })
   assert.equal(oc.calls.at(-1)[1], '/session/ses_mine/unrevert?directory=%2Fhome%2Fme%2Fcode%2Fapp')
 })
+
+test('a changed OpenCode config restarts the server, but only once no session is working', async () => {
+  const { BusySessions, reloadOnChange } = await import('./och-runner.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-cfg-'))
+  const file = path.join(dir, 'opencode.json')
+  fs.writeFileSync(file, '{}')
+  const busy = new BusySessions()
+  let restarts = 0
+  let waits = 0
+  const watch = reloadOnChange({ file, busy: () => busy.any, restart: async () => { restarts++ }, every: 60_000, onWait: () => { waits++ } })
+  await watch.tick()
+  assert.equal(restarts, 0)   // nothing changed
+  busy.see({ type: 'session.status', properties: { sessionID: 'ses_1', status: { type: 'busy' } } })
+  fs.writeFileSync(file, '{"provider":{}}')
+  await watch.tick()
+  await watch.tick()
+  assert.deepEqual([restarts, waits], [0, 1])   // a turn is running: it waits, and says so once
+  busy.see({ type: 'session.idle', properties: { sessionID: 'ses_1' } })
+  await watch.tick()
+  assert.equal(restarts, 1)
+  await watch.tick()
+  assert.equal(restarts, 1)   // once per change
+  watch.stop()
+})
+
+test('a session seen busy long ago does not hold a restart forever', async () => {
+  const { BusySessions } = await import('./och-runner.mjs')
+  let now = 0
+  const busy = new BusySessions(() => now)
+  busy.see({ type: 'session.status', properties: { sessionID: 'ses_1', status: { type: 'busy' } } })
+  assert.equal(busy.any, true)
+  now = 3_600_001
+  assert.equal(busy.any, false)
+})

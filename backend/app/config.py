@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     # Official MCP Registry, read only when the Store page is used.
     mcp_registry_url: str = "https://registry.modelcontextprotocol.io"
     gemini_pricing_url: str = "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
+    vercel_models_url: str = "https://vercel.com/ai-gateway/models"
     upstream_timeout_s: float = 300.0
 
     opencode_config_path: Path = Path("~/.config/opencode-accounts-manager/opencode.json")

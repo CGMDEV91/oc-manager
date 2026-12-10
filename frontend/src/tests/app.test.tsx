@@ -65,6 +65,7 @@ beforeEach(() => {
     if (path === '/api/auth/me' && !loggedIn) return Response.json({ detail: { message: 'Not logged in', setup_required: true } }, { status: 401 })
     if (path === '/api/auth/login') { loggedIn = true; return Response.json({ username: 'admin' }) }
     if (path === '/api/accounts/provider-models' && path in routes) return Response.json(routes[path])
+    if (path === '/api/accounts/check-models') return Response.json({ results: Object.fromEntries(JSON.parse(init.body as string).models.map((m: string) => [m, m.includes('big') ? 'paid' : 'free'])) })
     if (path === '/api/accounts/provider-models') return Response.json({ owner: 'user_a', pricing_checked: true, models: [
       { id: 'vendor/coder:free', name: 'Coder (free)', context: 262144, output: 32000, vision: false, reasoning: true, tools: true, known: true, free_tier: true, price_in: 0, price_out: 0 },
       { id: 'vendor/coder', name: 'Coder', context: 262144, output: 32000, vision: true, reasoning: false, tools: true, known: true, free_tier: false, price_in: 0.3, price_out: 1.2 }] })
@@ -256,10 +257,17 @@ describe('dashboard', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Ollama Cloud (API key)' }))
     fireEvent.change(screen.getByLabelText(/^Display name/), { target: { value: 'Ollama' } })
     fireEvent.change(screen.getByLabelText(/^API key/), { target: { value: 'ollama-test' } })
-    routes['/api/accounts/provider-models'] = { models: [{ id: 'glm-5.4', name: 'glm-5.4', context: 1000, output: 100, vision: false, reasoning: false, tools: true, known: true }] }
+    routes['/api/accounts/provider-models'] = { models: [{ id: 'glm-5.4', name: 'glm-5.4', context: 1000, output: 100, vision: false, reasoning: false, tools: true, known: true },
+      { id: 'big-model', name: 'big-model', context: 1000, output: 100, vision: false, reasoning: false, tools: true, known: true }] }
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Load models' }))
       expect(await screen.findByText(/Ollama Cloud does not say which models its free plan covers/)).toBeTruthy()
+      // One tiny request each sorts them out.
+      fireEvent.click(screen.getByRole('button', { name: 'Check which are free (2)' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Free · 1' })).toBeTruthy())
+      expect(screen.getByRole('button', { name: 'Paid · 1' })).toBeTruthy()
+      const sent = JSON.parse(calls.find((c) => c.url.endsWith('/api/accounts/check-models'))!.body as string)
+      expect({ ...sent, models: [...sent.models].sort() }).toEqual({ provider: 'ollama', api_key: 'ollama-test', models: ['big-model', 'glm-5.4'] })
     } finally { delete routes['/api/accounts/provider-models'] }
   })
 
@@ -273,7 +281,10 @@ describe('dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load models' }))
     expect(await screen.findByRole('checkbox', { name: /Coder \(free\)/ })).toBeTruthy()
     expect(screen.queryByRole('checkbox', { name: /^Coder vendor\/coder / })).toBeNull()
-    expect(screen.getByText(/Only free models, according to Kilo’s own list of free models/)).toBeTruthy()
+    expect(screen.getByText(/Free or paid according to Kilo’s own list of free models/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Free · 1' }).getAttribute('aria-pressed')).toBe('true')   // free tier: starts on Free
+    fireEvent.click(screen.getByRole('button', { name: 'Paid · 1' }))
+    expect(await screen.findByRole('checkbox', { name: /^Coder vendor\/coder / })).toBeTruthy()
   })
 
   it('shows Claude-Code-style meters only against known limits and switches period', async () => {

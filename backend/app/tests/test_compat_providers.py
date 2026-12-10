@@ -1,5 +1,6 @@
 """Free-tier providers that speak the OpenAI API (Groq, Cerebras, Mistral, NVIDIA), described in providers/compat.py."""
 import json
+import re
 import httpx
 import pytest
 import respx
@@ -374,3 +375,65 @@ def test_groq_gets_no_earlier_reasoning_in_the_history(cclient, groq):
     assert cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", "messages": msgs}).status_code == 200
     sent = json.loads(route.calls[0].request.content)
     assert sent["messages"][1] == {"role": "assistant", "content": "hello"}
+
+
+def test_free_or_paid_comes_from_the_provider_its_plan_what_answered_or_a_check(cclient, groq):
+    from app.database import session_scope
+    from app.services import free_detect
+    with session_scope() as s:
+        listed = [{"id": "a", "free_tier": False}]
+        free_detect.apply(s, "kilo", listed)
+        assert (listed[0]["free_tier"], listed[0]["free_why"]) == (False, "listed")
+        plan = [{"id": "any"}]
+        free_detect.apply(s, "groq", plan)
+        assert (plan[0]["free_tier"], plan[0]["free_why"]) == (True, "plan")
+        free_detect.save_checks(s, "ollama", {"glm": True, "big": False})
+        found = [{"id": "glm"}, {"id": "big"}, {"id": "other"}]
+        free_detect.apply(s, "ollama", found)
+        assert [(m["free_tier"], m["free_why"]) for m in found] == [(True, "checked"), (False, "refused"), (None, None)]
+    # A 402 in use on a free account makes it paid, even for a provider whose plan covers every model.
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(402, json={"error": {"message": "Add usage credits"}}))
+    cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    with session_scope() as s:
+        m = [{"id": "llama-chat-70b"}]
+        free_detect.apply(s, "groq", m)
+        assert (m[0]["free_tier"], m[0]["free_why"], m[0]["needs_plan"]) == (False, "refused", True)
+
+
+def test_check_models_sends_one_tiny_request_each_and_remembers(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    def answer(request):
+        body = json.loads(request.content)
+        assert body["max_tokens"] == 1
+        return {"free-m": httpx.Response(200, json=ok_body("free-m")), "paid-m": httpx.Response(402, json={"error": {"message": "subscribe"}}),
+                "busy-m": httpx.Response(429, json={"error": {"message": "slow down"}})}[body["model"]]
+    groq.post(f"{GROQ}/chat/completions").mock(side_effect=answer)
+    r = cclient.post("/api/accounts/check-models", headers=ADMIN, json={"account_id": a["id"], "models": ["free-m", "paid-m", "busy-m"]})
+    assert r.status_code == 200 and r.json()["results"] == {"free-m": "free", "paid-m": "paid", "busy-m": "limited"}
+    assert cclient.post("/api/accounts/check-models", headers=ADMIN, json={"provider": "gemini", "api_key": "x", "models": ["m"]}).status_code == 422
+    from app.database import session_scope
+    from app.services import free_detect
+    with session_scope() as s:
+        assert free_detect.checks(s, "groq") == {"free-m": True, "paid-m": False}   # a rate limit is not an answer
+
+
+def test_vercel_free_tier_is_read_from_its_models_page():
+    from app.services.vercel_free import parse
+    page = ('<script>self.__next_f.push([1,"{\\"availableToFreeTier\\":true,\\"isFree\\":false,\\"metrics\\":{\\"model\\":\\"alibaba/qwen-3-14b\\"}},'
+            '{\\"availableToFreeTier\\":false,\\"metrics\\":{\\"model\\":\\"openai/o3-pro\\"}}"])</script>')
+    assert parse(page) == {"alibaba/qwen-3-14b": True, "openai/o3-pro": False}
+    assert parse("<html>changed</html>") == {}
+
+
+def test_a_413_for_the_plan_allowance_is_not_passed_on_as_a_full_context(cclient, groq):
+    a = add(cclient, "A", KEY_1)
+    alias(cclient, a, "groq-a-llama")
+    groq.post(f"{GROQ}/chat/completions").mock(return_value=httpx.Response(413, json={"error": {
+        "message": "Request too large for model `openai/gpt-oss-20b` on tokens per minute (TPM): Limit 8000, Requested 14012", "type": "tokens"}}))
+    r = cclient.post("/p/groq/v1/chat/completions", headers=PROXY, json={"model": "groq-a-llama", **MSG})
+    err = r.json()["error"]
+    assert r.status_code == 400 and err["code"] == "request_over_plan_allowance"
+    # Nothing OpenCode reads as "the context is full" (it would compact the session and try again, over and over).
+    assert not re.search(r"too large|too long|context|tokens|overflow", err["message"], re.I)

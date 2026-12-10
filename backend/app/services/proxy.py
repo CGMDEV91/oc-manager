@@ -136,6 +136,13 @@ def _error_for(settings: Settings, session, alias: ModelAlias, ce: ClassifiedErr
         # code context_length_exceeded lets OpenCode treat it as context overflow (compaction).
         return openai_error(400, f"{name}: the request exceeds the model's context window. {ce.provider_message}",
                             "invalid_request_error", "context_length_exceeded")
+    if ce.upstream_status == 413:
+        # "Request too large … on tokens per minute": one OpenCode turn is bigger than what this account may send in a
+        # minute (Groq's free plan). Passed on as 413, OpenCode takes it for a full context and compacts the session
+        # again and again. Said plainly instead, with no words OpenCode reads as an overflow; Autoswitch moves on.
+        return openai_error(400, f"{name}: the provider refuses a request this big for '{alias.upstream_model}' on this account's "
+                                 f"plan (its per-minute allowance is smaller than one turn). Pick another model, or Autoswitch.",
+                            "invalid_request_error", "request_over_plan_allowance")
     if ce.error_class == ErrorClass.model_unavailable and ce.upstream_status == 402:
         return openai_error(402, f"{name}: model '{alias.upstream_model}' needs a paid plan or credits on this account. "
                                  f"{ce.provider_message}".strip(), "invalid_request_error", "model_needs_plan")

@@ -266,6 +266,50 @@ export function forwardable(global, allowed) {
   return { t: 'ev', directory: global.directory, event: slim(event) }
 }
 
+// ------------------------------------------------------------------ config changes
+/** OpenCode sessions working right now, from the event stream (an entry older than an hour is taken as missed). */
+export class BusySessions {
+  constructor(now = () => Date.now()) { this.now = now; this.since = new Map() }
+  see(event) {
+    const p = event?.properties ?? {}
+    if (event?.type === 'session.status' && p.sessionID) {
+      if (p.status?.type === 'busy' || p.status?.type === 'retry') this.since.set(p.sessionID, this.now())
+      else this.since.delete(p.sessionID)
+    } else if ((event?.type === 'session.idle' || event?.type === 'session.error' || event?.type === 'session.deleted') && (p.sessionID || p.info?.id)) {
+      this.since.delete(p.sessionID ?? p.info.id)
+    }
+  }
+  clear() { this.since.clear() }
+  get any() {
+    for (const [id, at] of this.since) if (this.now() - at > 3_600_000) this.since.delete(id)
+    return this.since.size > 0
+  }
+}
+
+const stamp = (file) => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}` } catch { return 'none' } }
+
+/** OpenCode reads its config only when it starts: when this app rewrites it (accounts, models, Store), the server is
+ *  restarted, but only once none of its sessions is working, so no answer is cut off. Returns a function that stops. */
+export function reloadOnChange({ file, busy, restart, every = 3000, onWait = () => {} }) {
+  let seen = stamp(file)
+  let pending = false
+  let running = false
+  let told = false
+  const tick = async () => {
+    const now = stamp(file)
+    if (now !== seen) { seen = now; pending = true }
+    if (!pending || running) return
+    if (busy()) { if (!told) { told = true; onWait() } return }
+    pending = false
+    told = false
+    running = true
+    try { await restart() } finally { running = false }
+  }
+  const timer = setInterval(() => { void tick() }, every)
+  timer.unref?.()
+  return { stop: () => clearInterval(timer), tick }
+}
+
 // ------------------------------------------------------------------ the OpenCode server
 export class OpenCodeServer {
   constructor({ bin = 'opencode', env = {}, onState = () => {} } = {}) {
@@ -367,6 +411,8 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
     proxyUrl: `http://127.0.0.1:${port}/anthropic`,
     emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event: slim(event) }) } }) : null
   const modes = new Map()   // OpenCode session -> mode chosen in the chat
+  const busy = new BusySessions()
+  let watching = null
   const fetchJson = (...a) => server.fetchJson(...a)
   const ops = operations(fetchJson, () => allowed, () => server.restart(), claude, modes, path.join(configDir, 'uploads'))
   /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person. */
@@ -388,7 +434,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
         try {
           const res = await fetch(server.url + '/global/event', { headers: { authorization: server.auth, accept: 'text/event-stream' } })
           if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-          await readSse(res.body, (global) => { const frame = forwardable(global, allowed); if (frame) send(frame); autoAnswer(global) })
+          await readSse(res.body, (global) => { busy.see(global?.payload); const frame = forwardable(global, allowed); if (frame) send(frame); autoAnswer(global) })
         } catch (err) {
           if (server.url) log(`Event stream: ${err.message}`)
         }
@@ -419,8 +465,13 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
         allowed = withChats(frame.allowed_dirs)
         log(`Connected to OpenCode Harbor as ${frame.id}. Allowed folders: ${allowed.join(', ') || 'none yet'}`)
         if (!server.child) {
-          server.env = { OPENCODE_CONFIG: path.join(configDir, path.basename(frame.config_file || 'opencode.json')), OCH_API_TOKEN: token }
+          const file = path.join(configDir, path.basename(frame.config_file || 'opencode.json'))
+          server.env = { OPENCODE_CONFIG: file, OCH_API_TOKEN: token }
           server.start()
+          // Accounts or models changed in the dashboard: the chat's OpenCode picks them up by itself.
+          watching ??= reloadOnChange({ file, busy: () => busy.any,
+            restart: async () => { log('The OpenCode config changed: restarting the chat\'s OpenCode server.'); busy.clear(); await server.restart() },
+            onWait: () => log('The OpenCode config changed: restarting OpenCode when its sessions finish.') })
         } else send({ t: 'server', up: Boolean(server.url) })
       } else if (frame.t === 'config') {
         allowed = withChats(frame.allowed_dirs)

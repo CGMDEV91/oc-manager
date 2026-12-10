@@ -80,6 +80,8 @@ export type ProviderModel = {
   refused?: boolean
   /** Refused with 402 ("add credits or subscribe"): not in this account's plan. */
   needs_plan?: boolean
+  /** Where free_tier comes from: listed, plan, used, checked or refused (server: free_detect.py). */
+  free_why?: string | null
 }
 export const PROVIDERS = [
   { id: 'gemini', label: 'Gemini (Google AI Studio)', section: 'OCH - Gemini', keyUrl: 'https://aistudio.google.com/apikey' },
