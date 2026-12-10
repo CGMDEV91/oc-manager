@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ClaudeSessions, MODES, UUID } from './och-runner-claude.mjs'
 import { withLegacy } from './och-migration.mjs'
+import { decodeFiles, openCodeParts, readPiece, slim } from './och-runner-files.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PROTOCOL = 1
@@ -47,7 +48,7 @@ export class OpError extends Error {
 
 // ------------------------------------------------------------------ OpenCode HTTP (1.x API)
 /** The operations the dashboard may ask for, on top of `fetchJson(method, route, body)` of one OpenCode server. */
-export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map()) {
+export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null) {
   const folder = (args) => {
     if (!inside(args?.directory, allowedDirs())) throw new OpError(403, 'That folder is not one of the allowed folders.')
     return args.directory
@@ -88,9 +89,9 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
         created: s.time?.created ?? 0, updated: s.time?.updated ?? 0, status: status?.[s.id]?.type ?? 'idle', client: 'opencode', mode: modes.get(s.id) ?? 'ask' }))
     },
     async messages(args) {
-      if (isClaude(args)) return claude.messages(claudeSession(args), args.session)
+      if (isClaude(args)) return slim(claude.messages(claudeSession(args), args.session))
       const dir = await session(args)
-      return fetchJson('GET', `/session/${args.session}/message${q(dir, '&limit=200')}`)
+      return slim(await fetchJson('GET', `/session/${args.session}/message${q(dir, '&limit=200')}`))
     },
     async create(args) {
       if (isClaude(args)) return claude.create(folder(args))
@@ -120,16 +121,20 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       return { ok: true }
     },
     async prompt(args) {
-      if (typeof args.text !== 'string' || !args.text) throw new OpError(400, 'Empty message.')
+      let files
+      try { files = decodeFiles(args.files) } catch (err) { throw new OpError(err.status ?? 400, err.message) }
+      if (typeof args.text !== 'string' || (!args.text && !files.length)) throw new OpError(400, 'Empty message.')
+      if (files.length && !uploadsDir) throw new OpError(400, 'Attachments are not available on this runner.')
       if (isClaude(args)) {
         const dir = claudeSession(args)
-        const model = args.claude_model?.id ? { id: String(args.claude_model.id), context: Number(args.claude_model.context) || 128000 } : null
-        claude.prompt(dir, args.session, args.text, { mode: mode(args.mode), agent: typeof args.agent === 'string' ? args.agent : null, model })
+        const own = typeof args.claude_model?.own === 'string' && /^[a-z][a-z0-9.\[\]-]{1,60}$/.test(args.claude_model.own) ? args.claude_model.own : null
+        const model = own ? { own } : args.claude_model?.id ? { id: String(args.claude_model.id), context: Number(args.claude_model.context) || 128000 } : null
+        claude.prompt(dir, args.session, args.text, { mode: mode(args.mode), agent: typeof args.agent === 'string' ? args.agent : null, model }, files)
         return { ok: true }
       }
       const dir = await session(args)
       if (args.mode !== undefined) modes.set(args.session, mode(args.mode))
-      const body = { parts: [{ type: 'text', text: args.text }] }
+      const body = { parts: files.length ? openCodeParts(args.text, files, uploadsDir, args.session) : [{ type: 'text', text: args.text }] }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
       await fetchJson('POST', `/session/${args.session}/prompt_async${q(dir)}`, body)
@@ -192,6 +197,13 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       await fetchJson('POST', `/session/${args.session}/abort${q(dir)}`)
       return { ok: true }
     },
+    /** A piece of a file of an allowed folder (or an attachment saved by the chat), for the dashboard to download. */
+    async file(args) {
+      const dir = folder(args)
+      if (typeof args.path !== 'string' || !args.path || args.path.length > 4096 || args.path.includes('\0')) throw new OpError(400, 'Bad path.')
+      const mod = flavour(dir)
+      try { return readPiece(mod.resolve(dir, args.path), args.offset, [...allowedDirs(), ...(uploadsDir ? [uploadsDir] : [])], inside) } catch (err) { throw new OpError(err.status ?? 500, err.message) }
+    },
     async agents(args) {
       if (isClaude(args)) return claude.agents(folder(args))
       const list = await fetchJson('GET', `/agent${q(folder(args))}`)
@@ -199,6 +211,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
         .map((a) => ({ name: a.name, description: a.description ?? '', mode: a.mode }))
     },
     async models(args) {
+      if (isClaude(args)) return { own: claude.ownModels() }
       const data = await fetchJson('GET', `/config/providers${q(folder(args))}`)
       return { default: data?.default ?? {}, providers: (data?.providers ?? []).map((p) => ({ id: p.id, name: p.name ?? p.id,
         models: Object.values(p.models ?? {}).map((m) => ({ id: m.id, name: m.name ?? m.id })) })) }
@@ -250,7 +263,7 @@ export async function readSse(body, onData) {
 export function forwardable(global, allowed) {
   const event = global?.payload
   if (!event || !EVENT_TYPES.has(event.type) || !inside(global.directory, allowed)) return null
-  return { t: 'ev', directory: global.directory, event }
+  return { t: 'ev', directory: global.directory, event: slim(event) }
 }
 
 // ------------------------------------------------------------------ the OpenCode server
@@ -352,10 +365,10 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   const server = new OpenCodeServer({ bin, onState: (up) => { send({ t: 'server', up }); if (up) pumpEvents() } })
   const claude = versions.claude ? new ClaudeSessions({ bin: claudeBin, dataDir: path.join(ROOT, 'data'), configDir, token,
     proxyUrl: `http://127.0.0.1:${port}/anthropic`,
-    emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event }) } }) : null
+    emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event: slim(event) }) } }) : null
   const modes = new Map()   // OpenCode session -> mode chosen in the chat
   const fetchJson = (...a) => server.fetchJson(...a)
-  const ops = operations(fetchJson, () => allowed, () => server.restart(), claude, modes)
+  const ops = operations(fetchJson, () => allowed, () => server.restart(), claude, modes, path.join(configDir, 'uploads'))
   /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person. */
   const autoAnswer = (global) => {
     const ev = global?.payload

@@ -146,7 +146,9 @@ beforeEach(() => {
     if (path.includes('/sessions?') && path.includes(encodeURIComponent(CHATS))) return json([{ id: 'ses_chat', title: 'Recipe ideas', directory: CHATS, updated: 1, status: 'idle' }])
     if (path.includes('/sessions?')) return json(sessions)
     if (path.includes('/messages')) return json([{ info: { id: 'msg_a', sessionID: S, role: 'assistant', agent: 'build', time: { created: 1 } },
-      parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**' }] }])
+      parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**, see `docs/report.pdf`' },
+        { id: 'p2', messageID: 'msg_a', type: 'tool', tool: 'write', state: { status: 'completed', input: { filePath: '/home/me/code/notes.md' } } }] }])
+    if (path.includes('/file?')) return new Response('PDFDATA', { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': "attachment; filename*=UTF-8''report.pdf" } })
     if (path.includes('/permissions?')) return json([{ id: 'per_9', sessionID: S, permission: 'edit', patterns: ['src/app.ts'] }])
     if (path.includes('/agents?')) return json([{ name: 'build', description: '', mode: 'primary' }])
     if (path.startsWith('/autoswitch/recent')) return json([{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }])
@@ -280,6 +282,33 @@ describe('Chat page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Model' }))
     expect(await screen.findByText('Qwen Coder')).toBeTruthy()
     expect(screen.queryByText('Big Cloud')).toBeNull()
+  })
+
+  it('attaches a photo to a message and sends it with the text', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText(/Earlier/)
+    const photo = new File(['PNGDATA'], 'shot.png', { type: 'image/png' })
+    fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { files: [photo] } })
+    expect(await screen.findByRole('button', { name: 'Remove shot.png' })).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Send'))   // no text needed with a file
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/prompt') && c.body.files?.[0]?.name === 'shot.png')).toBe(true))
+    const sent = calls.find((c) => c.path.endsWith('/prompt'))!.body
+    expect([sent.text, sent.files[0].mime, atob(sent.files[0].data)]).toEqual(['', 'image/png', 'PNGDATA'])
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove shot.png' })).toBeNull())
+  })
+
+  it('files the agent wrote or names can be downloaded to this device', async () => {
+    const made: string[] = []
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { made.push(this.download) })
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download notes.md' }))
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/file?') && c.path.includes(encodeURIComponent('/home/me/code/notes.md')))).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Download docs/report.pdf' }))
+    await waitFor(() => expect(made).toContain('report.pdf'))
+    click.mockRestore()
   })
 
   it('runs a slash command picked from the list', async () => {

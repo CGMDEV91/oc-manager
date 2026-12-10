@@ -3,11 +3,13 @@
 The runner connects to /runner/ws with the local proxy token. That path is not under /api, so nginx (and with it the
 Remote website) never reaches it. Browsers use /api/agents with their dashboard session."""
 import asyncio
+import base64
 import hmac
 import json
 import logging
 import re
 import time
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi import Path as PathParam
@@ -33,10 +35,13 @@ logger = logging.getLogger("och.agents")
 HELLO_TIMEOUT_S = 5.0
 RECHECK_S = 5.0
 SESSION_ID = r"^ses_[A-Za-z0-9]{1,64}$"
+OWN = "own:"
+OWN_NAME = r"[a-z][a-z0-9.\[\]-]{1,60}"
 CLAUDE_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 PERMISSION_ID = r"^per_[A-Za-z0-9]{1,64}$"
 RUNNER_ID = r"^[0-9a-f]{8}$"
 NAME = r"^[^\x00-\x1f]{1,120}$"
+MAX_ATTACHED_B64 = 8 * 1024 * 1024 + 16   # 6 MB of files, as base64
 
 ws_router = APIRouter(tags=["agents"])
 router = APIRouter(prefix="/api/agents", tags=["agents"], dependencies=[Depends(require_admin)])
@@ -226,10 +231,17 @@ async def delete_session(request: Request, directory: str, client: str = Query("
     return {"ok": True}
 
 
+class Attachment(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    mime: str = Field("application/octet-stream", pattern=r"^[a-z]+/[A-Za-z0-9.+-]{1,100}$")
+    data: str = Field(max_length=MAX_ATTACHED_B64, pattern=r"^[A-Za-z0-9+/]*={0,2}$")   # base64
+
+
 class Prompt(BaseModel):
     directory: str = Field(max_length=rn.MAX_DIR_LEN)
     client: str = Field("opencode", pattern=CLIENT)
-    text: str = Field(min_length=1, max_length=100_000)
+    text: str = Field("", max_length=100_000)
+    files: list[Attachment] = Field(default_factory=list, max_length=8)
     agent: str | None = Field(None, pattern=NAME)
     provider: str | None = Field(None, pattern=NAME)
     model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
@@ -237,9 +249,14 @@ class Prompt(BaseModel):
 
 
 def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | None:
-    """A model of this app for Claude Code, or None for the person's own Claude login."""
+    """A model of this app for Claude Code, a model of the person's own plan ("own:<name>"), or None for their default."""
     if not model:
         return None
+    if model.startswith(OWN):
+        name = model[len(OWN):]
+        if not re.fullmatch(OWN_NAME, name):
+            raise HTTPException(422, "Unknown Claude model.")
+        return {"own": name}
     if model in AUTOSWITCH_IDS:
         if not settings.auto_switch_free:
             raise HTTPException(403, "Autoswitch is off. Turn it on in Settings > Free accounts.")
@@ -253,8 +270,14 @@ def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | 
 @router.post("/{runner}/sessions/{session}/prompt", status_code=202)
 async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                  cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
+    if not body.text.strip() and not body.files:
+        raise HTTPException(422, "Write a message or attach a file.")
+    if sum(len(f.data) for f in body.files) > MAX_ATTACHED_B64:
+        raise HTTPException(413, "The files of one message can be 6 MB in all.")
     args = _turn(request, cfg, db, settings, body, session, runner)
     args["text"] = body.text
+    if body.files:
+        args["files"] = [f.model_dump() for f in body.files]
     await _call(request, runner, "prompt", args)
     return {"ok": True}
 
@@ -375,7 +398,15 @@ async def models(request: Request, directory: str, client: str = Query("opencode
         if settings.auto_switch_free:
             groups.append({"id": sections.AUTOSWITCH.provider_id, "name": sections.AUTOSWITCH.name,
                            "models": [{"id": AUTOSWITCH, "name": AUTOSWITCH_NAME}]})
-        groups.append({"id": "claude", "name": "Your Claude account", "models": [{"id": "", "name": "Claude with your own plan"}]})
+        own = [{"id": "", "name": "Default (your Claude Code setting)"}, *({"id": f, "name": f"{f.title()} (latest)"} for f in ("opus", "sonnet", "haiku"))]
+        try:   # what the person's plan has answered with, read by the runner from their own Claude Code sessions
+            found = (await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner), "client": "claude"})).get("own")
+            if isinstance(found, list) and found:
+                own = [m for m in found if isinstance(m, dict) and isinstance(m.get("id"), str) and (m["id"] == "" or re.fullmatch(OWN_NAME, m["id"]))]
+        except HTTPException:
+            pass
+        groups.append({"id": "claude", "name": "Your Claude account",
+                       "models": [{"id": f"{OWN}{m['id']}" if m["id"] else "", "name": str(m.get("name") or m["id"])[:80]} for m in own]})
         by: dict[str, dict] = {}
         for a in db.scalars(select(ModelAlias).order_by(ModelAlias.display_name, ModelAlias.alias_id)):
             if readiness(a, settings)["claude_code"] != "ready":
@@ -385,6 +416,30 @@ async def models(request: Request, directory: str, client: str = Query("opencode
                 {"id": a.alias_id, "name": a.display_name or a.alias_id})
         return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"])}
     return await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
+
+
+@router.get("/{runner}/file")
+async def download(request: Request, directory: str, path: str = Query(min_length=1, max_length=4096),
+                   runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    """A file of an allowed folder (or one attached in the chat), sent in pieces read by the runner."""
+    folder = _folder(cfg, directory, request, runner)
+    first = await _call(request, runner, "file", {"directory": folder, "path": path, "offset": 0})
+    name = str(first.get("name") or "file")
+
+    async def pieces():
+        piece = first
+        while True:
+            data = base64.b64decode(piece.get("data") or "")
+            if data:
+                yield data
+            if piece.get("done") or not data:
+                return
+            piece = await _call(request, runner, "file", {"directory": folder, "path": path, "offset": int(piece["offset"]) + len(data)})
+
+    ascii_name = re.sub(r'[^A-Za-z0-9._ -]', "_", name)[:120] or "file"
+    return StreamingResponse(pieces(), media_type=str(first.get("mime") or "application/octet-stream"), headers={
+        "content-disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
+        "content-length": str(int(first.get("size") or 0)), "x-content-type-options": "nosniff", "cache-control": "no-store"})
 
 
 @router.get("/{runner}/permissions")

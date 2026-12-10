@@ -145,3 +145,22 @@ export type Live = {
 
 /** What the provider said is left of a limit on its last answer (x-ratelimit-remaining headers). */
 export type ProviderLeft = { dimension: 'rpm' | 'tpm' | 'rpd' | 'tpd'; limit: number | null; remaining: number; resets_at: number | null }
+
+/** Downloads a file the API sends (also through Remote): the browser saves it under its own name. */
+export async function saveFile(path: string, fallback = 'file'): Promise<void> {
+  const res = await request(path)
+  const named = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') ?? '')?.[1]
+  saveBlob(await res.blob(), named ? decodeURIComponent(named) : fallback)
+}
+
+/** Hands the browser a blob or data: URL to save. */
+export function saveBlob(data: Blob | string, name: string): void {
+  const url = typeof data === 'string' ? data : URL.createObjectURL(data)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(url), 30000)
+}

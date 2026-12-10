@@ -4,7 +4,7 @@
 export type Part = {
   id: string; type: string; messageID: string; text?: string; tool?: string; synthetic?: boolean
   state?: { status?: string; input?: unknown; output?: string; error?: string; title?: string }
-  filename?: string
+  filename?: string; mime?: string; url?: string
 }
 export type MessageInfo = {
   id: string; sessionID: string; role: 'user' | 'assistant'; agent?: string; modelID?: string; providerID?: string

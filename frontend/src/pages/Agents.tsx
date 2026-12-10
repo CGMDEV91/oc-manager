@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
-import { Markdown } from '../components/markdown'
+import { FileLinks, Markdown } from '../components/markdown'
 import { Modal } from '../components/modal'
 import { Picker, type PickGroup } from '../components/picker'
 import { Select } from '../components/select'
@@ -12,7 +12,7 @@ import {
   applyEvent, builtins, emptyChat, lastModel, matchCommands, MODE_HINT, MODE_LABEL, modesFor, parseInput, placeholderTitle, recall, remember, titleFrom,
   toolLabel, type ChatState, type Client, type Command, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
 } from '../services/agentChat'
-import { api, apiUrl } from '../services/api'
+import { api, apiUrl, saveBlob, saveFile } from '../services/api'
 import { ask } from '../components/confirm'
 
 export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; chats?: string | null }
@@ -51,7 +51,7 @@ export function modelGroups(models: Models | null, client: Client, hidden: strin
   const groups: PickGroup[] = sorted.map((p) => ({
     label: p.name,
     items: p.models.map((m) => ({ value: client === 'claude' ? m.id : `${p.id}/${m.id}`,
-      ...(p.id === 'claude' ? { label: m.name, hint: OWN_PLAN_HINT } : p.id === AUTOSWITCH_PROVIDER ? { label: m.name } : splitName(m.name)) })),
+      ...(p.id === 'claude' ? { label: m.name, hint: m.id ? 'Your Claude plan' : OWN_PLAN_HINT } : p.id === AUTOSWITCH_PROVIDER ? { label: m.name } : splitName(m.name)) })),
   }))
   if (client === 'claude' && !groups.length) groups.push({ label: 'Your Claude account', items: [{ value: '', label: 'Claude with your own plan', hint: OWN_PLAN_HINT }] })
   return groups
@@ -132,6 +132,7 @@ export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onS
 
 // ------------------------------------------------------------------ the thread
 function PartView({ part }: { part: Part }) {
+  const open = useContext(FileLinks)
   if (part.type === 'text' && !part.synthetic) return <Markdown text={part.text ?? ''} />
   if (part.type === 'reasoning' && part.text) {
     return (
@@ -142,6 +143,7 @@ function PartView({ part }: { part: Part }) {
     )
   }
   if (part.type === 'tool') {
+    const written = writtenFile(part)
     const status = part.state?.status ?? 'pending'
     const icon = status === 'completed' ? 'check' : status === 'error' ? 'alert' : 'refresh'
     const color = status === 'error' ? 'var(--bad)' : status === 'completed' ? 'var(--good)' : 'var(--warn)'
@@ -150,14 +152,44 @@ function PartView({ part }: { part: Part }) {
         <summary>
           <Icon name={icon} size={12} style={{ color, flex: 'none' }} className={status === 'running' || status === 'pending' ? 'spin' : ''} />
           <span className="mono truncate">{toolLabel(part)}</span>
+          {written && status === 'completed' && open && (
+            <button type="button" className="chat-tool-get" aria-label={`Download ${written.split(/[\\/]/).pop()}`} title="Download"
+              onClick={(e) => { e.preventDefault(); open(written) }}><Icon name="download" size={12} /></button>
+          )}
         </summary>
         {part.state?.input != null && <pre className="mono">{JSON.stringify(part.state.input, null, 2).slice(0, 4000)}</pre>}
         {(part.state?.output || part.state?.error) && <pre className="mono">{String(part.state.output ?? part.state.error).slice(0, 8000)}</pre>}
       </details>
     )
   }
-  if (part.type === 'file') return <span className="chip">{part.filename ?? 'file'}</span>
+  if (part.type === 'file') return <FilePart part={part} />
   return null
+}
+
+/** An attached or produced file: a picture when there is one, a download in any case. */
+function FilePart({ part }: { part: Part }) {
+  const open = useContext(FileLinks)
+  const name = part.filename ?? 'file'
+  const data = part.url?.startsWith('data:') ? part.url : ''
+  const local = part.url?.startsWith('file://') ? decodeURIComponent(part.url.slice(7)) : ''
+  const save = data ? () => saveBlob(data, name) : local && open ? () => open(local) : null
+  if (data && part.mime?.startsWith('image/')) {
+    return <button type="button" className="chat-image" title={`Download ${name}`} onClick={save!}><img src={data} alt={name} /></button>
+  }
+  return (
+    <span className="chat-file">
+      <Icon name="file" size={13} /><span className="truncate">{name}</span>
+      {save && <button type="button" aria-label={`Download ${name}`} title="Download" onClick={save}><Icon name="download" size={13} /></button>}
+    </span>
+  )
+}
+
+const WRITES = new Set(['write', 'edit', 'patch', 'multiedit', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+/** The file a tool wrote, when it says so. */
+export const writtenFile = (part: Part): string | null => {
+  const input = (part.state?.input ?? {}) as Record<string, unknown>
+  const f = input.filePath ?? input.file_path ?? input.notebook_path
+  return part.tool && WRITES.has(part.tool) && typeof f === 'string' && f ? f : null
 }
 
 function MessageView({ message }: { message: Message }) {
@@ -197,15 +229,37 @@ export function PermissionCard({ permission, remote, onReply }: { permission: Pe
   )
 }
 
+/** A file going with the next message, read in the browser (base64). */
+export type Attached = { name: string; mime: string; size: number; data: string }
+export const MAX_ATTACHED = 6 * 1024 * 1024
+const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+/** A picture the browser cannot open would make the model's turn fail without a word: it is refused here instead. */
+async function checkImage(f: File) {
+  if (!f.type.startsWith('image/') || f.type === 'image/svg+xml' || typeof createImageBitmap !== 'function') return
+  try { (await createImageBitmap(f)).close() } catch { throw new Error(`${f.name || 'The picture'} could not be opened as an image.`) }
+}
+const readFile = async (f: File) => { await checkImage(f); return readRaw(f) }
+const readRaw = (f: File) => new Promise<Attached>((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve({ name: f.name || 'pasted-image.png', mime: f.type || 'application/octet-stream', size: f.size, data: String(reader.result).replace(/^data:[^,]*,/, '') })
+  reader.onerror = () => reject(new Error(`Could not read ${f.name}.`))
+  reader.readAsDataURL(f)
+})
+
 /** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. Typing "/" lists
  *  the commands of the folder (OpenCode's or Claude Code's, skills too); "!" runs a shell command in OpenCode. */
-export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children, note }: {
+export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children, note, attached = [], onAttach, onDetach }: {
   value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean
   commands?: Command[]; children?: ReactNode
   /** A small line under the pickers, e.g. which account answered. */
   note?: ReactNode
+  /** Files going with the next message: added with the clip button, by pasting or by dropping them on the box. */
+  attached?: Attached[]; onAttach?: (files: File[]) => void; onDetach?: (index: number) => void
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const ready = (value.trim() || attached.length) && !disabled
   const [active, setActive] = useState(0)
   const [closed, setClosed] = useState('')
   const matches = value === closed ? [] : matchCommands(value, commands)
@@ -230,11 +284,14 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      if (value.trim() && !disabled) onSend()
+      if (ready) onSend()
     }
   }
   return (
-    <div className="chat-composer">
+    <div className={`chat-composer ${over ? 'chat-drop' : ''}`}
+      onDragOver={onAttach ? (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setOver(true) } } : undefined}
+      onDragLeave={() => setOver(false)}
+      onDrop={onAttach ? (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onAttach([...e.dataTransfer.files]) } : undefined}>
       {matches.length > 0 && (
         <div className="cmd-menu" role="listbox" aria-label="Commands">
           {matches.map((c, i) => (
@@ -247,13 +304,34 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
           ))}
         </div>
       )}
+      {attached.length > 0 && (
+        <ul className="chat-attached" aria-label="Attached files">
+          {attached.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="chat-attach">
+              {f.mime.startsWith('image/') ? <img src={`data:${f.mime};base64,${f.data}`} alt="" /> : <Icon name="file" size={14} />}
+              <span className="truncate">{f.name}</span>
+              <span className="muted">{sizeText(f.size)}</span>
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onDetach?.(i)}><Icon name="x" size={12} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask anything..." title="Enter sends, Shift+Enter adds a line"
-        value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled} />
+        value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled}
+        onPaste={onAttach ? (e) => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); onAttach(files) } } : undefined} />
       <div className="chat-tools">
+        {onAttach && (
+          <>
+            <button type="button" className="chat-clip" aria-label="Attach photos or files" title="Attach photos or files (or paste, or drop them here)"
+              disabled={disabled} onClick={() => picker.current?.click()}><Icon name="clip" size={16} /></button>
+            <input ref={picker} type="file" multiple hidden aria-hidden="true" tabIndex={-1}
+              onChange={(e) => { if (e.target.files?.length) onAttach([...e.target.files]); e.target.value = '' }} />
+          </>
+        )}
         <div className="chat-picks">{children}</div>
         {busy
           ? <button className="chat-send chat-stop" aria-label="Stop" onClick={onStop}><Icon name="x" size={16} /></button>
-          : <button className="chat-send" aria-label="Send" disabled={!value.trim() || disabled} onClick={onSend}><Icon name="forward" size={16} /></button>}
+          : <button className="chat-send" aria-label="Send" disabled={!ready} onClick={onSend}><Icon name="forward" size={16} /></button>}
       </div>
       {note && <div className="chat-note">{note}</div>}
     </div>
@@ -385,6 +463,7 @@ export default function Agents() {
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | 'folder' | null>(null)
+  const [attached, setAttached] = useState<Attached[]>([])
   const [added, setAdded] = useState<string[]>([])   // folders picked for a new session, listed before their first message
   const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
@@ -574,10 +653,29 @@ export default function Agents() {
 
   const known = useMemo(() => [...builtins(client), ...commands.filter((c) => !builtins(client).some((b) => b.name === c.name))], [client, commands])
 
+  async function attach(files: File[]) {
+    try {
+      const read = await Promise.all(files.map(readFile))
+      setAttached((all) => {
+        const next = [...all, ...read].slice(0, 8)
+        if (next.reduce((n, f) => n + f.size, 0) > MAX_ATTACHED) { fail(new Error('The files of one message can be 6 MB in all.')); return all }
+        if (all.length + read.length > 8) fail(new Error('Up to 8 files per message.'))
+        return next
+      })
+    } catch (e) { fail(e) }
+  }
+
+  /** Downloads a file of the open folder (or one attached in the chat) to this device. */
+  const download = useCallback((path: string) => {
+    if (!runner || !dir) return
+    void saveFile(`${base}/file?directory=${enc(dir)}&path=${enc(path)}`, path.split(/[\\/]/).pop() || 'file').catch(fail)
+  }, [runner, dir, base])   // eslint-disable-line react-hooks/exhaustive-deps
+
   async function send() {
     const body = text.trim()
-    if (!body || !runner || !dir) return
-    const input = parseInput(body, known, client)
+    const files = attached
+    if ((!body && !files.length) || !runner || !dir) return
+    const input: ReturnType<typeof parseInput> = files.length ? { kind: 'text' } : parseInput(body, known, client)
     if (input.kind === 'command' && input.command.source === 'builtin' && input.command.name === 'new') { newSession(); return }
     try {
       let id = chat.session
@@ -608,8 +706,9 @@ export default function Agents() {
         await nameSession(id, input.args || input.command.description || input.command.name)
       } else {
         setChat((c) => ({ ...c, busy: true, error: null }))
-        await api(`${base}/sessions/${id}/prompt`, 'POST', { ...turn, text: body, mode })
-        await nameSession(id, body)   // only while the session still has a placeholder name
+        setAttached([])
+        await api(`${base}/sessions/${id}/prompt`, 'POST', { ...turn, text: body, mode, ...(files.length ? { files: files.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
+        await nameSession(id, body || files[0].name)   // only while the session still has a placeholder name
       }
       void loadSessions()
     } catch (e) { setChat((c) => ({ ...c, busy: false })); fail(e) }
@@ -728,6 +827,7 @@ export default function Agents() {
   )
 
   const thread = (
+    <FileLinks.Provider value={runner && dir ? download : null}>
     <section className="chat-main card" aria-label="Chat">
       <header className="chat-head">
         {!wide && <button className="icon-btn h-9 w-9" aria-label="Back to sessions" onClick={() => setOpen(false)}><Icon name="back" size={16} /></button>}
@@ -754,6 +854,7 @@ export default function Agents() {
       </div>
       <div className="chat-column chat-bottom">
         <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}
+          attached={attached} onAttach={(f) => void attach(f)} onDetach={(i) => setAttached((all) => all.filter((_, n) => n !== i))}
           note={autoswitch && via ? <span title="The account and model Autoswitch used for the last answer">Answered via {via}</span> : undefined}>
           {view === 'projects' && <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />}
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
@@ -764,6 +865,7 @@ export default function Agents() {
         </Composer>
       </div>
     </section>
+    </FileLinks.Provider>
   )
 
   return (

@@ -1,5 +1,6 @@
 """Agents chat: runner socket, folders, Remote switch and a whole request through a fake runner."""
 import asyncio
+import base64
 import json
 import threading
 
@@ -180,12 +181,14 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         runner = json.loads(ws.receive_text())["id"]
 
         def fake_runner():
-            while len(seen) < 5:
+            while len(seen) < 7:
                 req = json.loads(ws.receive_text())
                 if req["t"] != "req":   # a "config" frame after the settings change
                     continue
                 seen.append(req)
-                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": {"ok": True}}))
+                data = {"own": [{"id": "", "name": "Default"}, {"id": "claude-opus-5-5", "name": "Opus 5.5"}, {"id": "x; rm -rf", "name": "bad"}]} \
+                    if req["op"] == "models" else {"ok": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
         thread = threading.Thread(target=fake_runner)
         thread.start()
         where = {"directory": "/home/me/code", "client": "claude"}
@@ -210,9 +213,15 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         assert r.status_code == 200
         models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
         assert [(g["name"], [m["id"] for m in g["models"]]) for g in models["providers"][:2]] == [
-            ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", [""])]
+            ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", ["", "own:claude-opus-5-5"])]   # the bad name is dropped
+        # A model of the person's own plan goes to the runner by name, never through this app.
+        assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
+                           json={**where, "text": "hi", "model": "own:claude-opus-5-5"}).status_code == 202
+        assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
+                           json={**where, "text": "hi", "model": "own:Bad Name"}).status_code == 422
         thread.join(5)
-    assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create"]
+    assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create", "models", "prompt"]
+    assert seen[6]["args"]["claude_model"] == {"own": "claude-opus-5-5"}
     assert seen[0]["args"] == {"directory": "/home/me/code", "session": CLAUDE_SESSION, "text": "hi", "client": "claude", "agent": "reviewer",
                                "mode": "acceptEdits", "claude_model": {"id": "och-autoswitch", "context": 128000}}
     assert seen[1]["args"]["mode"] == "bypass"
@@ -289,3 +298,44 @@ def test_own_opencode_providers_can_be_left_out_of_the_chat_list(client):
     assert client.put("/api/agents/hidden-providers", headers=ADMIN, json={"providers": [""]}).status_code == 422
     client.put("/api/agents/settings", headers=ADMIN, json={"remote": False})
     assert client.put("/api/agents/hidden-providers", headers=REMOTE, json={"providers": []}).status_code == 403
+
+
+def test_attachments_reach_the_runner_and_files_download_in_pieces(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True})
+    seen = []
+    content = b"x" * 10 + b"y" * 5
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 3:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                if req["op"] == "file":
+                    at = req["args"]["offset"]
+                    piece = content[at:at + 10]
+                    data = {"name": "réport.pdf", "mime": "application/pdf", "size": len(content), "offset": at,
+                            "data": base64.b64encode(piece).decode(), "done": at + len(piece) >= len(content)}
+                else:
+                    data = {"ok": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        where = {"directory": "/home/me/code", "client": "opencode"}
+        files = [{"name": "shot.png", "mime": "image/png", "data": base64.b64encode(b"PNG").decode()}]
+        assert client.post(f"/api/agents/{runner}/sessions/ses_abc/prompt", headers=ADMIN, json={**where, "text": ""}).status_code == 422
+        assert client.post(f"/api/agents/{runner}/sessions/ses_abc/prompt", headers=ADMIN,
+                           json={**where, "files": [{"name": "a", "data": "not base64!"}]}).status_code == 422
+        r = client.post(f"/api/agents/{runner}/sessions/ses_abc/prompt", headers=REMOTE, json={**where, "text": "", "files": files})
+        assert r.status_code == 202, r.text
+        r = client.get(f"/api/agents/{runner}/file", params={"directory": "/home/me/code", "path": "docs/report.pdf"}, headers=REMOTE)
+        assert r.status_code == 200 and r.content == content
+        assert r.headers["content-type"] == "application/pdf"
+        assert "filename*=UTF-8''r%C3%A9port.pdf" in r.headers["content-disposition"]
+        assert client.get(f"/api/agents/{runner}/file", params={"directory": "/etc", "path": "passwd"}, headers=ADMIN).status_code == 403
+        thread.join(5)
+    assert seen[0]["args"]["files"] == files and seen[0]["args"]["text"] == ""
+    assert [s["args"]["offset"] for s in seen[1:]] == [0, 10]

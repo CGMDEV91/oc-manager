@@ -2,6 +2,14 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.21.0 - Every model on your computer, photos and documents in the chat
+
+- **Claude Code in the chat uses the models of your own Claude plan**: its default, or Opus, Sonnet and Haiku as your recent Claude Code sessions used them (read from your own transcripts, nothing written), next to this app's models and Autoswitch. OpenCode already listed every provider of your own config.
+- **Photos and documents**: attach pictures, PDFs and files with the clip button, by pasting or by dropping them on the message box (up to 8, 6 MB in all). Pictures, PDFs and text files go to the model; other kinds are saved under the app's `uploads` folder and the message says where, so the agent can open them. A picture the browser cannot open is refused before sending, instead of the turn failing silently.
+- **Files come back to you**: a file the agent writes, and a file name in its answer, have a download button. The file downloads to the device you are using, also through Remote, and only from inside the allowed folders (links that lead outside are refused).
+- Attached pictures show in the conversation; very large ones are left out of what the runner sends back, so a long conversation always loads.
+- The runner needs a restart to offer these (`och start` does it when its code changed).
+
 ## 0.20.0 - New session in any folder, simpler general chats, Ollama model sizes
 
 - **New session** in Projects asks where, as Claude Code does: one of the projects in the list, or **another folder**. A folder inside your allowed folders is used as it is; one outside them is added to them first (only on the computer itself). The new folder shows in the list straight away, with its session inside.

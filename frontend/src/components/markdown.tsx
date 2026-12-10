@@ -1,6 +1,23 @@
 /** A small Markdown renderer for agent replies: code blocks, headings, lists, quotes, rules, bold, italics, inline code
  *  and links. It builds React elements (never HTML strings), so nothing in a reply can run in the page. No dependency. */
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
+
+/** Set by the chat: a file path in a reply (inline code such as `docs/report.pdf`) gets a download button. */
+export const FileLinks = createContext<((path: string) => void) | null>(null)
+const FILE_PATH = /^(?:[A-Za-z]:)?[\w./\\~-]*[\w-]\.(pdf|docx?|xlsx?|pptx?|csv|tsv|md|txt|json|ya?ml|xml|html?|png|jpe?g|gif|webp|svg|zip|tar|gz|log|sql|py|ts|tsx|js|mjs|java|sh)$/i
+
+function CodeMark({ text }: { text: string }) {
+  const open = useContext(FileLinks)
+  if (!open || !FILE_PATH.test(text)) return <code className="md-code">{text}</code>
+  return (
+    <span className="md-file">
+      <code className="md-code">{text}</code>
+      <button type="button" className="md-file-get" aria-label={`Download ${text}`} title="Download" onClick={() => open(text)}>
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
+      </button>
+    </span>
+  )
+}
 
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i
 
@@ -15,7 +32,7 @@ export function inline(text: string, key = 'i'): ReactNode[] {
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index))
     const k = `${key}-${n++}`
-    if (m[2] !== undefined) out.push(<code key={k} className="md-code">{m[2]}</code>)
+    if (m[2] !== undefined) out.push(<CodeMark key={k} text={m[2]} />)
     else if (m[3] !== undefined) {
       out.push(SAFE_LINK.test(m[4])
         ? <a key={k} href={m[4]} target="_blank" rel="noreferrer noopener" className="md-link">{inline(m[3], k)}</a>

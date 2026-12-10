@@ -153,3 +153,23 @@ test('Claude Code commands come from the person, the project and their skills', 
   ])
   fs.rmSync(home, { recursive: true, force: true })
 })
+
+test("a model of the person's own plan goes with --model and no proxy; attached files go as content blocks", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
+  const events = []
+  const fake = fakeClaude()
+  const claude = new ClaudeSessions({ bin: 'claude', home, dataDir: path.join(home, 'data'), configDir: path.join(home, 'cfg'), token: 'tok',
+    proxyUrl: 'http://127.0.0.1:8787/anthropic', emit: (dir, ev) => events.push(ev), spawnFn: fake.spawnFn })
+  const dir = path.join(home, 'code')
+  const { id } = claude.create(dir)
+  const files = [{ name: 'shot.png', mime: 'image/png', bytes: Buffer.from('PNG') }]
+  claude.prompt(dir, id, 'what is this?', { mode: 'ask', agent: null, model: { own: 'claude-opus-5-5' } }, files)
+  const { args, opts, proc } = fake.spawned[0]
+  assert.equal(args[args.indexOf('--model') + 1], 'claude-opus-5-5')
+  assert.notEqual(opts.env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:8787/anthropic')   // as in the terminal: not through this app
+  assert.notEqual(opts.env.ANTHROPIC_AUTH_TOKEN, 'tok')
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(proc.written[0].message.content.map((b) => b.type), ['image', 'text'])
+  const shown = events.filter((e) => e.type === 'message.part.updated').map((e) => e.properties.part)
+  assert.deepEqual(shown.map((p) => [p.type, p.filename ?? p.text]), [['text', 'what is this?'], ['file', 'shot.png']])
+})

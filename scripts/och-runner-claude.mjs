@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { claudeEnv } from './claude-launch.mjs'
+import { claudeContent, shownParts } from './och-runner-files.mjs'
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const MODES = { ask: 'manual', acceptEdits: 'acceptEdits', bypass: 'bypassPermissions', plan: 'plan' }
@@ -43,9 +44,13 @@ export function messagesFromLines(lines, sessionID) {
         }
       }
       const text = textOf(content)
-      if (machineText(text)) continue
       const id = d.uuid ?? `u${out.length}`
-      out.push({ info: { id, sessionID, role: 'user', time: { created: ms(d.timestamp) } }, parts: [{ id: `${id}-0`, messageID: id, type: 'text', text }] })
+      const files = Array.isArray(content) ? content.filter((b) => (b?.type === 'image' || b?.type === 'document') && b.source?.type === 'base64')
+        .map((b, i) => ({ id: `${id}-f${i}`, messageID: id, type: 'file', mime: b.source.media_type, filename: b.title ?? (b.type === 'image' ? 'image' : 'document'),
+          url: b.type === 'image' ? `data:${b.source.media_type};base64,${b.source.data}` : '' })) : []
+      if (machineText(text) && !files.length) continue
+      out.push({ info: { id, sessionID, role: 'user', time: { created: ms(d.timestamp) } },
+        parts: [...(machineText(text) ? [] : [{ id: `${id}-0`, messageID: id, type: 'text', text }]), ...files] })
     } else if (d.type === 'assistant') {
       const id = d.message.id ?? d.uuid
       let msg = byId.get(id)
@@ -164,6 +169,50 @@ export function permissionPatterns(tool, input = {}) {
 }
 
 /** The Claude Code side of a runner. `emit(directory, event)` sends an event to the dashboard. */
+const OWN_MODEL = /^claude-[a-z0-9.-]{1,60}$/
+const FAMILIES = ['fable', 'opus', 'sonnet', 'haiku']
+
+/** "claude-opus-5-5" -> "Opus 5.5", "claude-haiku-4-5-20251001" -> "Haiku 4.5". */
+export function modelName(id) {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id)
+  if (!m) return id
+  return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
+}
+
+/** The models of the person's own Claude plan: those their recent Claude Code sessions answered with (read only), newest
+ *  version of each family, and the family aliases Claude Code knows for the families not seen yet. */
+export function ownModels(home, { files = 30, tail = 256 * 1024 } = {}) {
+  const root = path.join(home, '.claude', 'projects')
+  const seen = new Set()
+  let list = []
+  try {
+    for (const d of fs.readdirSync(root)) {
+      const dir = path.join(root, d)
+      try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.jsonl')) list.push(path.join(dir, f)) } catch { /* not a folder */ }
+    }
+    list = list.map((f) => { try { return [f, fs.statSync(f).mtimeMs] } catch { return [f, 0] } }).sort((a, b) => b[1] - a[1]).slice(0, files).map(([f]) => f)
+  } catch { list = [] }
+  for (const f of list) {
+    try {
+      const size = fs.statSync(f).size
+      const fd = fs.openSync(f, 'r')
+      const buf = Buffer.alloc(Math.min(size, tail))
+      fs.readSync(fd, buf, 0, buf.length, size - buf.length)
+      fs.closeSync(fd)
+      for (const m of buf.toString('utf8').matchAll(/"model":"(claude-[a-z0-9.-]+)"/g)) if (OWN_MODEL.test(m[1])) seen.add(m[1])
+    } catch { /* unreadable */ }
+  }
+  const version = (id) => (/-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id) ?? []).slice(1).map((n) => Number(n ?? 0))
+  const newer = (a, b) => { const [x, y] = [version(a), version(b)]; return x[0] - y[0] || (x[1] ?? 0) - (y[1] ?? 0) }
+  const out = [{ id: '', name: 'Default (your Claude Code setting)' }]
+  for (const family of FAMILIES) {
+    const ids = [...seen].filter((id) => id.startsWith(`claude-${family}-`)).sort(newer).reverse()
+    if (ids.length) out.push({ id: ids[0], name: modelName(ids[0]) })
+    else if (family !== 'fable') out.push({ id: family, name: `${family[0].toUpperCase()}${family.slice(1)} (latest)` })
+  }
+  return out
+}
+
 export class ClaudeSessions {
   constructor({ bin = 'claude', home = os.homedir(), dataDir, configDir, token, proxyUrl, emit, spawnFn = spawn }) {
     Object.assign(this, { bin, home, dataDir, configDir, token, proxyUrl, emit, spawnFn })
@@ -274,10 +323,13 @@ export class ClaudeSessions {
     return [...names].sort().map((name) => ({ name, description: '', mode: 'primary' }))
   }
 
+  ownModels() { return ownModels(this.home) }
+
   args(id, { mode, agent, model }, resume) {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--permission-prompt-tool', 'stdio', '--permission-mode', MODES[mode] ?? 'manual', resume ? '--resume' : '--session-id', id]
     if (agent) args.push('--agent', agent)
+    if (model?.own) args.push('--model', model.own)   // a model of the person's own plan
     const settings = path.join(this.dataDir, 'claude-settings.json')   // the Office hook, written by och when the Office is on
     if (fs.existsSync(settings)) args.push('--settings', settings)
     const mcp = path.join(this.configDir, 'claude-mcp.json')
@@ -290,13 +342,13 @@ export class ClaudeSessions {
   env(model) {
     const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('CLAUDE_CODE_') && k !== 'CLAUDECODE'))
     const office = { OCH_OFFICE_URL: this.proxyUrl.replace(/\/anthropic$/, '/office/events'), OCH_API_TOKEN: this.token }
-    if (!model) return { ...base, ...office }
+    if (!model || model.own) return { ...base, ...office }
     const all = Object.fromEntries(['opus', 'sonnet', 'haiku', 'fable'].map((f) => [f, model.id]))
     return { ...claudeEnv(base, { url: this.proxyUrl, token: this.token, choice: { main: { alias_id: model.id, context_limit: model.context ?? 128000 }, families: all } }), ...office }
   }
 
   start(dir, id, opts) {
-    const key = JSON.stringify([opts.agent ?? null, opts.model?.id ?? null])
+    const key = JSON.stringify([opts.agent ?? null, opts.model?.id ?? null, opts.model?.own ?? null])
     const old = this.live.get(id)
     if (old && old.key === key) return old
     if (old) this.stop(id)
@@ -350,16 +402,18 @@ export class ClaudeSessions {
     entry.timer.unref?.()
   }
 
-  prompt(dir, id, text, opts) {
+  prompt(dir, id, text, opts, files = []) {
     const entry = this.start(dir, id, opts)
     if (entry.mode !== opts.mode) this.mode(id, opts.mode)
     clearTimeout(entry.timer)
     entry.busy = true
     const uid = `user-${Date.now()}`
     this.emit(dir, { type: 'message.updated', properties: { info: { id: uid, sessionID: id, role: 'user', time: { created: Date.now() } } } })
-    this.emit(dir, entry.translator.partEvent({ id: `${uid}-0`, messageID: uid, type: 'text', text }))
+    if (text) this.emit(dir, entry.translator.partEvent({ id: `${uid}-0`, messageID: uid, type: 'text', text }))
+    shownParts(files).forEach((p, i) => this.emit(dir, entry.translator.partEvent({ id: `${uid}-f${i}`, messageID: uid, ...p })))
     this.emit(dir, { type: 'session.status', properties: { sessionID: id, status: { type: 'busy' } } })
-    entry.proc.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`)
+    const content = files.length ? claudeContent(text, files, path.join(this.configDir, 'uploads'), id) : text
+    entry.proc.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`)
   }
 
   control(entry, request) {
