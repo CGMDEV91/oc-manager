@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { Operations } from '../components/operations'
@@ -310,6 +310,13 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
   )
 }
 
+/** A form opened from a row of the list: the page brings it into view, wherever the list was scrolled to. */
+function Here({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) }, [])
+  return <div ref={box} style={{ scrollMarginTop: '1rem' }}>{children}</div>
+}
+
 function Quota({ account }: { account: Account }) {
   const { data, error, reload } = useLoad<{ limits: Limit[]; official_limits_url: string }>(`/accounts/${account.id}/limits`, 15000)
   const [f, setF] = useState({ model: 'gemini-3.5-flash-lite', dimension: 'rpd', limit: '' })
@@ -472,14 +479,14 @@ export default function Accounts() {
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
       {editing && (
-        <AccountForm key={editing === 'new' ? 'new' : editing.id} account={editing === 'new' ? null : editing}
+        <Here key={editing === 'new' ? 'new' : editing.id}><AccountForm key={editing === 'new' ? 'new' : editing.id} account={editing === 'new' ? null : editing}
           aliases={editing === 'new' ? [] : aliases.data?.filter((m) => m.account_id === editing.id) ?? []}
           onAddModels={() => { if (editing !== 'new') { setModelFor(editing); setEditing(null) } }}
-          notices={notice.data?.texts ?? { gemini: notice.data?.text ?? '' }} onDone={(m) => { setEditing(null); if (m) setMessage(m); void reload(); void aliases.reload() }} />
+          notices={notice.data?.texts ?? { gemini: notice.data?.text ?? '' }} onDone={(m) => { setEditing(null); if (m) setMessage(m); void reload(); void aliases.reload() }} /></Here>
       )}
       {modelFor && (
-        <ModelForm key={modelFor.id} account={modelFor} aliases={aliases.data?.filter((m) => m.account_id === modelFor.id) ?? []}
-          onChanged={() => Promise.all([aliases.reload(), reload()])} onClose={() => setModelFor(null)} />
+        <Here key={modelFor.id}><ModelForm key={modelFor.id} account={modelFor} aliases={aliases.data?.filter((m) => m.account_id === modelFor.id) ?? []}
+          onChanged={() => Promise.all([aliases.reload(), reload()])} onClose={() => setModelFor(null)} /></Here>
       )}
       <Card>
         <table className="tbl">
@@ -520,7 +527,7 @@ export default function Accounts() {
         </table>
         {data?.length === 0 && <Empty icon="accounts">No accounts yet. Add your first API key.</Empty>}
       </Card>
-      {selected && <Quota key={selected.id} account={selected} />}
+      {selected && <Here key={selected.id}><Quota key={selected.id} account={selected} /></Here>}
     </Page>
   )
 }

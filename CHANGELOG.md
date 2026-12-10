@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.21.1 - Edit and the other account forms come into view
+
+- **Accounts**: **Edit**, **Add or remove models** and **Quota** open their form above or below the list, out of sight when the list was scrolled: it looked as if the button did nothing. The page now goes to the form when it opens.
+
 ## 0.21.0 - Every model on your computer, photos and documents in the chat
 
 - **Claude Code in the chat uses the models of your own Claude plan**: its default, or Opus, Sonnet and Haiku as your recent Claude Code sessions used them (read from your own transcripts, nothing written), next to this app's models and Autoswitch. OpenCode already listed every provider of your own config.

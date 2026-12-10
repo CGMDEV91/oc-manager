@@ -172,6 +172,18 @@ describe('dashboard', () => {
     routes['/api/usage/live'] = live
   })
 
+  it('Edit brings the form into view, whatever the list was scrolled to', async () => {
+    const seen: string[] = []
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent?.slice(0, 20) ?? '') }
+    go('accounts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Operations for Personal' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    expect(await screen.findByText('Edit Personal')).toBeTruthy()
+    expect(seen.some((t) => t.startsWith('Edit Personal'))).toBe(true)
+    Element.prototype.scrollIntoView = before
+  })
+
   it('adds accounts and models only from the accounts page', async () => {
     go('models')
     await screen.findByText('free-accounts/flash')
