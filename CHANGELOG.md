@@ -2,6 +2,11 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.25.2 - Your Claude plan's usage, as claude.ai shows it
+
+- **Fixed**: the Claude Code card (current session and week) fell behind what claude.ai shows: it only changed while Claude Code's status line was open in a terminal, and the desktop app never reports it. The runner now asks Anthropic every 2 minutes, with the login Claude Code already keeps on this computer (only read: never renewed or written; when its token has expired it waits until Claude Code renews it). Only the two percentages and their reset times reach this app.
+- Needs the runner restarted once (`och start` does it).
+
 ## 0.25.1 - The dashboard no longer stalls with chats open (Remote too)
 
 - **Fixed**: with the chat open in a few tabs or through Remote, the dashboard got slow and unreliable: projects did not load, the model list did not open, requests failed after 30 seconds. Each open chat kept a database connection for as long as the page stayed open, and chat calls kept one while waiting for the runner; once 15 were taken, everything else waited and failed ("QueuePool limit … reached"). The chat's access check now uses a connection only for an instant, and connections to the local database are no longer capped.

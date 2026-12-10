@@ -194,3 +194,24 @@ test("the person's own OpenCode providers: comments allowed, key from the enviro
     models: [{ id: 'qwen3-coder', name: 'Qwen3 Coder' }] }])
   assert.equal(ownProviders({ env: {}, home })[0].key, '')   // the variable is not set: no key, never the reference text
 })
+
+test("the Claude plan's usage is read with Claude Code's own login, only read, and only percentages leave", async () => {
+  const { readUsage, windowsOf } = await import('./och-runner-usage.mjs')
+  assert.deepEqual(windowsOf({ five_hour: { utilization: 56, utilization_precise: 56.04, resets_at: '2026-12-10T13:29:59.845Z' },
+    seven_day: { utilization: 99, utilization_precise: 99.5, resets_at: '2026-12-13T15:59:59Z' }, seven_day_opus: null }),
+  { five_hour: { used_percentage: 56, resets_at: 1796909400 }, seven_day: { used_percentage: 99.5, resets_at: 1797177599 } })
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-usage-'))
+  const seen = []
+  const fetchFn = async (url, init) => { seen.push([url, init.headers.authorization]); return new Response(JSON.stringify({ five_hour: { utilization: 10 } })) }
+  assert.equal(await readUsage({ home, fetchFn }), null)   // no Claude login here
+  fs.mkdirSync(path.join(home, '.claude'))
+  const file = path.join(home, '.claude', '.credentials.json')
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() + 3_600_000 } }))
+  const before = fs.readFileSync(file, 'utf8')
+  assert.deepEqual(await readUsage({ home, fetchFn }), { five_hour: { used_percentage: 10 } })
+  assert.deepEqual(seen, [['https://api.anthropic.com/api/oauth/usage', 'Bearer tok']])
+  assert.equal(fs.readFileSync(file, 'utf8'), before)   // never written
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() - 1 } }))
+  assert.equal(await readUsage({ home, fetchFn }), null)   // expired: Claude Code renews it, not us
+  assert.equal(seen.length, 1)
+})

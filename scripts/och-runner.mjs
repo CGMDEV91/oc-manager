@@ -13,6 +13,7 @@ import { ClaudeSessions, MODES, UUID } from './och-runner-claude.mjs'
 import { withLegacy } from './och-migration.mjs'
 import { decodeFiles, openCodeParts, readPiece, slim } from './och-runner-files.mjs'
 import { ownProviders } from './och-runner-own.mjs'
+import { readUsage } from './och-runner-usage.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PROTOCOL = 1
@@ -502,6 +503,22 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
     send({ t: 'own', providers: list })
   }
   setInterval(() => sendOwn(), 30_000).unref?.()
+
+  // The person's own Claude plan usage, as claude.ai shows it, every 2 minutes (only a change is sent).
+  let usageSent = ''
+  async function sendUsage() {
+    const limits = versions.claude ? await readUsage() : null
+    const body = limits ? JSON.stringify({ v: 1, ...limits }) : ''
+    if (!body || body === usageSent) return
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/office/limits`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body })
+      await r.arrayBuffer()
+      if (r.ok) usageSent = body
+    } catch { /* the server is restarting: next time */ }
+  }
+  setTimeout(() => void sendUsage(), 5_000).unref?.()
+  setInterval(() => void sendUsage(), 120_000).unref?.()
 
   const quit = async () => { claude?.stopAll(); await server.stop(); process.exit(0) }
   process.on('SIGINT', quit)

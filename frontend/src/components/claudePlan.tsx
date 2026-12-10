@@ -10,7 +10,7 @@ export type PlanApp = 'claude-code' | 'codex'
 export type PlanLimits = { five_hour?: PlanWindow; seven_day?: PlanWindow; at: string }
 
 const ROWS = [['five_hour', 'Current session'], ['seven_day', 'This week']] as const
-const SOURCE: Record<PlanApp, string> = { 'claude-code': 'the status line of your Claude Code', codex: 'the session files of your Codex' }
+const SOURCE: Record<PlanApp, string> = { 'claude-code': 'your Claude account (read every 2 minutes by the runner)', codex: 'the session files of your Codex' }
 
 /** What a window is called: by its length when the app says it (Codex), else the usual names. */
 export function windowLabel(key: 'five_hour' | 'seven_day', w: PlanWindow) {
@@ -24,7 +24,7 @@ export function windowLabel(key: 'five_hour' | 'seven_day', w: PlanWindow) {
 export function resetText(at: number | undefined, now: number) {
   if (!at) return 'Reset time unknown'
   const when = new Date(at * 1000)
-  if (when.getTime() <= now) return 'Has reset since: read it again in Claude Code'
+  if (when.getTime() <= now) return 'Has reset since: the new figure comes within a few minutes'
   const time = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
   const sameDay = new Date(now).toDateString() === when.toDateString()
   return sameDay ? `Resets at ${time}` : `Resets ${when.toLocaleDateString('en-US', { weekday: 'long' })} ${time}`
