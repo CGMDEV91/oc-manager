@@ -60,9 +60,12 @@ def hub(request: Request) -> rn.RunnerHub:
     return request.app.state.runners
 
 
-def access(request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)) -> dict:
-    """The chat works on the computer itself. From Remote only when the person turned that on, on the computer."""
-    cfg = _config(db, settings)
+def access(request: Request, settings: Settings = Depends(get_app_settings)) -> dict:
+    """The chat works on the computer itself. From Remote only when the person turned that on, on the computer.
+    Its own short session: a dependency's session would stay open as long as the request, and the event stream lasts
+    as long as the page is open (one database connection held per open chat, until none was left)."""
+    with session_scope() as db:
+        cfg = _config(db, settings)
     if is_remote(request) and not cfg["remote"]:
         raise HTTPException(403, "Agents through Remote are off. Turn them on in the Agents page on the computer itself.")
     return cfg

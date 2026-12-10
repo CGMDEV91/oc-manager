@@ -400,3 +400,25 @@ def test_own_provider_addresses_reach_the_computer_from_docker():
     assert own_url("http://127.0.0.1:4666/v1", "host.docker.internal") == "http://host.docker.internal:4666/v1"
     assert own_url("https://api.example.com/v1", "host.docker.internal") == "https://api.example.com/v1"
     assert own_url("http://localhostile.com/v1", "host.docker.internal") == "http://localhostile.com/v1"
+
+
+def test_open_chats_and_slow_runner_calls_never_use_up_the_database(client):
+    """Each open chat page keeps an event stream, and chat calls wait on the runner: 15 of them used to take every
+    pooled connection, so the rest of the dashboard waited 30 s and failed (seen through Remote)."""
+    import inspect
+    from sqlalchemy import text
+    from app.api.agents import access
+    from app.database import get_engine, session_scope
+    assert "db" not in inspect.signature(access).parameters   # the stream's access check holds no session
+    held = []
+    try:
+        for _ in range(40):   # more than the old pool (5 + 10 overflow)
+            cm = session_scope()
+            db = cm.__enter__()
+            db.execute(text("select 1"))
+            held.append(cm)
+        assert client.get("/api/agents/settings", headers=ADMIN).status_code == 200
+    finally:
+        for cm in held:
+            cm.__exit__(None, None, None)
+    assert get_engine().pool.__class__.__name__ == "NullPool"

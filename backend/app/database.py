@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy import create_engine, event
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -18,7 +19,11 @@ def init_engine(db_url: str):
     global _engine, _SessionLocal
     if db_url.startswith("sqlite:///") and ":memory:" not in db_url:
         Path(db_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-    _engine = create_engine(db_url, connect_args={"check_same_thread": False} if db_url.startswith("sqlite") else {})
+    file_sqlite = db_url.startswith("sqlite") and ":memory:" not in db_url
+    # A file SQLite connection costs next to nothing: one per session, closed with it, instead of a pool of 15 that
+    # requests waiting on a runner or a provider (and open event streams) used to use up, making everything wait 30 s.
+    _engine = create_engine(db_url, connect_args={"check_same_thread": False} if db_url.startswith("sqlite") else {},
+                            **({"poolclass": NullPool} if file_sqlite else {}))
 
     if db_url.startswith("sqlite"):
         @event.listens_for(_engine, "connect")

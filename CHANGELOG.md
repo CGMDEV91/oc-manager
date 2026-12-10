@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.25.1 - The dashboard no longer stalls with chats open (Remote too)
+
+- **Fixed**: with the chat open in a few tabs or through Remote, the dashboard got slow and unreliable: projects did not load, the model list did not open, requests failed after 30 seconds. Each open chat kept a database connection for as long as the page stayed open, and chat calls kept one while waiting for the runner; once 15 were taken, everything else waited and failed ("QueuePool limit … reached"). The chat's access check now uses a connection only for an instant, and connections to the local database are no longer capped.
+
 ## 0.25.0 - Your own OpenCode providers in the chat's Claude Code
 
 - **Claude Code in the chat can use the providers of your own OpenCode config** (for example an on-premise Qwen or DeepSeek behind a company gateway). They are listed after this app's models, one group per provider; **Choose providers…** hides the ones you do not want, now also for Claude Code.
