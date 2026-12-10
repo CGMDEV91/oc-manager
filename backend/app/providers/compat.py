@@ -4,6 +4,7 @@ Adding one is an entry in CATALOG, a ProviderKind member, and a guide in the das
 here states a free limit: they change without notice, so the account's limit is read from the provider's own response
 headers when it sends them, or set by hand, and the guides point to the provider's page for the current ones.
 """
+import asyncio
 import time
 from dataclasses import dataclass
 
@@ -120,6 +121,8 @@ class CompatAdapter(OpenAIAdapter):
             ctx = m.get("context_window") or m.get("max_context_length") or m.get("context_length") or m.get("max_model_len")
             out.append({"id": m["id"], "name": m["id"], "context": int(ctx) if isinstance(ctx, (int, float)) else None,
                         "output": int(m["max_completion_tokens"]) if isinstance(m.get("max_completion_tokens"), (int, float)) else None})
+        if self.entry.id == "ollama":
+            await _ollama_details(client, self.base_url.removesuffix("/v1"), out)
         return out
 
     async def _listing(self, client: httpx.AsyncClient, api_key: str) -> list[dict]:
@@ -179,3 +182,35 @@ class CloudflareAdapter(CompatAdapter):
 
 def adapter_for(entry: CatalogEntry, base_url: str | None = None) -> CompatAdapter:
     return (CloudflareAdapter if entry.id == "cloudflare" else CompatAdapter)(entry, base_url)
+
+
+OLLAMA_OUTPUT = 32768   # Ollama has no separate output cap: a model writes until its context is full
+
+
+async def _ollama_details(client: httpx.AsyncClient, root: str, models: list[dict]) -> None:
+    """Ollama's OpenAI listing has no sizes, but its own API tells each model's context and what it can do
+    (/api/tags and /api/show answer without a key). Whatever it does not answer is left unknown."""
+    try:
+        r = await client.get(f"{root}/api/tags", timeout=10)
+        caps = {m.get("name"): m.get("capabilities") or [] for m in r.json().get("models") or [] if isinstance(m, dict)}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        caps = {}
+    gate = asyncio.Semaphore(8)
+
+    async def show(m: dict) -> None:
+        if m["id"] in caps:
+            c = caps[m["id"]]
+            m.update(tools="tools" in c, vision="vision" in c, reasoning="thinking" in c)
+        if m.get("context"):
+            return
+        async with gate:
+            try:
+                r = await client.post(f"{root}/api/show", json={"model": m["id"]}, timeout=10)
+                info = r.json().get("model_info") or {} if r.status_code == 200 else {}
+            except (httpx.HTTPError, ValueError, AttributeError):
+                return
+        ctx = next((v for k, v in info.items() if k.endswith("context_length") and isinstance(v, int) and v > 0), None)
+        if ctx:
+            m["context"], m["output"] = ctx, m.get("output") or min(OLLAMA_OUTPUT, ctx)
+
+    await asyncio.gather(*(show(m) for m in models))

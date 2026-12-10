@@ -39,7 +39,12 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
   function place() {
     const r = chip.current!.getBoundingClientRect()
     const sheet = innerWidth < 640
-    if (sheet) return setAt({ left: 0, width: innerWidth, bottom: 0, maxHeight: Math.round(innerHeight * 0.72), sheet })
+    if (sheet) {   // a bottom sheet, kept above the phone's keyboard (the visual viewport shrinks while it is up)
+      const v = window.visualViewport
+      const seen = v?.height ?? innerHeight
+      const below = Math.max(0, innerHeight - seen - (v?.offsetTop ?? 0))
+      return setAt({ left: 0, width: innerWidth, bottom: below, maxHeight: Math.round(seen * (below ? 0.9 : 0.72)), sheet })
+    }
     const width = Math.min(Math.max(r.width, searching ? 380 : 240), innerWidth - 16)
     const left = Math.min(Math.max(8, r.left), innerWidth - width - 8)
     const up = r.top > innerHeight - r.bottom
@@ -61,12 +66,16 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
   useEffect(() => {
     if (!open) return
     const outside = (e: MouseEvent) => { const t = e.target as Node; if (!chip.current?.contains(t) && !panel.current?.contains(t)) setOpen(false) }
-    const resize = () => setOpen(false)
+    // The phone's keyboard resizes the page: the list moves above it instead of closing.
+    const resize = () => place()
+    const v = window.visualViewport
     document.addEventListener('mousedown', outside)
     addEventListener('resize', resize)
-    ;(searching ? find.current : panel.current)?.focus()
-    return () => { document.removeEventListener('mousedown', outside); removeEventListener('resize', resize) }
-  }, [open, searching])
+    v?.addEventListener('resize', resize)
+    // On a phone the keyboard would cover half the list: the search box waits for a tap.
+    ;(searching && !at?.sheet ? find.current : panel.current)?.focus({ preventScroll: true })
+    return () => { document.removeEventListener('mousedown', outside); removeEventListener('resize', resize); v?.removeEventListener('resize', resize) }
+  }, [open, searching])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setActive(0) }, [query])
   useEffect(() => { if (open) panel.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [open, active])
 

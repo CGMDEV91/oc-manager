@@ -199,9 +199,11 @@ export function PermissionCard({ permission, remote, onReply }: { permission: Pe
 
 /** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. Typing "/" lists
  *  the commands of the folder (OpenCode's or Claude Code's, skills too); "!" runs a shell command in OpenCode. */
-export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children }: {
+export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children, note }: {
   value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean
   commands?: Command[]; children?: ReactNode
+  /** A small line under the pickers, e.g. which account answered. */
+  note?: ReactNode
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const [active, setActive] = useState(0)
@@ -253,6 +255,7 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
           ? <button className="chat-send chat-stop" aria-label="Stop" onClick={onStop}><Icon name="x" size={16} /></button>
           : <button className="chat-send" aria-label="Send" disabled={!value.trim() || disabled} onClick={onSend}><Icon name="forward" size={16} /></button>}
       </div>
+      {note && <div className="chat-note">{note}</div>}
     </div>
   )
 }
@@ -266,6 +269,46 @@ function FullScreen({ on, children }: { on: boolean; children: ReactNode }) {
     return () => { document.documentElement.style.overflow = before }
   }, [on])
   return on ? createPortal(<div className="chat-fullscreen">{children}</div>, document.body) : <>{children}</>
+}
+
+/** Whether a folder is one of the allowed ones or inside one (the same test the runner and the server make). */
+export function allowedFolder(folder: string, allowed: string[]): boolean {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+  const windows = /^[a-z]:/i.test(folder)
+  const f = windows ? norm(folder).toLowerCase() : norm(folder)
+  return allowed.some((a) => { const d = windows ? norm(a).toLowerCase() : norm(a); return f === d || f.startsWith(`${d}/`) })
+}
+
+/** Where a new project session starts: a folder of the list, or another one (added to the allowed folders when it is outside them). */
+function FolderForm({ folders, allowed, local, onPick }: { folders: string[]; allowed: string[]; local: boolean
+  onPick: (folder: string, allow: boolean) => Promise<void> }) {
+  const [path, setPath] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const other = path.trim().replace(/[\\/]+$/, '')
+  const outside = !!other && !allowedFolder(other, allowed)
+  const go = (folder: string, allow: boolean) => onPick(folder, allow).catch((e) => setProblem((e as Error).message))
+  return (
+    <div className="space-y-3">
+      <ul className="folder-pick" aria-label="Choose a project">
+        {folders.map((f) => (
+          <li key={f}><button type="button" onClick={() => void go(f, false)}>
+            <Icon name="folder" size={14} style={{ flex: 'none', opacity: 0.7 }} />
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{f.split(/[\\/]/).filter(Boolean).pop()}</span>
+              <span className="muted mono block truncate text-xs">{f}</span></span>
+          </button></li>
+        ))}
+      </ul>
+      <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (other && (!outside || local)) void go(other, outside) }}>
+        <label className="text-sm font-medium" htmlFor="other-folder">Another folder</label>
+        <div className="flex gap-2">
+          <input id="other-folder" className="input mono flex-1" placeholder="/home/me/code/new-project" value={path} onChange={(e) => setPath(e.target.value)} />
+          <button className="btn btn-primary" disabled={!other || (outside && !local)}>Start</button>
+        </div>
+        {outside && <p className="muted text-xs">{local ? 'It is outside your allowed folders: starting here adds it to them.' : 'It is outside your allowed folders, which can only be changed on the computer itself.'}</p>}
+      </form>
+      {problem && <p role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{problem}</p>}
+    </div>
+  )
 }
 
 /** Which of the person's own OpenCode providers the model list shows. A display choice: their config is not changed. */
@@ -323,7 +366,7 @@ export default function Agents() {
   const [client, setClient] = useState<Client>(memory.client ?? 'opencode')
   const [dir, setDir] = useState(memory.dir?.[memory.client ?? 'opencode'] ?? '')
   const [commands, setCommands] = useState<Command[]>([])
-  const [projects, setProjects] = useState<string[]>([])
+  const [projects, setProjects] = useState<string[] | null>(null)   // null: not listed yet
   const [view, setView] = useState<'chats' | 'projects'>(memory.view ?? 'projects')
   const [expanded, setExpanded] = useState<string[]>(memory.expanded ?? [])
   const unfold = (f: string, on = true) => setExpanded((all) => (on ? [...new Set([...all, f])] : all.filter((x) => x !== f)))
@@ -341,7 +384,8 @@ export default function Agents() {
   const [mode, setMode] = useState<Mode>('ask')
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | null>(null)
+  const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | 'folder' | null>(null)
+  const [added, setAdded] = useState<string[]>([])   // folders picked for a new session, listed before their first message
   const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
   const bottom = useRef<HTMLDivElement>(null)
@@ -360,17 +404,18 @@ export default function Agents() {
   const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
 
   const chatsDir = current?.chats ?? ''
-  const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...projects])].filter((f) => f !== chatsDir),
-    [settings?.allowed_dirs, projects, chatsDir])
+  const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...(projects ?? []), ...added])].filter((f) => f !== chatsDir),
+    [settings?.allowed_dirs, projects, chatsDir, added])
   const sessions = byDir[dir] ?? []
   const setSessions = (change: (all: Session[]) => Session[]) => setByDir((m) => ({ ...m, [dir]: change(m[dir] ?? []) }))
   // General conversations use the runner's own folder; projects use one of the allowed folders.
   useEffect(() => {
     if (view === 'chats') { if (chatsDir && dir !== chatsDir) setDir(chatsDir); return }
-    if (!folders.length || folders.includes(dir)) return
+    // The runner's projects come a moment later: the remembered folder may be one of them, so it is not dropped before.
+    if (!current || (current.server && projects === null) || !folders.length || folders.includes(dir)) return
     const saved = recall().dir?.[client]
     setDir(saved && folders.includes(saved) ? saved : folders[0])
-  }, [folders, dir, client, view, chatsDir])
+  }, [folders, dir, client, view, chatsDir, current, projects])
   const seeded = useRef(memory.expanded !== undefined)
   useEffect(() => {   // nothing remembered yet: the folder in use starts unfolded
     if (seeded.current || view !== 'projects' || !dir || !folders.includes(dir)) return
@@ -404,6 +449,7 @@ export default function Agents() {
   }
 
   useEffect(() => {
+    setProjects(null)
     if (!runner || !current?.server) return
     api<{ worktree: string }[]>(`${base}/projects`).then((p) => setProjects(p.map((x) => x.worktree)), () => setProjects([]))
   }, [runner, base, current?.server])
@@ -639,7 +685,7 @@ export default function Agents() {
         <button role="tab" aria-selected={view === 'projects'} aria-label="Projects" title="Sessions of your projects, by folder"
           className={view === 'projects' ? 'on' : ''} onClick={() => switchView('projects')}><Icon name="code" size={15} /></button>
       </div>
-        <button className="btn btn-primary btn-sm" onClick={() => newSession()} disabled={!ready || !dir}>
+        <button className="btn btn-primary btn-sm" onClick={() => (view === 'projects' ? setDialog('folder') : newSession())} disabled={!ready || !dir}>
           <Icon name="plus" size={13} />{view === 'chats' ? 'New chat' : 'New session'}</button>
       </div>
       {current && client === 'opencode' && !current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
@@ -707,14 +753,14 @@ export default function Agents() {
         </div>
       </div>
       <div className="chat-column chat-bottom">
-        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}>
-          <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />
+        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}
+          note={autoswitch && via ? <span title="The account and model Autoswitch used for the last answer">Answered via {via}</span> : undefined}>
+          {view === 'projects' && <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />}
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
             footer={client === 'opencode' && models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
             display={modelShown?.label ?? 'Model'} />
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
-          {autoswitch && via && <span className="chat-via" title="The account and model Autoswitch used for the last answer">via {via}</span>}
         </Composer>
       </div>
     </section>
@@ -740,6 +786,17 @@ export default function Agents() {
       {dialog === 'access' && (
         <Modal label="Chat access" title="Chat access" subtitle="Only on this computer" onClose={() => setDialog(null)}>
           <AccessForm settings={settings} onSaved={() => void reload()} />
+        </Modal>
+      )}
+      {dialog === 'folder' && (
+        <Modal label="New session" title="New session" subtitle="Choose the project folder" onClose={() => setDialog(null)}>
+          <FolderForm folders={folders} allowed={settings.allowed_dirs} local={!settings.from_remote}
+            onPick={async (folder, allow) => {
+              if (allow) { await api('/agents/settings', 'PUT', { allowed_dirs: [...settings.allowed_dirs, folder] }); await reload() }
+              if (!folders.includes(folder)) setAdded((a) => [...a, folder])
+              setDialog(null)
+              newSession(folder)
+            }} />
         </Modal>
       )}
       {dialog === 'providers' && models && (

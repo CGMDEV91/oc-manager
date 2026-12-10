@@ -47,6 +47,9 @@ def list_aliases(db: Session = Depends(get_db), settings: Settings = Depends(get
     return [to_out(a, settings) for a in db.scalars(select(ModelAlias).order_by(ModelAlias.alias_id))]
 
 
+DEFAULT_CONTEXT, DEFAULT_OUTPUT = 128000, 8192
+
+
 def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> ModelAlias:
     """Creates a model alias for an account (shared by POST /api/aliases and account creation). Does not sync."""
     upstream = p.upstream_model.removeprefix("models/")
@@ -58,8 +61,8 @@ def add_alias(db: Session, settings: Settings, acc: Account, p: AliasCreate) -> 
     cat = model_catalog.lookup(acc.provider, upstream) or {}
     ctx, out = KNOWN_MODEL_LIMITS.get(upstream, (cat.get("context"), cat.get("output")))
     ctx, out = p.context_limit or ctx, p.output_limit or out
-    if not ctx or not out:
-        raise HTTPException(422, "Unknown model limits: provide context_limit and output_limit (model limits, not account quota).")
+    # Nobody said: a common size rather than a refusal. OpenCode only uses it to decide when to compact a long chat.
+    ctx, out = ctx or DEFAULT_CONTEXT, out or min(DEFAULT_OUTPUT, ctx or DEFAULT_CONTEXT)
     a = ModelAlias(alias_id=alias_id, account_id=acc.id, upstream_model=upstream,
                    display_name=(p.display_name or model_names.compose(acc.display_name, cat.get("name") or model_names.pretty(upstream)))[:120],
                    context_limit=ctx, output_limit=out,

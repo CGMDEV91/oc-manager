@@ -287,3 +287,21 @@ def test_autoswitch_remembers_who_answered(cclient, groq):
     got = cclient.get("/api/autoswitch/recent", params={"client": "opencode"}, headers=ADMIN).json()
     assert got[-1]["alias_id"] == "groq-a-llama" and got[-1]["label"].startswith("A / ")
     assert cclient.get("/api/autoswitch/recent", params={"client": "claude-code"}, headers=ADMIN).json() == []
+
+
+@pytest.mark.asyncio
+async def test_ollama_models_get_their_real_context_and_abilities_from_its_own_api():
+    from app.providers.compat import CompatAdapter
+    with respx.mock() as mock:
+        mock.get("https://ollama.com/v1/models").mock(return_value=httpx.Response(200, json={
+            "data": [{"id": "glm-5.4"}, {"id": "mystery"}]}))
+        mock.get("https://ollama.com/api/tags").mock(return_value=httpx.Response(200, json={
+            "models": [{"name": "glm-5.4", "capabilities": ["completion", "tools", "thinking"]}]}))
+        mock.post("https://ollama.com/api/show", json={"model": "glm-5.4"}).mock(
+            return_value=httpx.Response(200, json={"model_info": {"glm.context_length": 202752}}))
+        mock.post("https://ollama.com/api/show", json={"model": "mystery"}).mock(return_value=httpx.Response(404))
+        async with httpx.AsyncClient() as c:
+            info = {m["id"]: m for m in await CompatAdapter(CATALOG["ollama"]).list_model_info(c, "k")}
+    assert (info["glm-5.4"]["context"], info["glm-5.4"]["output"]) == (202752, 32768)
+    assert info["glm-5.4"]["tools"] and info["glm-5.4"]["reasoning"] and not info["glm-5.4"]["vision"]
+    assert info["mystery"]["context"] is None   # not answered: left unknown, not made up

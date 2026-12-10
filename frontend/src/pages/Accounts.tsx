@@ -82,8 +82,8 @@ function ModelPicker({ models, picked, setPicked, prefix, existing = [], freeOnl
         )}
         {p && (!m.context || !m.output) && (
           <div className="mt-2 grid gap-2 pl-6 sm:grid-cols-2 md:grid-cols-3">
-            <Field label="Context limit" hint="Unknown model: enter it"><input className="input" type="number" min={1} required value={p.context} onChange={(e) => edit(m.id, 'context', e.target.value)} /></Field>
-            <Field label="Output limit"><input className="input" type="number" min={1} required value={p.output} onChange={(e) => edit(m.id, 'output', e.target.value)} /></Field>
+            <Field label="Context limit" hint="Optional: the provider does not say. Empty uses 128,000"><input className="input" type="number" min={1} placeholder="128000" value={p.context} onChange={(e) => edit(m.id, 'context', e.target.value)} /></Field>
+            <Field label="Output limit" hint="Optional. Empty uses 8,192"><input className="input" type="number" min={1} placeholder="8192" value={p.output} onChange={(e) => edit(m.id, 'output', e.target.value)} /></Field>
           </div>
         )}
       </div>

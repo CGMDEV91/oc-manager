@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blocks } from '../components/markdown'
-import Agents, { Composer, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
+import Agents, { allowedFolder, Composer, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
 import { applyEvent, builtins, emptyChat, lastModel, matchCommands, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
 import { answer } from './answer'
 
@@ -139,7 +139,7 @@ beforeEach(() => {
     const body = init?.body ? JSON.parse(init.body as string) : undefined
     calls.push({ path, method, body })
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
-    if (path.startsWith('/agents/settings')) return json(settings)
+    if (path.startsWith('/agents/settings')) { if (method === 'PUT') settings = { ...settings, ...body }; return json(settings) }
     if (path.includes('/projects')) return json([{ id: 'p', worktree: '/home/me/code/app' }])
     if (method === 'POST' && path.endsWith('/sessions')) return json({ id: 'ses_new' })
     if (path.includes('/sessions?') && path.includes(encodeURIComponent('/home/me/code/app'))) return json([{ id: 'ses_app', title: 'App work', directory: '/home/me/code/app', updated: 1, status: 'idle' }])
@@ -185,7 +185,7 @@ describe('Chat page', () => {
   it('with Autoswitch, says which account and model answered last, not on every message', async () => {
     render(<Agents />)
     fireEvent.click(await screen.findByText('Fix the build'))
-    expect(await screen.findByText('via Groq B / Llama')).toBeTruthy()
+    expect(await screen.findByText('Answered via Groq B / Llama')).toBeTruthy()
     expect(calls.some((c) => c.path === '/autoswitch/recent?client=opencode')).toBe(true)
   })
 
@@ -213,6 +213,16 @@ describe('Chat page', () => {
     expect(JSON.parse(localStorage.getItem('och-chat-state')!).expanded).toEqual(['/home/me/code/app'])
   })
 
+  it('coming back reopens the last conversation of a project the runner lists, not the first folder', async () => {
+    const key = 'opencode|/home/me/code/app'
+    localStorage.setItem('och-chat-state', JSON.stringify({ client: 'opencode', dir: { opencode: '/home/me/code/app' },
+      session: { [key]: 'ses_app' }, view: 'projects', expanded: ['/home/me/code/app'] }))
+    render(<Agents />)
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith('/agents/0123abcd/sessions/ses_app/messages'))).toBe(true))
+    expect(JSON.parse(localStorage.getItem('och-chat-state')!).dir.opencode).toBe('/home/me/code/app')
+    expect(calls.some((c) => c.path.includes('/messages') && !c.path.includes('ses_app'))).toBe(false)
+  })
+
   it('general chats live in the runner folder of their own, not in a project', async () => {
     render(<Agents />)
     await screen.findByText('Fix the build')
@@ -220,11 +230,40 @@ describe('Chat page', () => {
     expect(await screen.findByText('Recipe ideas')).toBeTruthy()
     expect(screen.queryByText('Fix the build')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull()   // general chats: model and permissions only
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'what is a monad' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')).toBe(true))
     expect(calls.find((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')!.body).toEqual({ directory: CHATS, client: 'opencode' })
     expect(JSON.parse(localStorage.getItem('och-chat-state')!).view).toBe('chats')
+  })
+
+  it('New session asks which project: one of the tree, or another folder added to the allowed ones', async () => {
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    expect(screen.getByRole('button', { name: 'Agent' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    const list = await screen.findByRole('list', { name: 'Choose a project' })
+    fireEvent.click(within(list).getByText('app'))
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions' && c.body.directory === '/home/me/code/app')).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    fireEvent.change(await screen.findByLabelText('Another folder'), { target: { value: '/srv/blog/' } })
+    expect(screen.getByText(/starting here adds it to them/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/agents/settings' && c.body.allowed_dirs.includes('/srv/blog'))).toBe(true))
+    expect(await screen.findByRole('button', { name: 'blog' })).toBeTruthy()   // in the tree before its first message
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'start' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions' && c.body.directory === '/srv/blog')).toBe(true))
+  })
+
+  it('a folder inside an allowed one needs no change to the allowed folders', () => {
+    expect(allowedFolder('/home/me/code/new', ['/home/me/code'])).toBe(true)
+    expect(allowedFolder('/home/me/codex', ['/home/me/code'])).toBe(false)
+    expect(allowedFolder('C:\\Code\\App', ['c:/code'])).toBe(true)
   })
 
   it('lists your own OpenCode providers too, and leaves out the ones you untick', async () => {

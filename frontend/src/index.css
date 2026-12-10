@@ -571,8 +571,10 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 @media (max-width: 640px) { .cmd-item { flex-direction: column; gap: .1rem; } .cmd-desc { width: 100%; } .cmd-tag { display: none; } }
 
 /* Which account and model answered for Autoswitch, next to the pickers. */
-.chat-via { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--muted); max-width: 16rem; }
-@media (max-width: 640px) { .chat-via { display: none; } }
+.chat-note { padding: 0 .75rem .45rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--muted); }
+.folder-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 18rem; overflow: auto; overflow-x: hidden; }
+.folder-pick button { display: flex; width: 100%; align-items: center; gap: .6rem; padding: .5rem .6rem; border-radius: .6rem; text-align: left; min-width: 0; }
+.folder-pick button:hover, .folder-pick button:focus-visible { background: var(--surface-2); }
 
 /* Chat sidebar: general chats or projects (like Claude Code's), and each project's sessions folding under it. */
 .chat-views { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }

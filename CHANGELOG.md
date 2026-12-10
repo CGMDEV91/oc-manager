@@ -2,6 +2,16 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.20.0 - New session in any folder, simpler general chats, Ollama model sizes
+
+- **New session** in Projects asks where, as Claude Code does: one of the projects in the list, or **another folder**. A folder inside your allowed folders is used as it is; one outside them is added to them first (only on the computer itself). The new folder shows in the list straight away, with its session inside.
+- **General chats** show only the model and the permissions: no agent picker.
+- Which account Autoswitch used for the last answer is now a small note **under** the pickers, not between them.
+- **Phone**: the model list no longer closes by itself in the full-screen chat. Opening it does not raise the keyboard; tapping search does, and the list moves above the keyboard.
+- **Ollama Cloud**: when you add a key, each model now comes with its real context size and what it can do (tools, images, thinking), read from Ollama itself, so there is nothing to fill in.
+- For a model whose provider does not say its size, **Context limit** and **Output limit** are now optional: left empty, they use 128,000 and 8,192. OpenCode only uses them to decide when to compact a long conversation.
+- **Chat**: coming back from another page reopens the conversation you were in. Before, a project the runner lists (not one of your allowed folders) was replaced by the first folder before the list arrived.
+
 ## 0.19.0 - Chat: general chats and sessions grouped by project
 
 - **Chats and Projects**, like Claude Code: the two buttons at the top of the session list switch between **general chats** (about anything, not a project) and your **projects**. General chats live in a folder of this app's own on your computer, so they never mix with a project's sessions.

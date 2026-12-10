@@ -70,7 +70,8 @@ def test_alias_context_limit_is_model_property(client):
     a = make_alias(client, acc["id"], "gemini-flash-personal")
     assert a["context_limit"] == 1_048_576 and a["output_limit"] == 65_536
     r = client.post("/api/aliases", headers=ADMIN, json={"account_id": acc["id"], "upstream_model": "unknown-model-x"})
-    assert r.status_code == 422  # unknown model: limits must be given explicitly, never invented
+    # Unknown model and nothing given: a common size, which the person can change, rather than a refusal.
+    assert r.status_code == 201 and (r.json()["alias"]["context_limit"], r.json()["alias"]["output_limit"]) == (128000, 8192)
 
 
 def test_legal_notice(client):
@@ -97,8 +98,9 @@ def test_create_account_with_model_lists_it_in_opencode(client):
 def test_create_account_with_unknown_model_rolls_back(client):
     r = client.post("/api/accounts", headers=ADMIN, json={
         "provider": "gemini", "display_name": "Pro", "api_key": "AIzaPRO0000000000000000000000000000000",
-        "project_id": "pro-proj-1", "tier": "paid", "model": "not-a-known-model"})
-    assert r.status_code == 422
+        "project_id": "pro-proj-1", "tier": "paid", "model": "gemini-3.5-flash-lite",
+        "models": [{"model": "gemini-3.5-flash-lite"}]})   # the second alias clashes with the first
+    assert r.status_code == 409
     assert client.get("/api/accounts", headers=ADMIN).json() == []
 
 
