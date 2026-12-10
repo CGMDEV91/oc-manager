@@ -15,8 +15,8 @@ import {
 import { api, apiUrl } from '../services/api'
 import { ask } from '../components/confirm'
 
-export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean }
-export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[] }
+export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; chats?: string | null }
+export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[]; hidden_providers?: string[] }
 type Session = { id: string; title: string; directory: string; updated: number; status: string; client?: Client; mode?: Mode }
 type Agent = { name: string; description: string; mode: string }
 type Models = { default: Record<string, string>; providers: { id: string; name: string; models: { id: string; name: string }[] }[] }
@@ -36,17 +36,24 @@ function splitName(name: string): { label: string; hint?: string } {
   return i > 0 ? { label: name.slice(i + 3), hint: name.slice(0, i) } : { label: name }
 }
 
-/** This app's models first, one group per provider, Autoswitch on top when it is on; then the other providers. */
-export function modelGroups(models: Models | null, client: Client): PickGroup[] {
-  const providers = models?.providers ?? []
-  const ours = (p: Models['providers'][number]) => p.id === AUTOSWITCH_PROVIDER || p.name.startsWith('OCH - ') || p.id === 'claude'
+/** What the person's own Claude means in the picker: no proxy, their claude.ai login, as in the terminal. */
+const OWN_PLAN_HINT = 'Your claude.ai login and plan, as when you run claude in a terminal'
+
+export const isOurs = (p: { id: string; name: string }) => p.id === AUTOSWITCH_PROVIDER || p.name.startsWith('OCH - ') || p.id === 'claude'
+
+/** This app's models first, one group per provider, Autoswitch on top when it is on; then the person's own providers,
+ *  except those left out of the chat ("Choose providers" under the model list). */
+export function modelGroups(models: Models | null, client: Client, hidden: string[] = []): PickGroup[] {
+  const providers = (models?.providers ?? []).filter((p) => isOurs(p) || !hidden.includes(p.id))
+  const ours = isOurs
   const rank = (p: Models['providers'][number]) => (p.id === AUTOSWITCH_PROVIDER ? 0 : p.id === 'claude' ? 1 : ours(p) ? 2 : 3)
   const sorted = [...providers].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? a.name.localeCompare(b.name) : 0))
   const groups: PickGroup[] = sorted.map((p) => ({
     label: p.name,
-    items: p.models.map((m) => ({ value: client === 'claude' ? m.id : `${p.id}/${m.id}`, ...(p.id === AUTOSWITCH_PROVIDER || p.id === 'claude' ? { label: m.name } : splitName(m.name)) })),
+    items: p.models.map((m) => ({ value: client === 'claude' ? m.id : `${p.id}/${m.id}`,
+      ...(p.id === 'claude' ? { label: m.name, hint: OWN_PLAN_HINT } : p.id === AUTOSWITCH_PROVIDER ? { label: m.name } : splitName(m.name)) })),
   }))
-  if (client === 'claude' && !groups.length) groups.push({ label: 'Claude Code', items: [{ value: '', label: 'Your Claude login' }] })
+  if (client === 'claude' && !groups.length) groups.push({ label: 'Your Claude account', items: [{ value: '', label: 'Claude with your own plan', hint: OWN_PLAN_HINT }] })
   return groups
 }
 const firstModel = (groups: PickGroup[]) => groups.find((g) => g.items.length)?.items[0]?.value ?? ''
@@ -261,6 +268,51 @@ function FullScreen({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? createPortal(<div className="chat-fullscreen">{children}</div>, document.body) : <>{children}</>
 }
 
+/** Which of the person's own OpenCode providers the model list shows. A display choice: their config is not changed. */
+function ProvidersForm({ providers, hidden, onSaved }: { providers: Models['providers']; hidden: string[]; onSaved: () => void }) {
+  const [off, setOff] = useState<string[]>(hidden)
+  const [problem, setProblem] = useState<string | null>(null)
+  const save = () => api('/agents/hidden-providers', 'PUT', { providers: off }).then(onSaved, (e) => setProblem((e as Error).message))
+  return (
+    <div className="space-y-3">
+      <p className="muted text-sm">This app's models are always listed. Untick a provider you do not want to pick in the chat; OpenCode itself keeps it.</p>
+      <ul className="space-y-1.5">
+        {providers.map((p) => (
+          <li key={p.id}>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={!off.includes(p.id)} onChange={(e) => setOff((all) => (e.target.checked ? all.filter((x) => x !== p.id) : [...all, p.id]))} />
+              <span className="font-medium">{p.name}</span>
+              <span className="muted text-xs">{p.models.length} model{p.models.length === 1 ? '' : 's'} · {p.models.slice(0, 3).map((m) => m.name).join(', ')}{p.models.length > 3 ? '…' : ''}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {problem && <p role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{problem}</p>}
+      <div className="flex justify-end"><button className="btn btn-primary" onClick={() => void save()}>Save</button></div>
+    </div>
+  )
+}
+
+/** The sessions of one folder: open one, delete one. */
+function SessionList({ items, active, label, onOpen, onDelete, empty }: {
+  items: Session[]; active: string | null; label: string; onOpen: (id: string) => void; onDelete: (s: Session) => void; empty: string | null
+}) {
+  return (
+    <ul className="chat-sessions" aria-label={label}>
+      {items.map((s) => (
+        <li key={s.id} className={s.id === active ? 'on' : ''}>
+          <button className="chat-session" onClick={() => onOpen(s.id)}>
+            {s.status === 'busy' && <span className="dot-live" aria-label="working" />}
+            <span className="truncate">{nameOf(s)}</span>
+          </button>
+          <button className="chat-delete" aria-label={`Delete ${nameOf(s)}`} title="Delete" onClick={() => onDelete(s)}><Icon name="trash" size={13} /></button>
+        </li>
+      ))}
+      {items.length === 0 && empty && <li className="muted px-2 text-xs">{empty}</li>}
+    </ul>
+  )
+}
+
 // ------------------------------------------------------------------ the page
 export default function Agents() {
   const { data: settings, error, reload } = useLoad<AgentSettings>('/agents/settings', 15000)
@@ -272,7 +324,14 @@ export default function Agents() {
   const [dir, setDir] = useState(memory.dir?.[memory.client ?? 'opencode'] ?? '')
   const [commands, setCommands] = useState<Command[]>([])
   const [projects, setProjects] = useState<string[]>([])
-  const [sessions, setSessions] = useState<Session[]>([])
+  const [view, setView] = useState<'chats' | 'projects'>(memory.view ?? 'projects')
+  const [expanded, setExpanded] = useState<string[]>(memory.expanded ?? [])
+  const unfold = (f: string, on = true) => setExpanded((all) => (on ? [...new Set([...all, f])] : all.filter((x) => x !== f)))
+  const hiddenRef = useRef<string[]>([])
+  hiddenRef.current = settings?.hidden_providers ?? []
+  const fresh = useRef(false)          // a new conversation: it starts on the first model of the list
+  const pending = useRef<string | null>(null)   // a session of another folder, opened once that folder is loaded
+  const [byDir, setByDir] = useState<Record<string, Session[]>>({})
   const [chat, setChat] = useState<ChatState>(emptyChat())
   const [open, setOpen] = useState(false)          // a chat is shown (phones: on the whole screen)
   const [agents, setAgents] = useState<Agent[]>([])
@@ -282,7 +341,7 @@ export default function Agents() {
   const [mode, setMode] = useState<Mode>('ask')
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<'access' | 'help' | null>(null)
+  const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | null>(null)
   const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
   const bottom = useRef<HTMLDivElement>(null)
@@ -300,15 +359,28 @@ export default function Agents() {
   const fail = (e: unknown) => setMessage(`✕ ${(e as Error).message}`)
   const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
 
-  const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...projects])], [settings?.allowed_dirs, projects])
+  const chatsDir = current?.chats ?? ''
+  const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...projects])].filter((f) => f !== chatsDir),
+    [settings?.allowed_dirs, projects, chatsDir])
+  const sessions = byDir[dir] ?? []
+  const setSessions = (change: (all: Session[]) => Session[]) => setByDir((m) => ({ ...m, [dir]: change(m[dir] ?? []) }))
+  // General conversations use the runner's own folder; projects use one of the allowed folders.
   useEffect(() => {
+    if (view === 'chats') { if (chatsDir && dir !== chatsDir) setDir(chatsDir); return }
     if (!folders.length || folders.includes(dir)) return
     const saved = recall().dir?.[client]
     setDir(saved && folders.includes(saved) ? saved : folders[0])
-  }, [folders, dir, client])
+  }, [folders, dir, client, view, chatsDir])
+  const seeded = useRef(memory.expanded !== undefined)
+  useEffect(() => {   // nothing remembered yet: the folder in use starts unfolded
+    if (seeded.current || view !== 'projects' || !dir || !folders.includes(dir)) return
+    seeded.current = true
+    unfold(dir)
+  }, [view, dir, folders])
+  useEffect(() => { remember((m) => ({ ...m, view, expanded })) }, [view, expanded])
 
   // What the page remembers in this browser, so leaving the chat and coming back finds it as it was.
-  useEffect(() => { if (dir) remember((m) => ({ ...m, client, dir: { ...m.dir, [client]: dir } })) }, [client, dir])
+  useEffect(() => { if (dir && dir !== chatsDir) remember((m) => ({ ...m, client, dir: { ...m.dir, [client]: dir } })) }, [client, dir, chatsDir])
   useEffect(() => {
     if (!dir) return
     const key = `${client}|${dir}`
@@ -321,7 +393,14 @@ export default function Agents() {
     setChat(emptyChat())
     setOpen(false)
     const saved = recall().dir?.[c]
-    if (saved && folders.includes(saved)) setDir(saved)
+    if (view === 'projects' && saved && folders.includes(saved)) setDir(saved)
+  }
+  const switchView = (v: 'chats' | 'projects') => {
+    if (v === view) return
+    setView(v)
+    setChat(emptyChat())
+    setOpen(false)
+    if (v === 'projects') { const saved = recall().dir?.[client]; setDir(saved && folders.includes(saved) ? saved : folders[0] ?? '') }
   }
 
   useEffect(() => {
@@ -329,10 +408,16 @@ export default function Agents() {
     api<{ worktree: string }[]>(`${base}/projects`).then((p) => setProjects(p.map((x) => x.worktree)), () => setProjects([]))
   }, [runner, base, current?.server])
 
+  // The open folder's sessions, and in the projects view those of every unfolded project too.
+  const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? expanded.filter((f) => folders.includes(f)) : [])])].filter(Boolean),
+    [dir, view, expanded, folders])
   const loadSessions = useCallback(async () => {
-    if (!runner || !dir || !ready) { setSessions([]); return }
-    try { setSessions(await api<Session[]>(`${base}/sessions${where()}`)) } catch (e) { fail(e) }
-  }, [runner, dir, base, ready, where])
+    if (!runner || !ready) { setByDir({}); return }
+    try {
+      const lists = await Promise.all(shown.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
+      setByDir(Object.fromEntries(shown.map((d, i) => [d, lists[i]])))
+    } catch (e) { fail(e) }
+  }, [runner, base, ready, shown, client])
   useEffect(() => { void loadSessions() }, [loadSessions])
 
   useEffect(() => {
@@ -348,14 +433,15 @@ export default function Agents() {
     }, () => setAgents([]))
     api<Models>(`${base}/models${where()}`).then((m) => {
       setModels(m)
-      const groups = modelGroups(m, client)
+      const groups = modelGroups(m, client, hiddenRef.current)
       const keep = saved.model?.[client]
-      setModel(keep !== undefined && groups.some((g) => g.items.some((i) => i.value === keep)) ? keep : firstModel(groups))
+      setModel(!fresh.current && keep !== undefined && groups.some((g) => g.items.some((i) => i.value === keep)) ? keep : firstModel(groups))
     }, () => setModels(null))
     api<Command[]>(`${base}/commands${where()}`).then((c) => setCommands(Array.isArray(c) ? c : []), () => setCommands([]))
   }, [runner, dir, base, ready, client, where])
 
   const openSession = useCallback(async (id: string | null, show = true) => {
+    if (id) fresh.current = false
     setChat(emptyChat(id))
     setOpen(show)
     const s = sessions.find((x) => x.id === id)
@@ -365,7 +451,7 @@ export default function Agents() {
       const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
       setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy', permissions: pending.filter((p) => p.sessionID === id) } : c))
       const used = client === 'opencode' ? lastModel(messages) : null   // the session goes on with the model it used last
-      if (used && modelGroups(models, client).some((g) => g.items.some((i) => i.value === used))) setModel(used)
+      if (used && modelGroups(models, client, hiddenRef.current).some((g) => g.items.some((i) => i.value === used))) setModel(used)
     } catch (e) { fail(e) }
   }, [base, where, sessions, client, models])
 
@@ -378,6 +464,21 @@ export default function Agents() {
     const id = saved.session?.[key]
     if (id && !chat.session && sessions.some((s) => s.id === id)) void openSession(id, wide || !!saved.open)
   }, [sessions, client, dir, chat.session, openSession, wide])
+
+  // A session picked in another project's group: open it once that folder is the open one and its list is in.
+  useEffect(() => {
+    const id = pending.current
+    if (id && sessions.some((s) => s.id === id)) { pending.current = null; void openSession(id) }
+  }, [sessions, openSession])
+
+  /** Opens a session of any folder of the list (the projects view shows several). */
+  const openIn = (folder: string, id: string) => {
+    if (folder === dir) { void openSession(id); return }
+    restored.current.add(`${client}|${folder}`)
+    pending.current = id
+    setChat(emptyChat())
+    setDir(folder)
+  }
 
   const refreshTimer = useRef<ReturnType<typeof setTimeout>>()
   useAgentStream((from, ev) => {
@@ -415,12 +516,14 @@ export default function Agents() {
   }
 
   /** A new conversation always starts on the first model of the list (Autoswitch when it is on). */
-  function newSession() {
+  function newSession(folder = dir) {
+    fresh.current = true
+    if (folder !== dir) { restored.current.add(`${client}|${folder}`); setDir(folder); unfold(folder) }
     setChat(emptyChat(null))
     setMode('ask')
     setText('')
     setOpen(true)
-    setModel(firstModel(modelGroups(models, client)))
+    setModel(firstModel(modelGroups(models, client, hiddenRef.current)))
   }
 
   const known = useMemo(() => [...builtins(client), ...commands.filter((c) => !builtins(client).some((b) => b.name === c.name))], [client, commands])
@@ -476,7 +579,7 @@ export default function Agents() {
     const what = client === 'claude' ? 'It leaves this list. Claude Code keeps its own copy.' : 'It is deleted from OpenCode too, with all its messages.'
     if (!(await ask({ title: `Delete “${nameOf(s)}”?`, message: what, confirm: 'Delete', danger: true }))) return
     try {
-      await api(`${base}/sessions/${s.id}${where()}`, 'DELETE')
+      await api(`${base}/sessions/${s.id}?directory=${enc(s.directory || dir)}&client=${client}`, 'DELETE')
       if (chat.session === s.id) { setChat(emptyChat()); setOpen(false) }
       remember((m) => { const session = { ...m.session }; if (session[`${client}|${dir}`] === s.id) delete session[`${client}|${dir}`]; return { ...m, session } })
       await loadSessions()
@@ -491,11 +594,15 @@ export default function Agents() {
   const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, client, reply: r })
     .then(() => setChat((c) => ({ ...c, permissions: c.permissions.filter((x) => x.id !== p.id) })), fail)
 
-  const modelOptions = modelGroups(models, client)
+  const modelOptions = modelGroups(models, client, hiddenRef.current)
   const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
     ...agents.map((a) => ({ value: a.name, label: a.name, hint: a.description ? a.description.split(/[.\n]/)[0].slice(0, 80) : undefined }))] }]
   const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, !settings?.from_remote || !!settings?.remote_bypass).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
   const modelShown = modelOptions.flatMap((g) => g.items).find((i) => i.value === model)
+  const hiddenKey = (settings?.hidden_providers ?? []).join('|')
+  useEffect(() => {   // a provider just left out of the list: its model is not kept chosen
+    if (models && model && !modelShown) setModel(firstModel(modelOptions))
+  }, [hiddenKey])   // eslint-disable-line react-hooks/exhaustive-deps
   const open1 = sessions.find((s) => s.id === chat.session)
   const title = open1 ? nameOf(open1) : 'New session'
 
@@ -525,22 +632,48 @@ export default function Agents() {
       )}
       {list.length > 1 && <Select label="Computer" value={runner} onChange={setRunner}
         options={list.map((r) => ({ value: r.id, label: `${MACHINE[r.machine] ?? r.machine}` }))} />}
-      {folders.length > 0 && <Select label="Folder" value={dir} onChange={(d) => { setDir(d); setChat(emptyChat()); setOpen(false) }}
-        options={folders.map((f) => ({ value: f, label: short(f) }))} />}
-      <button className="btn btn-primary w-full justify-center" onClick={newSession} disabled={!ready || !dir}><Icon name="plus" size={14} />New session</button>
+      <div className="flex items-center justify-between gap-2">
+      <div className="chat-views" role="tablist" aria-label="Conversations">
+        <button role="tab" aria-selected={view === 'chats'} aria-label="Chats" title="General conversations, not about a project"
+          className={view === 'chats' ? 'on' : ''} onClick={() => switchView('chats')}><Icon name="chat" size={15} /></button>
+        <button role="tab" aria-selected={view === 'projects'} aria-label="Projects" title="Sessions of your projects, by folder"
+          className={view === 'projects' ? 'on' : ''} onClick={() => switchView('projects')}><Icon name="code" size={15} /></button>
+      </div>
+        <button className="btn btn-primary btn-sm" onClick={() => newSession()} disabled={!ready || !dir}>
+          <Icon name="plus" size={13} />{view === 'chats' ? 'New chat' : 'New session'}</button>
+      </div>
       {current && client === 'opencode' && !current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
-      <ul className="chat-sessions" aria-label="Session list">
-        {sessions.map((s) => (
-          <li key={s.id} className={s.id === chat.session ? 'on' : ''}>
-            <button className="chat-session" onClick={() => void openSession(s.id)}>
-              {s.status === 'busy' && <span className="dot-live" aria-label="working" />}
-              <span className="truncate">{nameOf(s)}</span>
-            </button>
-            <button className="chat-delete" aria-label={`Delete ${nameOf(s)}`} title="Delete" onClick={() => void remove(s)}><Icon name="trash" size={13} /></button>
-          </li>
-        ))}
-        {ready && dir && sessions.length === 0 && <li className="muted px-2 text-xs">No sessions in this folder yet.</li>}
-      </ul>
+      {view === 'chats' ? (
+        <>
+          {current && !chatsDir && <p className="muted text-xs">Update the runner for general chats: <code>och runner stop</code>, then <code>och runner start</code>.</p>}
+          <SessionList items={sessions} active={chat.session} label="Session list" onOpen={(id) => void openSession(id)} onDelete={(x) => void remove(x)}
+            empty={ready && chatsDir ? 'No chats yet. Ask anything: it is not about a project.' : null} />
+        </>
+      ) : (
+        <ul className="chat-projects" aria-label="Projects">
+          {folders.map((f) => {
+            const unfolded = expanded.includes(f)
+            const name = short(f).split(/[\\/]/).filter(Boolean).pop() || f
+            return (
+              <li key={f} className={f === dir ? 'here' : ''}>
+                <div className="chat-project">
+                  <button className="chat-project-name" aria-expanded={unfolded} title={f} onClick={() => unfold(f, !unfolded)}>
+                    <Icon name={unfolded ? 'down' : 'right'} size={12} />
+                    <Icon name="folder" size={13} style={{ opacity: 0.7, flex: 'none' }} />
+                    <span className="truncate">{name}</span>
+                  </button>
+                  <button className="chat-project-new" aria-label={`New session in ${name}`} title="New session" disabled={!ready} onClick={() => newSession(f)}><Icon name="plus" size={13} /></button>
+                </div>
+                {unfolded && (
+                  <SessionList items={byDir[f] ?? []} active={chat.session} label={f === dir ? 'Session list' : `Sessions of ${name}`}
+                    onOpen={(id) => openIn(f, id)} onDelete={(x) => void remove(x)} empty={ready && byDir[f] ? 'No sessions yet.' : null} />
+                )}
+              </li>
+            )
+          })}
+          {!folders.length && <li className="muted px-2 text-xs">No project folders yet: add one in Access (the gear).</li>}
+        </ul>
+      )}
       {current && client === 'opencode' && (
         <button className="btn btn-ghost btn-sm justify-start" onClick={() => void restart()} disabled={!current.server}
           title="Restart this computer's OpenCode so it reads new accounts, models or Store items"><Icon name="refresh" size={12} />Restart OpenCode</button>
@@ -555,7 +688,7 @@ export default function Agents() {
         {wide && folded && <button className="icon-btn h-9 w-9" aria-label="Show sessions" title="Show sessions" onClick={() => fold(false)}><Icon name="sidebar" size={16} /></button>}
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{title}</div>
-          <div className="muted mono truncate text-[11px]">{CLIENT_LABEL[client]} · {short(dir)}</div>
+          <div className="muted mono truncate text-[11px]">{CLIENT_LABEL[client]} · {view === 'chats' ? 'General chat' : short(dir)}</div>
         </div>
       </header>
       <div className="chat-scroll" aria-live="polite">
@@ -567,7 +700,7 @@ export default function Agents() {
           {!chat.messages.length && !chat.busy && (
             <div className="chat-hello">
               <Icon name="chat" size={28} />
-              <p>{chat.session ? 'Continue this session.' : `Start a new ${CLIENT_LABEL[client]} session in ${short(dir) || 'this folder'}.`}</p>
+              <p>{chat.session ? 'Continue this session.' : view === 'chats' ? `Start a new ${CLIENT_LABEL[client]} chat. Ask anything.` : `Start a new ${CLIENT_LABEL[client]} session in ${short(dir) || 'this folder'}.`}</p>
             </div>
           )}
           <div ref={bottom} />
@@ -577,6 +710,7 @@ export default function Agents() {
         <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}>
           <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
+            footer={client === 'opencode' && models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
             display={modelShown?.label ?? 'Model'} />
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
@@ -606,6 +740,12 @@ export default function Agents() {
       {dialog === 'access' && (
         <Modal label="Chat access" title="Chat access" subtitle="Only on this computer" onClose={() => setDialog(null)}>
           <AccessForm settings={settings} onSaved={() => void reload()} />
+        </Modal>
+      )}
+      {dialog === 'providers' && models && (
+        <Modal label="Providers in the chat" title="Providers in the chat" subtitle="Your own OpenCode providers" onClose={() => setDialog(null)}>
+          <ProvidersForm providers={models.providers.filter((p) => !isOurs(p))} hidden={settings.hidden_providers ?? []}
+            onSaved={() => { void reload(); setDialog(null) }} />
         </Modal>
       )}
       {dialog === 'help' && (

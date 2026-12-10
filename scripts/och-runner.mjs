@@ -339,6 +339,10 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   const token = env.OCH_API_TOKEN
   if (!token) { log('No OCH_API_TOKEN in .env: run och setup first.'); return 1 }
   const configDir = path.join(env.OCH_HOST_CONFIG_DIR || path.join(os.homedir(), '.config'), 'opencode-accounts-manager')
+  // General conversations (not about a project) live in a folder of this app's own, always allowed.
+  const chatsDir = path.join(configDir, 'chats')
+  try { fs.mkdirSync(chatsDir, { recursive: true }) } catch (err) { log(`Could not create ${chatsDir}: ${err.message}`) }
+  const withChats = (dirs) => [...(Array.isArray(dirs) ? dirs : []), chatsDir]
   let allowed = []
   let socket = null
   let attempt = 0
@@ -393,20 +397,20 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   function connect() {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/runner/ws`)
     socket = ws
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, token, machine: MACHINE, client: 'opencode', versions }))
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, token, machine: MACHINE, client: 'opencode', versions, chats: chatsDir }))
     ws.onmessage = (msg) => {
       let frame
       try { frame = JSON.parse(String(msg.data)) } catch { return }
       if (frame.t === 'welcome') {
         attempt = 0
-        allowed = Array.isArray(frame.allowed_dirs) ? frame.allowed_dirs : []
+        allowed = withChats(frame.allowed_dirs)
         log(`Connected to OpenCode Harbor as ${frame.id}. Allowed folders: ${allowed.join(', ') || 'none yet'}`)
         if (!server.child) {
           server.env = { OPENCODE_CONFIG: path.join(configDir, path.basename(frame.config_file || 'opencode.json')), OCH_API_TOKEN: token }
           server.start()
         } else send({ t: 'server', up: Boolean(server.url) })
       } else if (frame.t === 'config') {
-        allowed = Array.isArray(frame.allowed_dirs) ? frame.allowed_dirs : []
+        allowed = withChats(frame.allowed_dirs)
       } else if (frame.t === 'req' && Number.isInteger(frame.id)) {
         answer(frame)
       }

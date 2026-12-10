@@ -187,6 +187,8 @@ export type ChatMemory = {
   model?: Partial<Record<Client, string>>
   agent?: Partial<Record<Client, string>>
   open?: boolean                        // a chat was open (phones: on the whole screen)
+  view?: 'chats' | 'projects'           // general conversations, or sessions grouped by project
+  expanded?: string[]                   // project folders unfolded in the list
 }
 const MEMORY = 'och-chat-state'
 export function recall(): ChatMemory {

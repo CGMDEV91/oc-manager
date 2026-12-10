@@ -37,8 +37,10 @@ def load(db: Session, default_dirs: list[str] | None = None) -> dict:
     row = db.get(AppSetting, KEY)
     value = row.value if row is not None and isinstance(row.value, dict) else {}
     dirs = value.get("allowed_dirs")
+    hidden = value.get("hidden_providers")
     return {"remote": bool(value.get("remote", False)), "remote_bypass": bool(value.get("remote_bypass", False)),
-            "allowed_dirs": list(dirs) if isinstance(dirs, list) else list(default_dirs or [])}
+            "allowed_dirs": list(dirs) if isinstance(dirs, list) else list(default_dirs or []),
+            "hidden_providers": [str(h) for h in hidden] if isinstance(hidden, list) else []}
 
 
 def save(db: Session, cfg: dict) -> None:
@@ -46,7 +48,8 @@ def save(db: Session, cfg: dict) -> None:
     if row is None:
         row = AppSetting(key=KEY, value={})
         db.add(row)
-    row.value = {"remote": bool(cfg["remote"]), "remote_bypass": bool(cfg.get("remote_bypass")), "allowed_dirs": list(cfg["allowed_dirs"])}
+    row.value = {"remote": bool(cfg["remote"]), "remote_bypass": bool(cfg.get("remote_bypass")), "allowed_dirs": list(cfg["allowed_dirs"]),
+                 "hidden_providers": list(cfg.get("hidden_providers") or [])}
     db.flush()
 
 
@@ -101,10 +104,11 @@ class Runner:
     pending: dict[int, asyncio.Future] = field(default_factory=dict)
     counter: int = 0
     server: bool = False             # its OpenCode server is up
+    chats: str | None = None         # its folder for general conversations (not about a project), always allowed
 
     def public(self) -> dict:
         return {"id": self.id, "machine": self.machine, "client": self.client, "versions": self.versions,
-                "since": self.since, "server": self.server}
+                "since": self.since, "server": self.server, "chats": self.chats}
 
 
 def hello_info(frame: dict) -> dict | None:
@@ -116,7 +120,8 @@ def hello_info(frame: dict) -> dict | None:
     if machine not in ("wsl", "linux", "windows", "mac") or client not in ("opencode",):
         return None
     versions = frame.get("versions") if isinstance(frame.get("versions"), dict) else {}
-    return {"machine": machine, "client": client,
+    chats = clean_dir(frame.get("chats")) if isinstance(frame.get("chats"), str) else None
+    return {"machine": machine, "client": client, "chats": chats,
             "versions": {k: str(v)[:40] for k, v in list(versions.items())[:4] if isinstance(k, str)}}
 
 

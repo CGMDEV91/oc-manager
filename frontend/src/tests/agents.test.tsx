@@ -122,7 +122,8 @@ describe('composer keys', () => {
   })
 })
 
-const RUNNER = { id: '0123abcd', machine: 'wsl', client: 'opencode', versions: { opencode: '1.19.6', claude: '2.1.340' }, since: 0, server: true }
+const RUNNER = { id: '0123abcd', machine: 'wsl', client: 'opencode', versions: { opencode: '1.19.6', claude: '2.1.340' }, since: 0, server: true, chats: '/home/me/.config/och/chats' }
+const CHATS = '/home/me/.config/och/chats'
 let settings: AgentSettings
 let calls: { path: string; method: string; body: any }[]
 let sessions: { id: string; title: string; directory: string; updated: number; status: string }[]
@@ -141,6 +142,8 @@ beforeEach(() => {
     if (path.startsWith('/agents/settings')) return json(settings)
     if (path.includes('/projects')) return json([{ id: 'p', worktree: '/home/me/code/app' }])
     if (method === 'POST' && path.endsWith('/sessions')) return json({ id: 'ses_new' })
+    if (path.includes('/sessions?') && path.includes(encodeURIComponent('/home/me/code/app'))) return json([{ id: 'ses_app', title: 'App work', directory: '/home/me/code/app', updated: 1, status: 'idle' }])
+    if (path.includes('/sessions?') && path.includes(encodeURIComponent(CHATS))) return json([{ id: 'ses_chat', title: 'Recipe ideas', directory: CHATS, updated: 1, status: 'idle' }])
     if (path.includes('/sessions?')) return json(sessions)
     if (path.includes('/messages')) return json([{ info: { id: 'msg_a', sessionID: S, role: 'assistant', agent: 'build', time: { created: 1 } },
       parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**' }] }])
@@ -148,7 +151,9 @@ beforeEach(() => {
     if (path.includes('/agents?')) return json([{ name: 'build', description: '', mode: 'primary' }])
     if (path.startsWith('/autoswitch/recent')) return json([{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }])
     if (path.includes('/commands?')) return json([{ name: 'review', description: 'review changes', source: 'command' }])
-    if (path.includes('/models?')) return json({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] }] })
+    if (path.includes('/models?')) return json({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] },
+      { id: 'onprem', name: 'Team OnPremise', models: [{ id: 'qwen-coder', name: 'Qwen Coder' }] }, { id: 'cloud', name: 'Team Cloud', models: [{ id: 'big', name: 'Big Cloud' }] }] })
+    if (path === '/agents/hidden-providers') { settings = { ...settings, hidden_providers: body.providers }; return json(settings) }
     return json({ ok: true }, method === 'POST' && path.endsWith('/prompt') ? 202 : 200)
   }))
 })
@@ -187,11 +192,55 @@ describe('Chat page', () => {
   it('a new session is created on the first message and named after it', async () => {
     render(<Agents />)
     await screen.findByText('Fix the build')
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New session in code' }))
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'please add a dark theme' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.path === '/agents/0123abcd/sessions/ses_new')).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ directory: '/home/me/code', client: 'opencode', title: 'Add a dark theme' })
+  })
+
+  it('groups sessions by project, each folding, and opens one of another project', async () => {
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    const app = screen.getByRole('button', { name: 'app' })
+    expect(app.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: 'code' }).getAttribute('aria-expanded')).toBe('true')   // the folder in use
+    fireEvent.click(app)
+    fireEvent.click(await screen.findByText('App work'))
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith('/agents/0123abcd/sessions/ses_app/messages') && c.path.includes(encodeURIComponent('/home/me/code/app')))).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'code' }))   // folds away
+    expect(screen.queryByText('Fix the build')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('och-chat-state')!).expanded).toEqual(['/home/me/code/app'])
+  })
+
+  it('general chats live in the runner folder of their own, not in a project', async () => {
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    fireEvent.click(screen.getByRole('tab', { name: 'Chats' }))
+    expect(await screen.findByText('Recipe ideas')).toBeTruthy()
+    expect(screen.queryByText('Fix the build')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'what is a monad' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')).toBe(true))
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')!.body).toEqual({ directory: CHATS, client: 'opencode' })
+    expect(JSON.parse(localStorage.getItem('och-chat-state')!).view).toBe('chats')
+  })
+
+  it('lists your own OpenCode providers too, and leaves out the ones you untick', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Model' }))
+    expect(await screen.findByText('Qwen Coder')).toBeTruthy()
+    expect(screen.getByText('Big Cloud')).toBeTruthy()
+    fireEvent.click(screen.getByText('Choose providers…'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Team Cloud/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.some((c) => c.path === '/agents/hidden-providers' && c.body.providers[0] === 'cloud')).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    expect(await screen.findByText('Qwen Coder')).toBeTruthy()
+    expect(screen.queryByText('Big Cloud')).toBeNull()
   })
 
   it('runs a slash command picked from the list', async () => {

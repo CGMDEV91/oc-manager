@@ -210,7 +210,7 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         assert r.status_code == 200
         models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
         assert [(g["name"], [m["id"] for m in g["models"]]) for g in models["providers"][:2]] == [
-            ("OpenCode Harbor", ["och-autoswitch"]), ("Claude Code", [""])]
+            ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", [""])]
         thread.join(5)
     assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create"]
     assert seen[0]["args"] == {"directory": "/home/me/code", "session": CLAUDE_SESSION, "text": "hi", "client": "claude", "agent": "reviewer",
@@ -253,3 +253,39 @@ def test_commands_shell_compact_and_undo_reach_the_runner(client):
     assert seen[1]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "client": "opencode", "agent": "build",
                                "model": {"providerID": "p", "modelID": "m"}, "command": "review", "arguments": "last commit"}
     assert seen[4]["args"]["redo"] is True
+
+
+def test_the_runners_own_folder_for_general_chats_is_allowed_and_nothing_next_to_it(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps({**HELLO, "chats": "/home/me/.config/och/chats"}))
+        runner = json.loads(ws.receive_text())["id"]
+        listed = client.get("/api/agents/runners", headers=ADMIN).json()["runners"]
+        assert listed[0]["chats"] == "/home/me/.config/och/chats"
+
+        def fake_runner():
+            req = json.loads(ws.receive_text())
+            while req["t"] != "req":
+                req = json.loads(ws.receive_text())
+            seen.append(req)
+            ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": []}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        ok = client.get(f"/api/agents/{runner}/sessions", params={"directory": "/home/me/.config/och/chats"}, headers=ADMIN)
+        thread.join(5)
+        assert ok.status_code == 200, ok.text
+        assert client.get(f"/api/agents/{runner}/sessions", params={"directory": "/home/me/.config/och"}, headers=ADMIN).status_code == 403
+    assert seen[0]["args"]["directory"] == "/home/me/.config/och/chats"
+
+
+def test_own_opencode_providers_can_be_left_out_of_the_chat_list(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True})
+    r = client.put("/api/agents/hidden-providers", headers=REMOTE, json={"providers": ["Feniks AI - Cloud", "Feniks AI - Cloud"]})
+    assert r.status_code == 200 and r.json()["hidden_providers"] == ["Feniks AI - Cloud"]
+    # Changing the allowed folders keeps the choice.
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/other"]})
+    assert client.get("/api/agents/settings", headers=ADMIN).json()["hidden_providers"] == ["Feniks AI - Cloud"]
+    assert client.put("/api/agents/hidden-providers", headers=ADMIN, json={"providers": [""]}).status_code == 422
+    client.put("/api/agents/settings", headers=ADMIN, json={"remote": False})
+    assert client.put("/api/agents/hidden-providers", headers=REMOTE, json={"providers": []}).status_code == 403

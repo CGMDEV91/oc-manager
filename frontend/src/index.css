@@ -573,3 +573,19 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 /* Which account and model answered for Autoswitch, next to the pickers. */
 .chat-via { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--muted); max-width: 16rem; }
 @media (max-width: 640px) { .chat-via { display: none; } }
+
+/* Chat sidebar: general chats or projects (like Claude Code's), and each project's sessions folding under it. */
+.chat-views { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.chat-views button { display: grid; place-items: center; width: 34px; height: 28px; border-radius: 8px; color: var(--muted); }
+.chat-views button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.chat-projects { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; margin: 0 -.35rem; padding: 0 .35rem; }
+.chat-project { display: flex; align-items: center; gap: 4px; }
+.chat-project-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: .35rem .4rem; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-align: left; }
+.chat-project-name:hover, .chat-projects li.here > .chat-project .chat-project-name { color: var(--ink); }
+.chat-project-new { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); opacity: 0; }
+.chat-project:hover .chat-project-new, .chat-project-new:focus-visible { opacity: 1; }
+.chat-project-new:hover { background: var(--surface-2); color: var(--ink); }
+@media (hover: none) { .chat-project-new { opacity: 1; } }
+.chat-projects .chat-sessions { flex: none; margin-left: 12px; overflow: visible; }
+.pick-footer { display: block; width: 100%; margin-top: 4px; padding: .55rem .75rem; border-top: 1px solid var(--border); text-align: left; font-size: 12.5px; color: var(--accent-2); }
+.pick-footer:hover { background: var(--surface-2); }

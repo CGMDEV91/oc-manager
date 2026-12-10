@@ -14,7 +14,7 @@ from fastapi import Path as PathParam
 from fastapi import Query
 from sqlalchemy import select
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_app_settings
@@ -63,9 +63,12 @@ def access(request: Request, db: Session = Depends(get_db), settings: Settings =
     return cfg
 
 
-def _folder(cfg: dict, directory: str) -> str:
+def _folder(cfg: dict, directory: str, request: Request | None = None, runner: str | None = None) -> str:
+    """An allowed folder, or the runner's own folder for general conversations."""
     folder = rn.clean_dir(directory)
-    if folder is None or not rn.inside(folder, cfg["allowed_dirs"]):
+    found = hub(request).runners.get(runner) if request is not None and runner else None
+    allowed = [*cfg["allowed_dirs"], *([found.chats] if found and found.chats else [])]
+    if folder is None or not rn.inside(folder, allowed):
         raise HTTPException(403, "That folder is not one of the allowed folders.")
     return folder
 
@@ -118,6 +121,29 @@ async def write_settings(body: AgentSettings, request: Request, db: Session = De
     return _view(request, cfg)
 
 
+class HiddenProviders(BaseModel):
+    providers: list[str] = Field(max_length=50)
+
+    @field_validator("providers")
+    @classmethod
+    def _names(cls, v):
+        if any(not isinstance(p, str) or not p.strip() or len(p) > 120 for p in v):
+            raise ValueError("Provider ids are short texts")
+        return list(dict.fromkeys(p.strip() for p in v))
+
+
+@router.put("/hidden-providers")
+def hide_providers(body: HiddenProviders, request: Request, db: Session = Depends(get_db),
+                   settings: Settings = Depends(get_app_settings), _: dict = Depends(access)):
+    """OpenCode providers of the person's own config left out of the chat's model list (a display choice only:
+    OpenCode's config is not touched). Allowed through Remote too, like any other chat use."""
+    cfg = _config(db, settings)
+    cfg["hidden_providers"] = body.providers
+    rn.save(db, cfg)
+    db.commit()
+    return _view(request, cfg)
+
+
 # ------------------------------------------------------------------ chat
 @router.get("/runners")
 def list_runners(request: Request, _: dict = Depends(access)):
@@ -150,13 +176,13 @@ def _mode(request: Request, cfg: dict, mode: str | None) -> str | None:
 @router.get("/{runner}/sessions")
 async def list_sessions(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                         runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "sessions", {"directory": _folder(cfg, directory), "client": client})
+    return await _call(request, runner, "sessions", {"directory": _folder(cfg, directory, request, runner), "client": client})
 
 
 @router.get("/{runner}/sessions/{session}/messages")
 async def messages(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                    runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
-    return await _call(request, runner, "messages", {"directory": _folder(cfg, directory), "session": _session_id(client, session), "client": client})
+    return await _call(request, runner, "messages", {"directory": _folder(cfg, directory, request, runner), "session": _session_id(client, session), "client": client})
 
 
 class NewSession(BaseModel):
@@ -167,7 +193,7 @@ class NewSession(BaseModel):
 
 @router.post("/{runner}/sessions")
 async def create_session(body: NewSession, request: Request, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    args = {"directory": _folder(cfg, body.directory), "client": body.client}
+    args = {"directory": _folder(cfg, body.directory, request, runner), "client": body.client}
     if body.title:
         args["title"] = body.title
     return await _call(request, runner, "create", args)
@@ -184,7 +210,7 @@ class SessionChange(BaseModel):
 async def change_session(body: SessionChange, request: Request, runner: str = PathParam(pattern=RUNNER_ID),
                          session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
     """The title (the chat names a session after its first message) or the permission mode of a session."""
-    where = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client}
+    where = {"directory": _folder(cfg, body.directory, request, runner), "session": _session_id(body.client, session), "client": body.client}
     if body.title:
         await _call(request, runner, "rename", {**where, "title": body.title.strip()})
     if body.mode:
@@ -196,7 +222,7 @@ async def change_session(body: SessionChange, request: Request, runner: str = Pa
 async def delete_session(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                          runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80), cfg: dict = Depends(access)):
     """OpenCode sessions are deleted. Claude Code sessions only leave the chat: their files are Claude Code's."""
-    await _call(request, runner, "remove", {"directory": _folder(cfg, directory), "session": _session_id(client, session), "client": client})
+    await _call(request, runner, "remove", {"directory": _folder(cfg, directory, request, runner), "session": _session_id(client, session), "client": client})
     return {"ok": True}
 
 
@@ -227,15 +253,15 @@ def _claude_model(db: Session, settings: Settings, model: str | None) -> dict | 
 @router.post("/{runner}/sessions/{session}/prompt", status_code=202)
 async def prompt(body: Prompt, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                  cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    args = _turn(request, cfg, db, settings, body, session)
+    args = _turn(request, cfg, db, settings, body, session, runner)
     args["text"] = body.text
     await _call(request, runner, "prompt", args)
     return {"ok": True}
 
 
-def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, session: str) -> dict:
+def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, session: str, runner: str = "") -> dict:
     """Folder, session, agent, mode and model of one turn, checked the same way for a message, a command or a summary."""
-    args = {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client}
+    args = {"directory": _folder(cfg, body.directory, request, runner), "session": _session_id(body.client, session), "client": body.client}
     if getattr(body, "agent", None):
         args["agent"] = body.agent
     if getattr(body, "mode", None):
@@ -261,13 +287,13 @@ class Command(BaseModel):
 @router.get("/{runner}/commands")
 async def commands(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                    runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "commands", {"directory": _folder(cfg, directory), "client": client})
+    return await _call(request, runner, "commands", {"directory": _folder(cfg, directory, request, runner), "client": client})
 
 
 @router.post("/{runner}/sessions/{session}/command", status_code=202)
 async def command(body: Command, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                   cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    args = _turn(request, cfg, db, settings, body, session)
+    args = _turn(request, cfg, db, settings, body, session, runner)
     args.update(command=body.command.lstrip("/"), arguments=body.arguments)
     await _call(request, runner, "command", args)
     return {"ok": True}
@@ -288,7 +314,7 @@ async def shell(body: Shell, request: Request, runner: str = PathParam(pattern=R
     """"!command": runs without asking, so through Remote only when bypass is allowed there."""
     if is_remote(request) and not cfg.get("remote_bypass"):
         raise HTTPException(403, "Shell commands through Remote need “Allow bypass permissions through Remote”, set on the computer itself.")
-    args = _turn(request, cfg, db, settings, body, session)
+    args = _turn(request, cfg, db, settings, body, session, runner)
     args["text"] = body.text
     await _call(request, runner, "shell", args)
     return {"ok": True}
@@ -304,7 +330,7 @@ class Compact(BaseModel):
 @router.post("/{runner}/sessions/{session}/compact", status_code=202)
 async def compact(body: Compact, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                   cfg: dict = Depends(access), db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)):
-    await _call(request, runner, "compact", _turn(request, cfg, db, settings, body, session))
+    await _call(request, runner, "compact", _turn(request, cfg, db, settings, body, session, runner))
     return {"ok": True}
 
 
@@ -317,7 +343,7 @@ class Undo(BaseModel):
 @router.post("/{runner}/sessions/{session}/undo")
 async def undo(body: Undo, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                cfg: dict = Depends(access)):
-    await _call(request, runner, "undo", {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session),
+    await _call(request, runner, "undo", {"directory": _folder(cfg, body.directory, request, runner), "session": _session_id(body.client, session),
                                           "client": body.client, "redo": body.redo})
     return {"ok": True}
 
@@ -330,14 +356,14 @@ class Where(BaseModel):
 @router.post("/{runner}/sessions/{session}/abort")
 async def abort(body: Where, request: Request, runner: str = PathParam(pattern=RUNNER_ID), session: str = PathParam(max_length=80),
                 cfg: dict = Depends(access)):
-    await _call(request, runner, "abort", {"directory": _folder(cfg, body.directory), "session": _session_id(body.client, session), "client": body.client})
+    await _call(request, runner, "abort", {"directory": _folder(cfg, body.directory, request, runner), "session": _session_id(body.client, session), "client": body.client})
     return {"ok": True}
 
 
 @router.get("/{runner}/agents")
 async def agents(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                  runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "agents", {"directory": _folder(cfg, directory), "client": client})
+    return await _call(request, runner, "agents", {"directory": _folder(cfg, directory, request, runner), "client": client})
 
 
 @router.get("/{runner}/models")
@@ -349,7 +375,7 @@ async def models(request: Request, directory: str, client: str = Query("opencode
         if settings.auto_switch_free:
             groups.append({"id": sections.AUTOSWITCH.provider_id, "name": sections.AUTOSWITCH.name,
                            "models": [{"id": AUTOSWITCH, "name": AUTOSWITCH_NAME}]})
-        groups.append({"id": "claude", "name": "Claude Code", "models": [{"id": "", "name": "Your Claude login"}]})
+        groups.append({"id": "claude", "name": "Your Claude account", "models": [{"id": "", "name": "Claude with your own plan"}]})
         by: dict[str, dict] = {}
         for a in db.scalars(select(ModelAlias).order_by(ModelAlias.display_name, ModelAlias.alias_id)):
             if readiness(a, settings)["claude_code"] != "ready":
@@ -358,13 +384,13 @@ async def models(request: Request, directory: str, client: str = Query("opencode
             by.setdefault(sec.provider_id, {"id": sec.provider_id, "name": sec.name, "models": []})["models"].append(
                 {"id": a.alias_id, "name": a.display_name or a.alias_id})
         return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"])}
-    return await _call(request, runner, "models", {"directory": _folder(cfg, directory)})
+    return await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
 
 
 @router.get("/{runner}/permissions")
 async def permissions(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                       runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "permissions", {"directory": _folder(cfg, directory), "client": client})
+    return await _call(request, runner, "permissions", {"directory": _folder(cfg, directory, request, runner), "client": client})
 
 
 class Reply(BaseModel):
@@ -378,7 +404,7 @@ async def reply(body: Reply, request: Request, runner: str = PathParam(pattern=R
                 cfg: dict = Depends(access)):
     if body.reply == "always" and is_remote(request):
         raise HTTPException(403, "Through Remote each permission is answered once.")
-    await _call(request, runner, "reply", {"directory": _folder(cfg, body.directory), "permission": permission, "reply": body.reply, "client": body.client})
+    await _call(request, runner, "reply", {"directory": _folder(cfg, body.directory, request, runner), "permission": permission, "reply": body.reply, "client": body.client})
     return {"ok": True}
 
 

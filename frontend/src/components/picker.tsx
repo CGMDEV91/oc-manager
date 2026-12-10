@@ -7,13 +7,15 @@ export type PickGroup = { label: string; items: PickItem[] }
 
 /** A compact chip that opens a list in groups, with a search box when the list is long (like OpenCode's model picker).
  *  On a wide screen the list floats over the chip; on a phone it is a sheet at the bottom, as wide as the screen. */
-export function Picker({ label, icon, value, groups, onChange, display, danger = false, search }: {
+export function Picker({ label, icon, value, groups, onChange, display, danger = false, search, footer }: {
   label: string; icon: IconName; value: string; groups: PickGroup[]; onChange: (v: string) => void
   /** Text on the chip; the chosen item's label when left out. */
   display?: string
   danger?: boolean
   /** Show the search box (default: when there are more than 8 items). */
   search?: boolean
+  /** One action under the list, e.g. to choose what the list shows. */
+  footer?: { label: string; onClick: () => void }
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -101,6 +103,7 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
         </div>
       ))}
       {!flat.length && <p className="muted px-3 py-4 text-sm">Nothing matches “{query}”.</p>}
+      {footer && <button type="button" className="pick-footer" onClick={() => { setOpen(false); footer.onClick() }}>{footer.label}</button>}
     </div>
   )
 

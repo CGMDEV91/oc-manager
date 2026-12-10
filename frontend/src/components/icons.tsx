@@ -41,6 +41,9 @@ const PATHS = {
   gauge: 'M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 16v-4M12 8h.01',
   chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
+  code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  right: 'M9 6l6 6-6 6',
   logs: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
 } as const
 export type IconName = keyof typeof PATHS

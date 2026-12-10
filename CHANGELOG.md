@@ -2,6 +2,14 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.19.0 - Chat: general chats and sessions grouped by project
+
+- **Chats and Projects**, like Claude Code: the two buttons at the top of the session list switch between **general chats** (about anything, not a project) and your **projects**. General chats live in a folder of this app's own on your computer, so they never mix with a project's sessions.
+- In **Projects** each folder is a group with its sessions under it: click its name to fold or unfold it, and the **+** next to it starts a session there. **New session** (or **New chat**) is next to the switch. The page remembers which view you were in and which projects were unfolded.
+- **Your own OpenCode providers** (for example on-premise Qwen or DeepSeek) are listed in the model picker after this app's models. **Choose providers…** at the bottom of the list leaves out the ones you do not want in the chat; OpenCode itself keeps them.
+- In Claude Code's model list, "Your Claude login" is now **Claude with your own plan**, with a line saying what it means: your claude.ai login and plan, as when you run `claude` in a terminal.
+- The runner needs a restart to offer general chats (`och start` does it when its code changed).
+
 ## 0.18.1 - The Agents runner follows updates
 
 - **`och start` and `och update` restart the Agents runner when its code changed.** Before, a runner already running kept the old code after an update, so new chat features (like the `/` commands) answered "not found" until `och runner stop` and `och runner start`. A runner on current code is left alone, and `och update` never starts one that was stopped. `och runner status` says when it runs on older code.
