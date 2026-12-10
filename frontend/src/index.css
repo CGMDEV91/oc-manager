@@ -168,8 +168,9 @@ body {
 
   /* usage meter (Claude Code style) */
   .meter { position: relative; height: 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
-  .meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 99px; transition: width .9s cubic-bezier(.2, .7, .2, 1); }
-  .meter-blocked > span { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px) !important; animation: stripes 1s linear infinite; }
+  .meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 99px; overflow: hidden; transition: width .9s cubic-bezier(.2, .7, .2, 1); }
+  /* Moving stripes on every bar, over its colour (red when blocked). */
+  .meter > span::after { content: ''; position: absolute; inset: 0; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); animation: stripes 1s linear infinite; }
 
   /* navigation */
   .nav-item {

@@ -1,5 +1,5 @@
 import { SourceChip, type Source } from '../components/apps'
-import { PlanBars, usePlanLimits, type PlanApp, type PlanLimits } from '../components/claudePlan'
+import { PlanMeters, usePlanLimits, type PlanApp, type PlanLimits } from '../components/claudePlan'
 import { Sparkline } from '../components/charts'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
@@ -50,7 +50,7 @@ function PlanSection({ app, title, source, limits, stats, command }: {
   const today = outsideTotals(stats, 'quota_day', app)
   return (
     <Card title={title} subtitle="Your own plan, outside OpenCode Harbor" action={<SourceChip source={source} />}>
-      {limits ? <PlanBars limits={limits} app={app} /> : (
+      {limits ? <PlanMeters limits={limits} app={app} wide named /> : (
         <p className="muted text-sm">Plan limits not reported yet. Run <code>{command}</code> to see them here.</p>
       )}
       {today.length > 0 && (

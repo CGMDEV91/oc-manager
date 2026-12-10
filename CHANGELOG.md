@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.26.1 - The same plan card on Overview and Usage, and moving stripes on every usage bar
+
+- The Claude Code and Codex cards look the same on the Overview and on Usage: both windows side by side, with the share used and left, when each resets, and where and when it was read.
+- Every usage bar has the moving stripes that only blocked quotas had (red still means blocked). They stay still if your system asks for reduced motion.
+- **Fixed**: some Overview cards showed a small scrollbar with nothing to scroll.
+
 ## 0.26.0 - Plan usage from WSL or Windows, your choice
 
 - **New**: Settings › Plan usage: choose where the share used of your Claude and ChatGPT plans is read when Claude Code or Codex is logged in on more than one side of the computer (WSL and Windows can each have another account). Automatic shows the freshest; each side lists its account and whether its login has expired.

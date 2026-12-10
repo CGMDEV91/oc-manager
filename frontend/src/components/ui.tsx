@@ -105,7 +105,8 @@ export function Card({ title, subtitle, action, help, children, className = '' }
         </div>
       )}
       {help && <div className="mb-3"><Help>{help}</Help></div>}
-      <div className="overflow-x-auto">{children}</div>
+      {/* Wide tables scroll sideways; never up and down (a rounding pixel drew a scrollbar). */}
+      <div className="overflow-x-auto overflow-y-hidden">{children}</div>
     </section>
   )
 }

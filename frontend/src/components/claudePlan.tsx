@@ -49,27 +49,30 @@ export function resetText(at: number | undefined, now: number) {
 
 const ageText = (ms: number) => (ms < 60_000 ? 'just now' : `${fmtDuration(ms)} ago`)
 
-export function PlanMeters({ limits, app = 'claude-code' }: { limits: PlanLimits; app?: PlanApp }) {
+export function PlanMeters({ limits, app = 'claude-code', wide = false, named = false }: { limits: PlanLimits; app?: PlanApp; wide?: boolean; named?: boolean }) {
   const now = useNow(30000)
   const rows = ROWS.filter(([k]) => limits[k])
+  // wide: the two windows side by side, as on the Overview and Usage cards; named: the app in each bar's name.
   return (
     <div className="space-y-3.5">
-      {rows.map(([k]) => {
-        const w = limits[k]!, label = windowLabel(k, w), p = Math.min(100, Math.max(0, w.used_percentage))
-        const color = p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
-        return (
-          <div key={k}>
-            <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
-              <span className="font-medium">{label}</span>
-              <span className="num muted text-xs"><b className="text-[var(--ink)]">{Math.round(p)}%</b> used · {Math.round(100 - p)}% left</span>
+      <div className={wide ? 'grid gap-x-6 gap-y-2.5 sm:grid-cols-2' : 'space-y-3.5'}>
+        {rows.map(([k]) => {
+          const w = limits[k]!, label = windowLabel(k, w), p = Math.min(100, Math.max(0, w.used_percentage))
+          const color = p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
+          return (
+            <div key={`${app}-${k}`} className="min-w-0">
+              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
+                <span className="font-medium">{label}</span>
+                <span className="num muted ml-auto text-xs"><b className="text-[var(--ink)]">{Math.round(p)}%</b> used · {Math.round(100 - p)}% left</span>
+              </div>
+              <div className="meter" role="meter" aria-label={named ? `${label}, ${app === 'codex' ? 'Codex' : 'Claude'}` : label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
+                <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
+              </div>
+              <div className="muted mt-1 text-[11.5px]">{resetText(w.resets_at, now)}</div>
             </div>
-            <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
-              <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
-            </div>
-            <div className="muted mt-1 text-[11.5px]">{resetText(w.resets_at, now)}</div>
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
       {app === 'claude-code' && limits.problem && (
         <p role="status" className="text-[11.5px] text-[var(--warn)]">{problemText(limits.problem, limits.account, limits.side)}{rows.length ? ' The figures above are from before.' : ''}</p>
       )}
@@ -90,36 +93,11 @@ export function usePlanLimits(app: PlanApp = 'claude-code') {
 export const planShort = (l: PlanLimits) => [l.five_hour && `session ${Math.round(l.five_hour.used_percentage)}%`,
   l.seven_day && `week ${Math.round(l.seven_day.used_percentage)}%`].filter(Boolean).join(' · ')
 
-/** How a thin row shows one window on the Overview: label, bar, % and when it resets. */
-export function PlanBars({ limits, app = 'claude-code' }: { limits: PlanLimits; app?: PlanApp }) {
-  const now = useNow(30000)
-  return (
-    <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-      {ROWS.filter(([k]) => limits[k]).map(([k]) => {
-        const w = limits[k]!, label = windowLabel(k, w), p = Math.min(100, Math.max(0, w.used_percentage))
-        const color = p >= 95 ? 'var(--bad)' : p >= 80 ? 'var(--warn)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))'
-        return (
-          <div key={`${app}-${k}`} className="min-w-0">
-            <div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]">
-              <span className="truncate font-medium">{label}</span>
-              <span className="num shrink-0 text-xs"><b>{Math.round(p)}%</b> <span className="muted">used</span></span>
-            </div>
-            <div className="meter" role="meter" aria-label={`${label}, ${app === 'codex' ? 'Codex' : 'Claude'}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
-              <span style={{ width: `${Math.max(p, p > 0 ? 1.5 : 0)}%`, background: color }} />
-            </div>
-            <div className="muted mt-1 truncate text-[11.5px]">{resetText(w.resets_at, now)}</div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 /** On the Usage page: the Codex limits, or how to get them. */
 export function CodexPlanCard({ limits, action }: { limits: PlanLimits | null; action?: ReactNode }) {
   return (
     <Card title="Your ChatGPT plan" subtitle="Usage limits of your ChatGPT subscription, as your own Codex reports them" action={action}>
-      {limits ? <PlanMeters limits={limits} app="codex" /> : (
+      {limits ? <PlanMeters limits={limits} app="codex" wide /> : (
         <p className="muted text-sm">Not reported yet. Run <code>och codex office install</code>, review the hooks once with <code>/hooks</code> in
           Codex and use it: the share used of your windows shows here.</p>
       )}
@@ -131,7 +109,7 @@ export function CodexPlanCard({ limits, action }: { limits: PlanLimits | null; a
 export function ClaudePlanCard({ limits, action }: { limits: PlanLimits | null; action?: ReactNode }) {
   return (
     <Card title="Your Claude plan" subtitle="Usage limits of your Claude subscription, as Claude Code itself reports them" action={action}>
-      {limits ? <PlanMeters limits={limits} /> : (
+      {limits ? <PlanMeters limits={limits} wide /> : (
         <p className="muted text-sm">Not reported yet. Run <code>och claude limits install</code>, then use Claude Code in a project
           folder you trust: the share used of your session and of your week shows here, as in Claude.</p>
       )}
