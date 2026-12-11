@@ -623,8 +623,11 @@ export default function Agents() {
     setMode(allowedMode(s?.mode ?? (id && id === modeRef.current.session ? modeRef.current.mode : 'ask')))
     if (!id) return
     try {
-      const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
-      setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy', permissions: pending.filter((p) => p.sessionID === id) } : c))
+      // The requests waiting never hide the conversation: if OpenCode cannot list them, the messages still show.
+      const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`),
+        api<Permission[]>(`${base}/permissions${where()}`).catch(() => null)])
+      setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy',
+        permissions: Array.isArray(pending) ? pending.filter((p) => p.sessionID === id) : [] } : c))
       setUsedEffort({ session: id, effort: lastEffort(messages) })
       const used = client === 'opencode' ? lastModel(messages) : null   // the session goes on with the model it used last
       if (used && modelGroups(models, client, hiddenRef.current).some((g) => g.items.some((i) => i.value === used))) setModel(used)
@@ -669,7 +672,7 @@ export default function Agents() {
     const changed = modeChanges.current
     try {
       const [messages, pending, listed] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`),
-        api<Permission[]>(`${base}/permissions${where()}`), api<Session[]>(`${base}/sessions${where()}`)])
+        api<Permission[]>(`${base}/permissions${where()}`).catch(() => null), api<Session[]>(`${base}/sessions${where()}`)])
       // Whatever happened while the answer was on its way wins over it: a turn that ended, a mode just chosen.
       const ended = (idles.current[id] ?? 0) !== idled
       const chosen = modeChanges.current !== changed

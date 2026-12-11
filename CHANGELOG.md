@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.10 - A stuck chat no longer opens empty
+
+- **Fixed**: a chat whose agent was waiting for a permission that OpenCode could not list (OpenCode 1.19 answers 400 for the whole list when a web fetch has no time limit) opened with no messages and "OpenCode answered 400". The conversation now always shows, and the waiting request is offered from what the chat saw, so it can be answered and the session goes on. A request asked before the runner started cannot be recovered that way: **Restart OpenCode** in the chat ends that turn.
+
 ## 0.28.9 - An Install app button in the dashboard
 
 - A new button in the header (the download arrow, next to the bell). In Chrome or Edge it opens the browser's own install dialog. On an iPhone, or a phone browser that cannot install by itself, it shows the steps instead. It is not shown inside the installed app, nor on a desktop browser that cannot install the page.

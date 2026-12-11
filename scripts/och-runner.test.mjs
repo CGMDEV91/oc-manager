@@ -433,3 +433,22 @@ test('"Loading models…" only while OpenCode really restarts; Claude Code says 
   modelReloads({ send: (f) => sent.push(f), claude: null, endTurns() {}, restart: async () => {} }).onChange()
   assert.equal(sent.length, 5)
 })
+
+test('permissions: when OpenCode cannot list them, the requests seen on the event stream are given instead', async () => {
+  const { BusySessions } = await import('./och-runner.mjs')
+  const busy = new BusySessions()
+  const ask = (id, directory) => busy.see({ type: 'permission.asked', properties: { id, sessionID: 'ses_sub', permission: 'webfetch', patterns: ['https://x.test'] } }, directory)
+  ask('per_one', '/home/me/code')
+  ask('per_two', '/home/me/code')
+  ask('per_else', '/home/me/code/other')
+  busy.see({ type: 'permission.replied', properties: { sessionID: 'ses_sub', requestID: 'per_two', reply: 'once' } }, '/home/me/code')
+  const broken = async (method, route) => {
+    if (route.startsWith('/permission')) throw new OpError(502, 'OpenCode answered 400.')
+    return null
+  }
+  const ops = operations(broken, () => ALLOWED, async () => {}, null, new Map(), null, () => {}, new Set(), (dir) => busy.requests(dir))
+  assert.deepEqual((await ops.permissions({ directory: '/home/me/code' })).map((p) => p.id), ['per_one'])
+  // Another failure (OpenCode not started yet) is still an error.
+  const starting = async () => { throw new OpError(503, 'The OpenCode server is starting.') }
+  await assert.rejects(operations(starting, () => ALLOWED, async () => {}).permissions({ directory: '/home/me/code' }), (e) => e.status === 503)
+})

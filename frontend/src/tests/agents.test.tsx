@@ -169,6 +169,17 @@ afterEach(() => {
 })
 
 describe('Chat page', () => {
+  it('shows the conversation even when OpenCode cannot list the requests waiting', async () => {
+    const real = globalThis.fetch as unknown as (url: string, init: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => (url.includes('/permissions?')
+      ? new Response(JSON.stringify({ detail: 'OpenCode answered 400.' }), { status: 502, headers: { 'content-type': 'application/json' } })
+      : real(url, init))))
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    expect(await screen.findByText('answer')).toBeTruthy()
+    expect(screen.queryByText(/OpenCode answered 400/)).toBeNull()
+  })
+
   it('lists sessions without times, opens one with its permission and sends with Enter', async () => {
     render(<Agents />)
     const item = await screen.findByText('Fix the build')

@@ -64,7 +64,8 @@ export class OpError extends Error {
 /** The operations the dashboard may ask for, on top of `fetchJson(method, route, body)` of one OpenCode server.
  *  `onMode(session, directory, mode)` is told when the mode of an OpenCode session changes. `limited` holds the OpenCode
  *  sessions whose last turn came through Remote without bypass allowed (`no_bypass`): a stored bypass acts as ask. */
-export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null, onMode = () => {}, limited = new Set()) {
+export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null, onMode = () => {}, limited = new Set(),
+  seenRequests = () => []) {
   const folder = (args) => {
     if (!inside(args?.directory, allowedDirs())) throw new OpError(403, 'That folder is not one of the allowed folders.')
     return args.directory
@@ -251,7 +252,15 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
     async permissions(args) {
       if (isClaude(args)) return claude.permissions(folder(args))
       const dir = folder(args)
-      return fetchJson('GET', `/permission${q(dir)}`)
+      try {
+        return await fetchJson('GET', `/permission${q(dir)}`)
+      } catch (err) {
+        // OpenCode 1.19 answers 400 for the whole list when one request cannot be written out (a webfetch without
+        // timeout: "Expected JSON value ... metadata.timeout"). The requests seen on the event stream are shown instead,
+        // so they can still be answered and the session does not stay stuck behind one nobody sees.
+        if (!(err instanceof OpError) || err.status !== 502) throw err
+        return seenRequests(dir)
+      }
     },
     async reply(args) {
       const dir = folder(args)
@@ -448,12 +457,17 @@ export class BusySessions {
     } else if ((event?.type === 'session.idle' || event?.type === 'session.error' || event?.type === 'session.deleted') && (p.sessionID || p.info?.id)) {
       this.since.delete(p.sessionID ?? p.info.id)
     } else if (event?.type === 'permission.asked' && typeof p.id === 'string') {
-      this.asked.set(p.id, { sessionID: p.sessionID, directory })
+      this.asked.set(p.id, { sessionID: p.sessionID, directory, request: p })
     } else if (event?.type === 'permission.replied') {
       this.asked.delete(p.requestID ?? p.permissionID ?? p.id)
     }
   }
   clear() { this.since.clear(); this.where.clear(); this.asked.clear() }
+
+  /** The requests asked in this folder and not answered yet, as the event stream showed them. */
+  requests(directory) {
+    return [...this.asked.values()].filter((a) => a.directory === directory && a.request).map((a) => a.request)
+  }
 
   /** OpenCode is restarted: what a finished turn says for each session working, and each open request closed, as
    *  `{ directory, event }`. Everything is forgotten. */
@@ -660,7 +674,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   }
   const reloads = modelReloads({ send, claude, endTurns, restart: () => server.restart() })
   const ops = operations(fetchJson, () => allowed, async () => { endTurns(); await server.restart() }, claude, modes, path.join(configDir, 'uploads'),
-    (session, directory, mode) => auto.modeChanged(session, directory, mode), limited)
+    (session, directory, mode) => auto.modeChanged(session, directory, mode), limited, (directory) => busy.requests(directory))
 
   let pumping = false
   async function pumpEvents() {
