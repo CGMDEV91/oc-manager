@@ -20,7 +20,7 @@
   <img alt="Keys encrypted" src="https://img.shields.io/badge/API%20keys-encrypted%20at%20rest-22c55e?style=flat-square">
 </p>
 
-<img src="docs/images/overview.png" alt="Overview: Claude Code and Codex plan limits, then one row per OpenCode account with its quota, last used first" width="900">
+<img src="docs/images/overview.png" alt="Overview: requests, tokens and errors of today, one row per OpenCode account with its quota, last used first, then the Codex and Claude Code plan limits" width="900">
 
 <sub>Screenshots use made-up demo data.</sub>
 
@@ -39,6 +39,7 @@ OpenCode normally uses one key per provider. OpenCode Harbor runs a small **loca
 - 🚦 **Clear limits.** When an account runs out, OpenCode tells you which limit, when it refills and which of your other models still have quota.
 - 🔀 **Autoswitch, only if you want it.** **OpenCode Harbor Autoswitch** is a model of its own that uses your free accounts one after another, in the order you drag them into, and never a paid one. Your other models never switch accounts by themselves.
 - 🤝 **Claude Code and Codex too.** Start Claude Code through your accounts, or let your own Claude and Codex plans show their sessions and limits in the Office and Usage.
+- 💬 **Your projects from anywhere.** The **Chat** page talks to OpenCode or Claude Code on your computer: plain chats or sessions per project, your models and agents, permission modes. With **Remote** on, from your phone too; your code never leaves your computer.
 - 🕹 **The Office.** Your OpenCode agents as pixel-art characters working live, with a pet that levels up as they work.
 - 🔒 **Private.** Runs only on `127.0.0.1`, keys are encrypted, prompts are never stored, your `opencode.json` is never edited.
 
@@ -176,6 +177,7 @@ The dashboard lives at **http://och.localhost:8788** (`och open`). Every page ha
 |---|---|
 | **Overview** | Everything used today, by app: requests and tokens of all of them, your **Claude Code** and **Codex** plan limits, and one compact row per OpenCode account, the one used last first. A strip shows only when something needs attention. |
 | **Office** | Your agents working live, and the office pet. [More below](#-the-office). |
+| **Chat** | OpenCode or Claude Code on your computer, from the dashboard: plain chats or sessions per project, with your models, agents and permission modes. [More below](#-chat-opencode-and-claude-code-from-the-dashboard-experimental). |
 | **Accounts** | Tabs **Accounts** (the one place to add things: a key, the models it can use, test, edit, disable, delete) and **Models** (what OpenCode sees, by section). |
 | **Usage** | **OpenCode** (your accounts by account and model, and its own providers), **Claude** and **Codex** (your plan's limits and what they spent). Filter by app. |
 | **Claude & Codex** | Tabs **Claude Code** (use your Claude keys in it) and **Codex** (connect your ChatGPT plan's Codex). |
@@ -364,16 +366,25 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 
 ## 💬 Chat: OpenCode and Claude Code from the dashboard (experimental)
 
-The **Chat** page talks to OpenCode or Claude Code on your computer: the same sessions the terminal and the desktop apps see, your agents and your models, Autoswitch included. With Remote on, it also works from your phone, where the open chat covers the whole screen.
+The **Chat** page talks to OpenCode or Claude Code on your computer: your agents and your models, Autoswitch included. With Remote on, it also works from your phone, where the open chat covers the whole screen.
+
+<table>
+<tr>
+<td width="76%"><img src="docs/images/chat.png" alt="Chat page, Claude Code tab, Projects view: sessions grouped by folder, and a reply with its folded actions, the files it touched and highlighted code"><br><sub><b>Sessions per project.</b> Folded actions, the files it touched, highlighted code with Copy.</sub></td>
+<td width="24%"><img src="docs/images/chat-phone.png" alt="The same chat on a phone, through Remote"><br><sub><b>On your phone</b>, through Remote.</sub></td>
+</tr>
+</table>
 
 1. `och start` starts a small **runner** (or `och runner start`). It runs its own OpenCode server on `127.0.0.1` with a random password, starts Claude Code when you write to a Claude session, and connects out to the dashboard. Nothing new listens for other computers.
 2. With the gear at the top of the list, set the folders the chat may open (one per line). Only those and the folders inside them are used.
-3. Choose **OpenCode** or **Claude Code**. **Chats** (the speech bubble) are general conversations; **Projects** (`</>`) groups the sessions by folder. **New session** asks for the folder: one of the list or another one. **Enter** sends, **Shift+Enter** adds a line. A new session is named after your first message.
+3. Choose **OpenCode** or **Claude Code**. **Chats** (the speech bubble) are general conversations; **Projects** (`</>`) groups the sessions by folder. **+ New** asks for the folder: one of the list or another one. **Enter** sends, **Shift+Enter** adds a line. A new session is named after your first message.
 
-- **Models**: everything you have on the computer. This app's models come first, grouped by provider, with Autoswitch on top when it is on; then the providers of your own OpenCode config (**Choose providers…** hides some); for Claude Code, the models of your own Claude plan. Type to search. The panel button at the top of the session list hides the list of sessions.
+- **Models**: everything you have on the computer, each provider in a section of its own. This app's models come first, with Autoswitch on top when it is on; then the providers of your own OpenCode config (**Choose providers…** hides some); for Claude Code, the models of your own Claude plan. Type to search. The panel button at the top of the session list hides the list of sessions.
 - **Photos and documents**: the clip button, pasting or dropping files on the message box attaches them (up to 8, 6 MB in all). Pictures, PDFs and text go to the model; other files (Word, Excel, zip…) are saved under `~/.config/opencode-accounts-manager/uploads` and the message tells the agent where. Files the agent writes, and file names in its answers, have a download button: they download to the device you are using, from inside the allowed folders only.
-- **Permissions**, next to the model: **Ask permissions** (you answer each one), **Accept edits**, **Plan mode** (Claude Code) or **Bypass permissions**. For OpenCode the runner answers in your place.
-- **Claude Code** uses **your own Claude plan** (its default model or Opus, Sonnet, Haiku…: the ones your recent Claude Code sessions used, read from your own transcripts) or, through the proxy, a model of this app or Autoswitch. Its transcripts are only read; deleting a Claude session only hides it from the list.
+- **Effort**: for models that have levels (Claude's own: low to max), a chip next to the model picks it; Claude starts at **medium**.
+- **Voice**: the microphone button writes what you say into the message box (in browsers that offer speech recognition).
+- **Permissions**, next to the model: **Ask permissions** (you answer each one), **Accept edits**, **Plan mode** (Claude Code) or **Bypass permissions**. For OpenCode the runner answers in your place. Every new session starts in **Ask**; a mode you choose for a session stays until you sign out of the dashboard or OpenCode Harbor restarts.
+- **Claude Code** uses **your own Claude plan** (its default model or Opus, Sonnet, Haiku…: the ones your recent Claude Code sessions used, read from your own transcripts) or, through the proxy, a model of this app or Autoswitch. Its transcripts are only read; the list shows only the sessions started from this chat (not those of the Claude app or of `claude` in a terminal), and deleting one only hides it.
 - **Through Remote:** off until you tick **Also through Remote**, on the computer itself. Then there is no "Always allow", **Bypass permissions** only if you also tick that, and each action is written to the server log, without the text you send.
 - After changing accounts, models or the Store, click **Restart OpenCode** at the bottom of the list: OpenCode reads its config only when it starts.
 - Avoid writing to a session that is working in another window at the same time.
