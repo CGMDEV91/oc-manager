@@ -1,23 +1,42 @@
 /** A small Markdown renderer for agent replies: code blocks, headings, lists, quotes, rules, bold, italics, inline code
  *  and links. It builds React elements (never HTML strings), so nothing in a reply can run in the page. No dependency. */
-import { createContext, useContext, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { highlight, langOf } from './chatHighlight'
 
-/** Set by the chat: a file path in a reply (inline code such as `docs/report.pdf`) gets a download button. */
-export const FileLinks = createContext<((path: string) => void) | null>(null)
-const FILE_PATH = /^(?:[A-Za-z]:)?[\w./\\~-]*[\w-]\.(pdf|docx?|xlsx?|pptx?|csv|tsv|md|txt|json|ya?ml|xml|html?|png|jpe?g|gif|webp|svg|zip|tar|gz|log|sql|py|ts|tsx|js|mjs|java|sh)$/i
-
-function CodeMark({ text }: { text: string }) {
-  const open = useContext(FileLinks)
-  if (!open || !FILE_PATH.test(text)) return <code className="md-code">{text}</code>
+/** Copies text to the clipboard and says so for a moment. Shown on hover on a desktop, always (small) on touch screens. */
+export function CopyButton({ text, label, className = '' }: { text: string; label: string; className?: string }) {
+  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setState('done') } catch { setState('failed') }
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setState('idle'), 1500)
+  }
   return (
-    <span className="md-file">
-      <code className="md-code">{text}</code>
-      <button type="button" className="md-file-get" aria-label={`Download ${text}`} title="Download" onClick={() => open(text)}>
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
-      </button>
-    </span>
+    <button type="button" className={`chat-copy ${className}`} aria-label={label} title={state === 'done' ? 'Copied' : state === 'failed' ? 'Could not copy' : 'Copy'}
+      onClick={() => void copy()}>
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={state === 'done' ? 'M20 6 9 17l-5-5' : 'M8 8h12v12H8zM16 8V4H4v12h4'} /></svg>
+      <span>{state === 'done' ? 'Copied' : state === 'failed' ? 'Failed' : 'Copy'}</span>
+    </button>
   )
 }
+
+/** Code coloured by the tiny highlighter, indentation kept. */
+export const Highlighted = memo(function Highlighted({ text, lang }: { text: string; lang: string }) {
+  return <>{highlight(text, lang).map(([kind, piece], i) => (kind ? <span key={i} className={`tok-${kind}`}>{piece}</span> : piece))}</>
+})
+
+/** A fenced code block: its language and a Copy button on top, the code below (scrolls sideways when long). */
+export const CodeBlock = memo(function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  return (
+    <div className="md-code-block">
+      <div className="md-code-head"><span>{lang || 'code'}</span><CopyButton text={text} label="Copy code" /></div>
+      <pre className="md-pre" data-lang={langOf(lang) || undefined}><code><Highlighted text={text} lang={lang} /></code></pre>
+    </div>
+  )
+})
 
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i
 
@@ -32,7 +51,7 @@ export function inline(text: string, key = 'i'): ReactNode[] {
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index))
     const k = `${key}-${n++}`
-    if (m[2] !== undefined) out.push(<CodeMark key={k} text={m[2]} />)
+    if (m[2] !== undefined) out.push(<code key={k} className="md-code">{m[2]}</code>)
     else if (m[3] !== undefined) {
       out.push(SAFE_LINK.test(m[4])
         ? <a key={k} href={m[4]} target="_blank" rel="noreferrer noopener" className="md-link">{inline(m[3], k)}</a>
@@ -98,14 +117,15 @@ export function blocks(src: string): Block[] {
 const withBreaks = (text: string, key: string) =>
   text.split('\n').flatMap((l, i) => (i ? [<br key={`${key}-br${i}`} />, ...inline(l, `${key}-${i}`)] : inline(l, `${key}-${i}`)))
 
-export function Markdown({ text }: { text: string }) {
+/** Memoized: while a reply streams only the part that changed is drawn again. */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       {blocks(text).map((b, i) => {
         const k = `b${i}`
         switch (b.t) {
           case 'code':
-            return <pre key={k} className="md-pre" data-lang={b.lang || undefined}><code>{b.text}</code></pre>
+            return <CodeBlock key={k} lang={b.lang} text={b.text} />
           case 'h': {
             const H = `h${Math.min(b.level + 1, 6)}` as 'h2'
             return <H key={k} className="md-h">{inline(b.text, k)}</H>
@@ -124,4 +144,4 @@ export function Markdown({ text }: { text: string }) {
       })}
     </div>
   )
-}
+})

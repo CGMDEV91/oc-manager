@@ -1,18 +1,18 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
-import { FileLinks, Markdown } from '../components/markdown'
+import { ChatFiles, FilePreview, TurnView, turnsOf, type FileRef } from '../components/chatThread'
 import { Modal } from '../components/modal'
 import { Picker, type PickGroup } from '../components/picker'
 import { Select } from '../components/select'
 import { Banner, ErrorBox } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import {
-  applyEvent, builtins, emptyChat, lastModel, matchCommands, MODE_HINT, MODE_LABEL, modesFor, parseInput, placeholderTitle, recall, remember, titleFrom,
-  toolLabel, type ChatState, type Client, type Command, type Message, type Mode, type OpenCodeEvent, type Part, type Permission,
+  applyEvent, builtins, emptyChat, lastModel, matchCommands, mergeMessages, MODE_HINT, MODE_LABEL, modesFor, parseInput, placeholderTitle, recall, remember, titleFrom,
+  type ChatState, type Client, type Command, type Message, type Mode, type OpenCodeEvent, type Permission,
 } from '../services/agentChat'
-import { api, apiUrl, saveBlob, saveFile } from '../services/api'
+import { api, apiUrl, request, saveBlob, saveFile } from '../services/api'
 import { ask } from '../components/confirm'
 
 export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; chats?: string | null }
@@ -57,6 +57,17 @@ export function modelGroups(models: Models | null, client: Client, hidden: strin
   return groups
 }
 const firstModel = (groups: PickGroup[]) => groups.find((g) => g.items.length)?.items[0]?.value ?? ''
+/** The model kept when the list comes (again): the same one while it is listed. A model of the person's own Claude plan
+ *  that is gone (or the old "default" entry) becomes the first one of their plan, not another account's. */
+export function keepModel(models: Models | null, client: Client, keep: string | undefined, hidden: string[] = []): string {
+  const groups = modelGroups(models, client, hidden)
+  if (keep !== undefined && groups.some((g) => g.items.some((i) => i.value === keep))) return keep
+  if (client === 'claude' && keep !== undefined && (keep === '' || keep.startsWith('own:'))) {
+    const own = models?.providers.find((p) => p.id === 'claude')?.models[0]
+    if (own) return own.id
+  }
+  return firstModel(groups)
+}
 
 /** Wide screens show the list and the chat side by side; phones show one at a time, the chat on the whole screen. */
 function useWide() {
@@ -72,13 +83,24 @@ function useWide() {
   return wide
 }
 
-/** The live events of every runner, while the page is open. */
-function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, onRunners: (r: Runner[]) => void, onReload: () => void, enabled: boolean) {
-  const handlers = useRef({ onEvent, onRunners, onReload })
-  handlers.current = { onEvent, onRunners, onReload }
+/** A runner reloading its models (new accounts, models or Store items): the chat waits for them. */
+export type ModelsEvent = { runner: string; client: Client; state: 'reloading' | 'ready' }
+
+/** The live events of every runner, while the page is open. After the stream reconnects (events may have been lost on
+ *  the way) `onReload` asks for the open session again. */
+function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, onRunners: (r: Runner[]) => void, onReload: () => void,
+  onModels: (e: ModelsEvent) => void, enabled: boolean) {
+  const handlers = useRef({ onEvent, onRunners, onReload, onModels })
+  handlers.current = { onEvent, onRunners, onReload, onModels }
   useEffect(() => {
     if (!enabled || typeof EventSource === 'undefined') return
     const source = new EventSource(apiUrl('/agents/stream'), { withCredentials: true })
+    let lost = false
+    source.onerror = () => { lost = true }
+    source.onopen = () => { if (lost) { lost = false; handlers.current.onReload() } }
+    source.addEventListener('models', (e) => {
+      try { handlers.current.onModels(JSON.parse((e as MessageEvent).data)) } catch { /* ignored */ }
+    })
     source.addEventListener('event', (e) => {
       try { const d = JSON.parse((e as MessageEvent).data); handlers.current.onEvent(d.runner, d.event) } catch { /* ignored */ }
     })
@@ -130,89 +152,7 @@ export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onS
   )
 }
 
-// ------------------------------------------------------------------ the thread
-function PartView({ part }: { part: Part }) {
-  const open = useContext(FileLinks)
-  if (part.type === 'text' && !part.synthetic) return <Markdown text={part.text ?? ''} />
-  if (part.type === 'reasoning' && part.text) {
-    return (
-      <details className="chat-think">
-        <summary>Thinking</summary>
-        <div className="whitespace-pre-wrap">{part.text}</div>
-      </details>
-    )
-  }
-  if (part.type === 'tool') {
-    const written = writtenFile(part)
-    const status = part.state?.status ?? 'pending'
-    const icon = status === 'completed' ? 'check' : status === 'error' ? 'alert' : 'refresh'
-    const color = status === 'error' ? 'var(--bad)' : status === 'completed' ? 'var(--good)' : 'var(--warn)'
-    return (
-      <details className="chat-tool">
-        <summary>
-          <Icon name={icon} size={12} style={{ color, flex: 'none' }} className={status === 'running' || status === 'pending' ? 'spin' : ''} />
-          <span className="mono truncate">{toolLabel(part)}</span>
-          {written && status === 'completed' && open && (
-            <button type="button" className="chat-tool-get" aria-label={`Download ${written.split(/[\\/]/).pop()}`} title="Download"
-              onClick={(e) => { e.preventDefault(); open(written) }}><Icon name="download" size={12} /></button>
-          )}
-        </summary>
-        {part.state?.input != null && <pre className="mono">{JSON.stringify(part.state.input, null, 2).slice(0, 4000)}</pre>}
-        {(part.state?.output || part.state?.error) && <pre className="mono">{String(part.state.output ?? part.state.error).slice(0, 8000)}</pre>}
-      </details>
-    )
-  }
-  if (part.type === 'file') return <FilePart part={part} />
-  return null
-}
-
-/** An attached or produced file: a picture when there is one, a download in any case. */
-function FilePart({ part }: { part: Part }) {
-  const open = useContext(FileLinks)
-  const name = part.filename ?? 'file'
-  const data = part.url?.startsWith('data:') ? part.url : ''
-  const local = part.url?.startsWith('file://') ? decodeURIComponent(part.url.slice(7)) : ''
-  const save = data ? () => saveBlob(data, name) : local && open ? () => open(local) : null
-  if (data && part.mime?.startsWith('image/')) {
-    return <button type="button" className="chat-image" title={`Download ${name}`} onClick={save!}><img src={data} alt={name} /></button>
-  }
-  return (
-    <span className="chat-file">
-      <Icon name="file" size={13} /><span className="truncate">{name}</span>
-      {save && <button type="button" aria-label={`Download ${name}`} title="Download" onClick={save}><Icon name="download" size={13} /></button>}
-    </span>
-  )
-}
-
-const WRITES = new Set(['write', 'edit', 'patch', 'multiedit', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
-/** The file a tool wrote, when it says so. */
-export const writtenFile = (part: Part): string | null => {
-  const input = (part.state?.input ?? {}) as Record<string, unknown>
-  const f = input.filePath ?? input.file_path ?? input.notebook_path
-  return part.tool && WRITES.has(part.tool) && typeof f === 'string' && f ? f : null
-}
-
-function MessageView({ message }: { message: Message }) {
-  const user = message.info.role === 'user'
-  const parts = message.parts.filter((p) => !['step-start', 'step-finish', 'snapshot', 'patch'].includes(p.type))
-  if (!parts.length && !message.info.error) return null
-  if (user) {
-    return (
-      <div className="flex justify-end">
-        <div className="chat-user">{parts.map((p) => (p.type === 'text' ? <div key={p.id} className="whitespace-pre-wrap break-words">{p.text}</div> : <PartView key={p.id} part={p} />))}</div>
-      </div>
-    )
-  }
-  return (
-    <div className="chat-agent">
-      {parts.map((p) => <PartView key={p.id} part={p} />)}
-      {message.info.error && message.info.error.name !== 'MessageAbortedError' && (
-        <div className="text-xs" style={{ color: 'var(--bad)' }}>{message.info.error.data?.message ?? message.info.error.name}</div>
-      )}
-    </div>
-  )
-}
-
+// ------------------------------------------------------------------ the thread (components/chatThread.tsx)
 export function PermissionCard({ permission, remote, onReply }: { permission: Permission; remote: boolean; onReply: (reply: 'once' | 'always' | 'reject') => void }) {
   const patterns = permission.patterns?.filter(Boolean) ?? []
   return (
@@ -229,9 +169,19 @@ export function PermissionCard({ permission, remote, onReply }: { permission: Pe
   )
 }
 
-/** A file going with the next message, read in the browser (base64). */
-export type Attached = { name: string; mime: string; size: number; data: string }
+/** A file going with the next message, read in the browser (base64). A long paste keeps its text to be looked at again. */
+export type Attached = { name: string; mime: string; size: number; data: string; text?: string; lines?: number }
 export const MAX_ATTACHED = 6 * 1024 * 1024
+/** A paste this long would bury the message box: it goes with the message as a text file instead. */
+export const longPaste = (text: string) => text.length > 4000 || text.split('\n').length > 60
+const lineCount = (text: string) => text.replace(/\n$/, '').split('\n').length
+/** A long paste as a text file of the message (UTF-8, base64 like the other files). */
+export function pastedFile(text: string, n: number): Attached {
+  const bytes = new TextEncoder().encode(text)
+  let raw = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) raw += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { name: `pasted-${n}.txt`, mime: 'text/plain', size: bytes.length, data: btoa(raw), text, lines: lineCount(text) }
+}
 const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 /** A picture the browser cannot open would make the model's turn fail without a word: it is refused here instead. */
 async function checkImage(f: File) {
@@ -248,14 +198,18 @@ const readRaw = (f: File) => new Promise<Attached>((resolve, reject) => {
 
 /** The message box: Enter sends, Shift+Enter starts a new line. It grows with the text up to a limit. Typing "/" lists
  *  the commands of the folder (OpenCode's or Claude Code's, skills too); "!" runs a shell command in OpenCode. */
-export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children, note, attached = [], onAttach, onDetach }: {
+export function Composer({ value, onChange, onSend, onStop, busy, disabled, commands = [], children, note, attached = [], onAttach, onDetach, onPasteText }: {
   value: string; onChange: (v: string) => void; onSend: () => void; onStop: () => void; busy: boolean; disabled: boolean
   commands?: Command[]; children?: ReactNode
   /** A small line under the pickers, e.g. which account answered. */
   note?: ReactNode
   /** Files going with the next message: added with the clip button, by pasting or by dropping them on the box. */
   attached?: Attached[]; onAttach?: (files: File[]) => void; onDetach?: (index: number) => void
+  /** A long text pasted: it becomes a file of the message instead of filling the box. */
+  onPasteText?: (text: string) => void
 }) {
+  const [viewing, setViewing] = useState<number | null>(null)
+  const closeView = useCallback(() => setViewing(null), [])
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -308,9 +262,17 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
         <ul className="chat-attached" aria-label="Attached files">
           {attached.map((f, i) => (
             <li key={`${f.name}-${i}`} className="chat-attach">
-              {f.mime.startsWith('image/') ? <img src={`data:${f.mime};base64,${f.data}`} alt="" /> : <Icon name="file" size={14} />}
-              <span className="truncate">{f.name}</span>
-              <span className="muted">{sizeText(f.size)}</span>
+              {f.text !== undefined ? (
+                <button type="button" className="chat-attach-open" aria-label="View pasted text" title={f.name} onClick={() => setViewing(i)}>
+                  <Icon name="file" size={14} /><span className="truncate">Pasted text · {f.lines} line{f.lines === 1 ? '' : 's'}</span>
+                </button>
+              ) : (
+                <>
+                  {f.mime.startsWith('image/') ? <img src={`data:${f.mime};base64,${f.data}`} alt="" /> : <Icon name="file" size={14} />}
+                  <span className="truncate">{f.name}</span>
+                  <span className="muted">{sizeText(f.size)}</span>
+                </>
+              )}
               <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onDetach?.(i)}><Icon name="x" size={12} /></button>
             </li>
           ))}
@@ -318,7 +280,12 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
       )}
       <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask anything..." title="Enter sends, Shift+Enter adds a line"
         value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled}
-        onPaste={onAttach ? (e) => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); onAttach(files) } } : undefined} />
+        onPaste={onAttach || onPasteText ? (e) => {
+          const files = [...(e.clipboardData?.files ?? [])]
+          if (files.length && onAttach) { e.preventDefault(); onAttach(files); return }
+          const pasted = e.clipboardData?.getData?.('text/plain') ?? ''
+          if (onPasteText && longPaste(pasted)) { e.preventDefault(); onPasteText(pasted) }
+        } : undefined} />
       <div className="chat-tools">
         {onAttach && (
           <>
@@ -334,6 +301,12 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
           : <button className="chat-send" aria-label="Send" disabled={!ready} onClick={onSend}><Icon name="forward" size={16} /></button>}
       </div>
       {note && <div className="chat-note">{note}</div>}
+      {viewing !== null && attached[viewing]?.text !== undefined && (
+        <Modal label="Pasted text" title="Pasted text" subtitle={`${attached[viewing].name} · ${attached[viewing].lines} lines`} onClose={closeView}
+          footer={<button type="button" className="btn btn-danger" onClick={() => { onDetach?.(viewing); setViewing(null) }}><Icon name="trash" size={14} />Remove</button>}>
+          <pre className="md-pre chat-preview-text">{attached[viewing].text}</pre>
+        </Modal>
+      )}
     </div>
   )
 }
@@ -415,15 +388,16 @@ function ProvidersForm({ providers, hidden, onSaved }: { providers: Models['prov
 }
 
 /** The sessions of one folder: open one, delete one. */
-function SessionList({ items, active, label, onOpen, onDelete, empty }: {
+function SessionList({ items, active, label, onOpen, onDelete, empty, busy }: {
   items: Session[]; active: string | null; label: string; onOpen: (id: string) => void; onDelete: (s: Session) => void; empty: string | null
+  busy: (s: Session) => boolean
 }) {
   return (
     <ul className="chat-sessions" aria-label={label}>
       {items.map((s) => (
         <li key={s.id} className={s.id === active ? 'on' : ''}>
           <button className="chat-session" onClick={() => onOpen(s.id)}>
-            {s.status === 'busy' && <span className="dot-live" aria-label="working" />}
+            {busy(s) && <span className="dot-live" aria-label="working" />}
             <span className="truncate">{nameOf(s)}</span>
           </button>
           <button className="chat-delete" aria-label={`Delete ${nameOf(s)}`} title="Delete" onClick={() => onDelete(s)}><Icon name="trash" size={13} /></button>
@@ -467,7 +441,18 @@ export default function Agents() {
   const [added, setAdded] = useState<string[]>([])   // folders picked for a new session, listed before their first message
   const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
-  const bottom = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)            // the thread follows new output only while the person is at its end
+  const landed = useRef<string | null>(null)   // the session the thread has been placed for (bottom or where it was left)
+  const positions = useRef(new Map<string, number>())   // where each session was left in this visit (-1: at the end)
+  const [away, setAway] = useState(false)
+  const [live, setLive] = useState<Record<string, boolean>>({})   // busy or not, as the events say (fresher than the lists)
+  const dirOf = useRef<Record<string, string>>({})   // the folder of each session seen
+  const [modelsLoading, setModelsLoading] = useState(false)
+  const loadingTimer = useRef<ReturnType<typeof setTimeout>>()
+  const [preview, setPreview] = useState<FileRef | null>(null)
+  const closePreview = useCallback(() => setPreview(null), [])
+  const pastes = useRef(0)
   const titled = useRef(new Set<string>())
   const restored = useRef(new Set<string>())
 
@@ -483,8 +468,19 @@ export default function Agents() {
   const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
 
   const chatsDir = current?.chats ?? ''
-  const folders = useMemo(() => [...new Set([...(settings?.allowed_dirs ?? []), ...(projects ?? []), ...added])].filter((f) => f !== chatsDir),
-    [settings?.allowed_dirs, projects, chatsDir, added])
+  // The settings are asked again every 15 s: compared by value, so the lists are not asked again each time.
+  const allowedKey = (settings?.allowed_dirs ?? []).join('\n')
+  const allowedDirs = useMemo(() => (allowedKey ? allowedKey.split('\n') : []), [allowedKey])
+  const folders = useMemo(() => [...new Set([...allowedDirs, ...(projects ?? []), ...added])].filter((f) => f !== chatsDir),
+    [allowedDirs, projects, chatsDir, added])
+  const bypassOk = !settings?.from_remote || !!settings?.remote_bypass
+  /** A mode that may be chosen here, or ask (bypass through Remote without its switch, plan in OpenCode). */
+  const allowedMode = useCallback((m: Mode | undefined, c: Client = client): Mode => (m && modesFor(c, bypassOk).includes(m) ? m : 'ask'),
+    [client, bypassOk])
+  /** A new session starts with the mode chosen last for this app (if it may still be chosen). */
+  const startMode = useCallback((c: Client = client): Mode => allowedMode(recall().mode?.[c], c), [client, allowedMode])
+  /** No session open: nothing of the one before (its mode above all) goes on to the next new session. */
+  const clearChat = (c: Client = client) => { setChat(emptyChat()); setMode(startMode(c)) }
   const sessions = byDir[dir] ?? []
   const setSessions = (change: (all: Session[]) => Session[]) => setByDir((m) => ({ ...m, [dir]: change(m[dir] ?? []) }))
   // General conversations use the runner's own folder; projects use one of the allowed folders.
@@ -514,7 +510,7 @@ export default function Agents() {
   useEffect(() => { if (agents.length) remember((m) => ({ ...m, agent: { ...m.agent, [client]: agent } })) }, [agent, client, agents])
   const switchClient = (c: Client) => {
     setClient(c)
-    setChat(emptyChat())
+    clearChat(c)
     setOpen(false)
     const saved = recall().dir?.[c]
     if (view === 'projects' && saved && folders.includes(saved)) setDir(saved)
@@ -522,7 +518,7 @@ export default function Agents() {
   const switchView = (v: 'chats' | 'projects') => {
     if (v === view) return
     setView(v)
-    setChat(emptyChat())
+    clearChat()
     setOpen(false)
     if (v === 'projects') { const saved = recall().dir?.[client]; setDir(saved && folders.includes(saved) ? saved : folders[0] ?? '') }
   }
@@ -536,13 +532,20 @@ export default function Agents() {
   // The open folder's sessions, and in the projects view those of every unfolded project too.
   const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? expanded.filter((f) => folders.includes(f)) : [])])].filter(Boolean),
     [dir, view, expanded, folders])
-  const loadSessions = useCallback(async () => {
+  /** Every list shown, or only those of some folders (an event said something changed there). */
+  const loadSessions = useCallback(async (only?: string[]) => {
     if (!runner || !ready) { setByDir({}); return }
+    const dirs = only ? shown.filter((d) => only.includes(d)) : shown
+    if (!dirs.length) return
     try {
-      const lists = await Promise.all(shown.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
-      setByDir(Object.fromEntries(shown.map((d, i) => [d, lists[i]])))
+      const lists = await Promise.all(dirs.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
+      lists.forEach((l, i) => { if (Array.isArray(l)) for (const x of l) dirOf.current[x.id] = dirs[i] })
+      const fresh = Object.fromEntries(dirs.map((d, i) => [d, Array.isArray(lists[i]) ? lists[i] : []]))
+      setByDir((m) => (only ? { ...m, ...fresh } : fresh))
     } catch (e) { fail(e) }
   }, [runner, base, ready, shown, client])
+  const loadRef = useRef(loadSessions)
+  loadRef.current = loadSessions
   useEffect(() => { void loadSessions() }, [loadSessions])
 
   useEffect(() => {
@@ -558,9 +561,7 @@ export default function Agents() {
     }, () => setAgents([]))
     api<Models>(`${base}/models${where()}`).then((m) => {
       setModels(m)
-      const groups = modelGroups(m, client, hiddenRef.current)
-      const keep = saved.model?.[client]
-      setModel(!fresh.current && keep !== undefined && groups.some((g) => g.items.some((i) => i.value === keep)) ? keep : firstModel(groups))
+      setModel(fresh.current ? firstModel(modelGroups(m, client, hiddenRef.current)) : keepModel(m, client, saved.model?.[client], hiddenRef.current))
     }, () => setModels(null))
     api<Command[]>(`${base}/commands${where()}`).then((c) => setCommands(Array.isArray(c) ? c : []), () => setCommands([]))
   }, [runner, dir, base, ready, client, where])
@@ -576,12 +577,16 @@ export default function Agents() {
     return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again) }
   }, [runner, dir, base, ready, where])
 
+  const modeRef = useRef<{ session: string | null; mode: Mode }>({ session: null, mode: 'ask' })
+  modeRef.current = { session: chat.session, mode }
   const openSession = useCallback(async (id: string | null, show = true) => {
     if (id) fresh.current = false
+    landed.current = null
     setChat(emptyChat(id))
     setOpen(show)
     const s = sessions.find((x) => x.id === id)
-    setMode(s?.mode ?? 'ask')
+    // The session's own mode (the runner keeps it); the same session opened again keeps the one in use.
+    setMode(allowedMode(s?.mode ?? (id && id === modeRef.current.session ? modeRef.current.mode : 'ask')))
     if (!id) return
     try {
       const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
@@ -589,7 +594,7 @@ export default function Agents() {
       const used = client === 'opencode' ? lastModel(messages) : null   // the session goes on with the model it used last
       if (used && modelGroups(models, client, hiddenRef.current).some((g) => g.items.some((i) => i.value === used))) setModel(used)
     } catch (e) { fail(e) }
-  }, [base, where, sessions, client, models])
+  }, [base, where, sessions, client, models, allowedMode])
 
   // Coming back to the chat: the session that was open in this folder opens again.
   useEffect(() => {
@@ -612,21 +617,128 @@ export default function Agents() {
     if (folder === dir) { void openSession(id); return }
     restored.current.add(`${client}|${folder}`)
     pending.current = id
-    setChat(emptyChat())
+    clearChat()
     setDir(folder)
   }
 
+  /** The open session asked again without blanking it (the stream reconnected, or the runner says to): it is replaced
+   *  when the answer comes. */
+  const again = useRef<string | null>(null)   // asked again while busy: once more when that turn ends
+  const idles = useRef<Record<string, number>>({})   // turns ended per session, as the events said
+  const modeChanges = useRef(0)                        // modes chosen by the person in this visit
+  const refreshOpen = useCallback(async () => {
+    setLive({})
+    const id = chat.session
+    if (!id || !dir) { void loadSessions(); return }
+    const idled = idles.current[id] ?? 0
+    const changed = modeChanges.current
+    try {
+      const [messages, pending, listed] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`),
+        api<Permission[]>(`${base}/permissions${where()}`), api<Session[]>(`${base}/sessions${where()}`)])
+      // Whatever happened while the answer was on its way wins over it: a turn that ended, a mode just chosen.
+      const ended = (idles.current[id] ?? 0) !== idled
+      const chosen = modeChanges.current !== changed
+      const fixed = (l: Session[]) => l.map((x) => (x.id !== id ? x : {
+        ...x, ...(ended ? { status: 'idle' } : {}), ...(chosen ? { mode: modeRef.current.mode } : {}) }))
+      if (Array.isArray(listed)) setByDir((m) => ({ ...m, [dir]: fixed(listed) }))
+      if (ended) setLive((m) => ({ ...m, [id]: false }))
+      const s = Array.isArray(listed) ? listed.find((x) => x.id === id) : undefined
+      setChat((c) => {
+        if (c.session !== id) return c
+        // A refetch alone never makes the chat busy (the busy event does), and a turn ended meanwhile stays ended.
+        const busy = !ended && c.busy && (s ? s.status === 'busy' : true)
+        // Mid-reply the answer may be behind what streamed meanwhile: the newer of each message is kept.
+        const next = !Array.isArray(messages) ? c.messages : busy || c.busy ? mergeMessages(messages, c.messages) : messages
+        again.current = busy ? id : null
+        return { ...c, messages: next, busy, permissions: Array.isArray(pending) ? pending.filter((p) => p.sessionID === id) : c.permissions }
+      })
+      if (s?.mode && !chosen && modeRef.current.session === id) setMode(allowedMode(s.mode))   // only if that session is still the open one
+    } catch (e) { fail(e) }
+  }, [chat.session, dir, base, where, loadSessions, allowedMode])
+
+  const startLoading = () => {
+    setModelsLoading(true)
+    clearTimeout(loadingTimer.current)
+    loadingTimer.current = setTimeout(() => setModelsLoading(false), 60000)   // never stuck if "ready" is lost
+  }
+  const stopLoading = () => { clearTimeout(loadingTimer.current); setModelsLoading(false) }
+  useEffect(() => () => clearTimeout(loadingTimer.current), [])
+  /** The models again once the runner has them: the choice kept while it is still listed. */
+  const refetchModels = () => {
+    if (!runner || !dir || !ready) { stopLoading(); return }
+    api<Models>(`${base}/models${where()}`).then((m) => { setModels(m); setModel((cur) => keepModel(m, client, cur, hiddenRef.current)) }, () => {})
+      .finally(stopLoading)
+  }
+  // OpenCode restarting (after having been up): the chat waits for it the same way.
+  const serverSeen = useRef<Record<string, boolean>>({})
+  useEffect(() => {
+    if (!current || client !== 'opencode') return
+    if (current.server) { if (serverSeen.current[current.id]) stopLoading(); serverSeen.current[current.id] = true }
+    else if (serverSeen.current[current.id]) startLoading()
+  }, [current?.id, current?.server, client])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => stopLoading(), [runner, client])   // eslint-disable-line react-hooks/exhaustive-deps
+
   const refreshTimer = useRef<ReturnType<typeof setTimeout>>()
+  const queued = useRef(new Set<string>())
+  useEffect(() => () => clearTimeout(refreshTimer.current), [])
   useAgentStream((from, ev) => {
     if (from !== runner) return
     setChat((c) => applyEvent(c, ev))
-    if (ev.type.startsWith('session.')) {   // titles, new sessions and busy marks in the list, at most twice a second
-      clearTimeout(refreshTimer.current)
-      refreshTimer.current = setTimeout(() => void loadSessions(), 500)
+    if (!ev.type.startsWith('session.')) return
+    const p = ev.properties ?? {}
+    const id: string | undefined = p.sessionID ?? p.info?.id
+    if (id && typeof p.info?.directory === 'string') dirOf.current[id] = p.info.directory
+    if (id && (ev.type === 'session.idle' || ev.type === 'session.error')) idles.current[id] = (idles.current[id] ?? 0) + 1
+    if (ev.type === 'session.idle' && id && again.current === id) { again.current = null; void refreshOpen() }
+    if (id && (ev.type === 'session.status' || ev.type === 'session.idle' || ev.type === 'session.error')) {
+      const on = ev.type === 'session.status' && (p.status?.type === 'busy' || p.status?.type === 'retry')
+      setLive((m) => (m[id] === on ? m : { ...m, [id]: on }))
     }
-  }, setRunners, () => void openSession(chat.session), !!settings && !blocked)
+    if (ev.type === 'session.status' || ev.type === 'session.diff') return   // the busy mark comes from the event itself
+    // Titles and new sessions: only the folder concerned, at most every 1.5 s.
+    const folder = (id && dirOf.current[id]) || dir
+    queued.current.add(shown.includes(folder) ? folder : dir)
+    clearTimeout(refreshTimer.current)
+    refreshTimer.current = setTimeout(() => { const only = [...queued.current]; queued.current.clear(); void loadRef.current(only) }, 1500)
+  }, setRunners, () => void refreshOpen(), (e) => {
+    if (e.runner !== runner || e.client !== client) return
+    if (e.state === 'reloading') startLoading()
+    else refetchModels()
+  }, !!settings && !blocked)
 
-  useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }) }, [chat.messages, chat.permissions.length, chat.busy])
+  // Free scroll: new output is followed only while the person is at the end (within 80 px); otherwise a button jumps there.
+  // A session lands at its end, or where it was left earlier in this visit.
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el) return
+    const end = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    stick.current = end
+    setAway(!end)
+    if (chat.session && landed.current === chat.session) positions.current.set(chat.session, end ? -1 : el.scrollTop)
+  }
+  const jump = () => {
+    const el = scroller.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    stick.current = true
+    setAway(false)
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const id = chat.session
+    if (landed.current !== id) {
+      if (!chat.messages.length) { stick.current = true; setAway(false); return }   // still loading
+      landed.current = id
+      const saved = id ? positions.current.get(id) : undefined
+      if (saved !== undefined && saved >= 0) { el.scrollTop = saved; stick.current = false; setAway(true); return }
+      stick.current = true
+      setAway(false)
+    }
+    if (stick.current) el.scrollTop = el.scrollHeight
+  }, [chat.session, chat.messages, chat.permissions.length, chat.busy, open, wide])
+  const turns = useMemo(() => turnsOf(chat.messages), [chat.messages])
+  const isBusy = (s: Session) => (s.id in live ? live[s.id] : s.status === 'busy')
 
   // Autoswitch picks the account and model per request: after each turn, which one answered (Settings > Autoswitch).
   const [via, setVia] = useState<string | null>(null)
@@ -656,7 +768,7 @@ export default function Agents() {
     fresh.current = true
     if (folder !== dir) { restored.current.add(`${client}|${folder}`); setDir(folder); unfold(folder) }
     setChat(emptyChat(null))
-    setMode('ask')
+    setMode(startMode())
     setText('')
     setOpen(true)
     setModel(firstModel(modelGroups(models, client, hiddenRef.current)))
@@ -665,15 +777,16 @@ export default function Agents() {
   const known = useMemo(() => [...builtins(client), ...commands.filter((c) => !builtins(client).some((b) => b.name === c.name))], [client, commands])
 
   async function attach(files: File[]) {
-    try {
-      const read = await Promise.all(files.map(readFile))
-      setAttached((all) => {
-        const next = [...all, ...read].slice(0, 8)
-        if (next.reduce((n, f) => n + f.size, 0) > MAX_ATTACHED) { fail(new Error('The files of one message can be 6 MB in all.')); return all }
-        if (all.length + read.length > 8) fail(new Error('Up to 8 files per message.'))
-        return next
-      })
-    } catch (e) { fail(e) }
+    try { add(await Promise.all(files.map(readFile))) } catch (e) { fail(e) }
+  }
+  /** Files for the next message (also a long paste), within the limits of one message. */
+  function add(read: Attached[]) {
+    setAttached((all) => {
+      const next = [...all, ...read].slice(0, 8)
+      if (next.reduce((n, f) => n + f.size, 0) > MAX_ATTACHED) { fail(new Error('The files of one message can be 6 MB in all.')); return all }
+      if (all.length + read.length > 8) fail(new Error('Up to 8 files per message.'))
+      return next
+    })
   }
 
   /** Downloads a file of the open folder (or one attached in the chat) to this device. */
@@ -681,11 +794,20 @@ export default function Agents() {
     if (!runner || !dir) return
     void saveFile(`${base}/file?directory=${enc(dir)}&path=${enc(path)}`, path.split(/[\\/]/).pop() || 'file').catch(fail)
   }, [runner, dir, base])   // eslint-disable-line react-hooks/exhaustive-deps
+  /** A file of the open folder for the preview, sent as a harmless type (`inline=1`). */
+  const loadFile = useCallback((path: string) => request(`${base}/file?directory=${enc(dir)}&path=${enc(path)}&inline=1`).then((r) => r.blob()), [base, dir])
+  const downloadShown = () => {
+    if (!preview) return
+    if (preview.data) saveBlob(preview.data, preview.name)
+    else if (preview.path) download(preview.path)
+  }
 
   async function send() {
     const body = text.trim()
     const files = attached
-    if ((!body && !files.length) || !runner || !dir) return
+    if ((!body && !files.length) || !runner || !dir || modelsLoading) return
+    stick.current = true   // what is sent, and the reply, come into view
+    setAway(false)
     const input: ReturnType<typeof parseInput> = files.length ? { kind: 'text' } : parseInput(body, known, client)
     if (input.kind === 'command' && input.command.source === 'builtin' && input.command.name === 'new') { newSession(); return }
     try {
@@ -726,8 +848,12 @@ export default function Agents() {
   }
 
   async function changeMode(next: Mode) {
+    modeChanges.current += 1
     setMode(next)
+    remember((m) => ({ ...m, mode: { ...m.mode, [client]: next } }))
     if (!chat.session) return
+    const id = chat.session
+    setByDir((all) => Object.fromEntries(Object.entries(all).map(([d, l]) => [d, l.map((x) => (x.id === id ? { ...x, mode: next } : x))])))
     try { await api(`${base}/sessions/${chat.session}`, 'PATCH', { directory: dir, client, mode: next }) } catch (e) { fail(e) }
   }
 
@@ -736,15 +862,22 @@ export default function Agents() {
     if (!(await ask({ title: `Delete “${nameOf(s)}”?`, message: what, confirm: 'Delete', danger: true }))) return
     try {
       await api(`${base}/sessions/${s.id}?directory=${enc(s.directory || dir)}&client=${client}`, 'DELETE')
-      if (chat.session === s.id) { setChat(emptyChat()); setOpen(false) }
+      if (chat.session === s.id) { clearChat(); setOpen(false) }
       remember((m) => { const session = { ...m.session }; if (session[`${client}|${dir}`] === s.id) delete session[`${client}|${dir}`]; return { ...m, session } })
       await loadSessions()
     } catch (e) { fail(e) }
   }
 
   const restart = async () => {
-    if (!(await ask({ title: 'Restart OpenCode?', message: 'It reads your accounts, models and Store again. Turns that are running in this chat stop.', confirm: 'Restart' }))) return
-    api(`${base}/reload`, 'POST').then(() => setMessage('OpenCode is restarting. It reads your accounts, models and Store again.'), fail)
+    const name = CLIENT_LABEL[client]
+    if (!(await ask({ title: `Restart ${name}?`, message: 'It reads your accounts, models and Store again. Turns that are running in this chat stop.', confirm: 'Restart' }))) return
+    api(`${base}/reload`, 'POST', { client }).then(() => {
+      setMessage(`${name} is restarting. It reads your accounts, models and Store again.`)
+      // Its turns stop: nothing of this app shows as working any more (the lists say it again once they are in).
+      setChat((c) => ({ ...c, busy: false, permissions: client === 'claude' ? [] : c.permissions }))
+      setLive((m) => ({ ...m, ...Object.fromEntries(Object.values(byDir).flat().map((x) => [x.id, false])) }))
+      void loadSessions()
+    }, fail)
   }
   const stop = () => chat.session && api(`${base}/sessions/${chat.session}/abort`, 'POST', { directory: dir, client }).catch(fail)
   const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, client, reply: r })
@@ -753,7 +886,7 @@ export default function Agents() {
   const modelOptions = modelGroups(models, client, hiddenRef.current)
   const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
     ...agents.map((a) => ({ value: a.name, label: a.name, hint: a.description ? a.description.split(/[.\n]/)[0].slice(0, 80) : undefined }))] }]
-  const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, !settings?.from_remote || !!settings?.remote_bypass).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
+  const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, bypassOk).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
   const modelShown = modelOptions.flatMap((g) => g.items).find((i) => i.value === model)
   const hiddenKey = (settings?.hidden_providers ?? []).join('|')
   useEffect(() => {   // a provider just left out of the list: its model is not kept chosen
@@ -802,7 +935,7 @@ export default function Agents() {
       {view === 'chats' ? (
         <>
           {current && !chatsDir && <p className="muted text-xs">Update the runner for general chats: <code>och runner stop</code>, then <code>och runner start</code>.</p>}
-          <SessionList items={sessions} active={chat.session} label="Session list" onOpen={(id) => void openSession(id)} onDelete={(x) => void remove(x)}
+          <SessionList items={sessions} active={chat.session} label="Session list" onOpen={(id) => void openSession(id)} onDelete={(x) => void remove(x)} busy={isBusy}
             empty={ready && chatsDir ? 'No chats yet. Ask anything: it is not about a project.' : null} />
         </>
       ) : (
@@ -810,6 +943,7 @@ export default function Agents() {
           {folders.map((f) => {
             const unfolded = expanded.includes(f)
             const name = short(f).split(/[\\/]/).filter(Boolean).pop() || f
+            const working = (byDir[f] ?? []).some(isBusy) || Object.entries(live).some(([id, on]) => on && dirOf.current[id] === f)
             return (
               <li key={f} className={f === dir ? 'here' : ''}>
                 <div className="chat-project">
@@ -817,12 +951,13 @@ export default function Agents() {
                     <Icon name={unfolded ? 'down' : 'right'} size={12} />
                     <Icon name="folder" size={13} style={{ opacity: 0.7, flex: 'none' }} />
                     <span className="truncate">{name}</span>
+                    {working && <span className="dot-live" aria-label="working" />}
                   </button>
                   <button className="chat-project-new" aria-label={`New session in ${name}`} title="New session" disabled={!ready} onClick={() => newSession(f)}><Icon name="plus" size={13} /></button>
                 </div>
                 {unfolded && (
                   <SessionList items={byDir[f] ?? []} active={chat.session} label={f === dir ? 'Session list' : `Sessions of ${name}`}
-                    onOpen={(id) => openIn(f, id)} onDelete={(x) => void remove(x)} empty={ready && byDir[f] ? 'No sessions yet.' : null} />
+                    onOpen={(id) => openIn(f, id)} onDelete={(x) => void remove(x)} busy={isBusy} empty={ready && byDir[f] ? 'No sessions yet.' : null} />
                 )}
               </li>
             )
@@ -830,15 +965,15 @@ export default function Agents() {
           {!folders.length && <li className="muted px-2 text-xs">No project folders yet: add one in Access (the gear).</li>}
         </ul>
       )}
-      {current && client === 'opencode' && (
-        <button className="btn btn-ghost btn-sm justify-start" onClick={() => void restart()} disabled={!current.server}
-          title="Restart this computer's OpenCode so it reads new accounts, models or Store items"><Icon name="refresh" size={12} />Restart OpenCode</button>
+      {current && (client === 'opencode' || hasClaude) && (
+        <button className="btn btn-ghost btn-sm justify-start" onClick={() => void restart()} disabled={client === 'opencode' && !current.server}
+          title={`Restart this computer's ${CLIENT_LABEL[client]} so it reads new accounts, models or Store items`}><Icon name="refresh" size={12} />Restart {CLIENT_LABEL[client]}</button>
       )}
     </aside>
   )
 
   const thread = (
-    <FileLinks.Provider value={runner && dir ? download : null}>
+    <ChatFiles.Provider value={runner && dir ? setPreview : null}>
     <section className="chat-main card" aria-label="Chat">
       <header className="chat-head">
         {!wide && <button className="icon-btn h-9 w-9" aria-label="Back to sessions" onClick={() => setOpen(false)}><Icon name="back" size={16} /></button>}
@@ -848,9 +983,10 @@ export default function Agents() {
           <div className="muted mono truncate text-[11px]">{CLIENT_LABEL[client]} · {view === 'chats' ? 'General chat' : short(dir)}</div>
         </div>
       </header>
-      <div className="chat-scroll" aria-live="polite">
+      <div className="chat-scroll-wrap">
+      <div className="chat-scroll" ref={scroller} onScroll={onScroll} aria-live="polite">
         <div className="chat-column">
-          {chat.messages.map((m) => <MessageView key={m.info.id} message={m} />)}
+          {turns.map((t, i) => <TurnView key={t.key} turn={t} live={chat.busy && !t.user && i === turns.length - 1} />)}
           {chat.permissions.map((p) => <PermissionCard key={p.id} permission={p} remote={settings.from_remote} onReply={(r) => void reply(p, r)} />)}
           {chat.error && <div role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{chat.error}</div>}
           {chat.busy && <div className="muted flex items-center gap-2 text-xs"><span className="dot-live" />Working…</div>}
@@ -860,12 +996,16 @@ export default function Agents() {
               <p>{chat.session ? 'Continue this session.' : view === 'chats' ? `Start a new ${CLIENT_LABEL[client]} chat. Ask anything.` : `Start a new ${CLIENT_LABEL[client]} session in ${short(dir) || 'this folder'}.`}</p>
             </div>
           )}
-          <div ref={bottom} />
         </div>
       </div>
-      <div className="chat-column chat-bottom">
-        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir} commands={known}
+      {away && (
+        <button type="button" className="chat-jump" onClick={jump}><Icon name="down" size={14} />Jump to latest</button>
+      )}
+      </div>
+      <div className="chat-column chat-bottom" aria-busy={modelsLoading}>
+        <Composer value={text} onChange={setText} onSend={() => void send()} onStop={() => void stop()} busy={chat.busy} disabled={!ready || !dir || modelsLoading} commands={known}
           attached={attached} onAttach={(f) => void attach(f)} onDetach={(i) => setAttached((all) => all.filter((_, n) => n !== i))}
+          onPasteText={(t) => add([pastedFile(t, ++pastes.current)])}
           note={autoswitch && via ? <span title="The account and model Autoswitch used for the last answer">Answered via {via}</span> : undefined}>
           {view === 'projects' && <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />}
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
@@ -874,9 +1014,14 @@ export default function Agents() {
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
         </Composer>
+        {/* Over the message box only: the thread, permission cards, Stop and the back button stay usable. */}
+        {modelsLoading && (
+          <div className="chat-overlay" role="status"><Icon name="refresh" size={16} className="spin" /><span>Loading models…</span></div>
+        )}
       </div>
     </section>
-    </FileLinks.Provider>
+    {preview && <FilePreview file={preview} load={loadFile} onDownload={downloadShown} onClose={closePreview} />}
+    </ChatFiles.Provider>
   )
 
   return (

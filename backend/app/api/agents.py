@@ -16,6 +16,7 @@ from fastapi import Path as PathParam
 from fastapi import Query
 from sqlalchemy import select
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -33,7 +34,7 @@ from app.services.autoswitch import AUTOSWITCH_ID as AUTOSWITCH, AUTOSWITCH_IDS,
 
 logger = logging.getLogger("och.agents")
 HELLO_TIMEOUT_S = 5.0
-RECHECK_S = 5.0
+RECHECK_S = 15.0
 SESSION_ID = r"^ses_[A-Za-z0-9]{1,64}$"
 OWN = "own:"
 OWN_NAME = r"[a-z][a-z0-9.\[\]-]{1,60}"
@@ -174,6 +175,11 @@ def _session_id(client: str, session: str) -> str:
     return session
 
 
+def _no_bypass(request: Request, cfg: dict) -> bool:
+    """Through Remote without bypass allowed: a session's stored bypass must not run (the runner keeps modes)."""
+    return is_remote(request) and not cfg.get("remote_bypass")
+
+
 def _mode(request: Request, cfg: dict, mode: str | None) -> str | None:
     """Accept edits and plan are fine anywhere. Bypass through Remote only when the person allowed it on the computer."""
     if mode == "bypass" and is_remote(request) and not cfg.get("remote_bypass"):
@@ -184,7 +190,10 @@ def _mode(request: Request, cfg: dict, mode: str | None) -> str | None:
 @router.get("/{runner}/sessions")
 async def list_sessions(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                         runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    return await _call(request, runner, "sessions", {"directory": _folder(cfg, directory, request, runner), "client": client})
+    data = await _call(request, runner, "sessions", {"directory": _folder(cfg, directory, request, runner), "client": client})
+    if _no_bypass(request, cfg) and isinstance(data, list):   # never offer a mode that cannot be used from here
+        data = [{**s, "mode": "ask"} if isinstance(s, dict) and s.get("mode") == "bypass" else s for s in data]
+    return data
 
 
 @router.get("/{runner}/sessions/{session}/messages")
@@ -296,6 +305,8 @@ def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, se
         args["agent"] = body.agent
     if getattr(body, "mode", None):
         args["mode"] = _mode(request, cfg, body.mode)
+    if _no_bypass(request, cfg):   # Remote without bypass allowed: the turn runs as ask; a mode it sends is stored
+        args["no_bypass"] = True
     if body.client == "claude":
         args["claude_model"] = _claude_model(db, settings, body.model, request)
     elif body.provider and body.model:
@@ -405,15 +416,16 @@ async def models(request: Request, directory: str, client: str = Query("opencode
         if settings.auto_switch_free:
             groups.append({"id": sections.AUTOSWITCH.provider_id, "name": sections.AUTOSWITCH.name,
                            "models": [{"id": AUTOSWITCH, "name": AUTOSWITCH_NAME}]})
-        own = [{"id": "", "name": "Default (your Claude Code setting)"}, *({"id": f, "name": f"{f.title()} (latest)"} for f in ("opus", "sonnet", "haiku"))]
+        # No "Default" entry: the chat picks the first model of this group when none is chosen.
+        own = [{"id": f, "name": f"{f.title()} (latest)"} for f in ("opus", "sonnet", "haiku")]
         try:   # what the person's plan has answered with, read by the runner from their own Claude Code sessions
             found = (await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner), "client": "claude"})).get("own")
             if isinstance(found, list) and found:
-                own = [m for m in found if isinstance(m, dict) and isinstance(m.get("id"), str) and (m["id"] == "" or re.fullmatch(OWN_NAME, m["id"]))]
+                own = [m for m in found if isinstance(m, dict) and isinstance(m.get("id"), str) and re.fullmatch(OWN_NAME, m["id"])] or own
         except HTTPException:
             pass
         groups.append({"id": "claude", "name": "Your Claude account",
-                       "models": [{"id": f"{OWN}{m['id']}" if m["id"] else "", "name": str(m.get("name") or m["id"])[:80]} for m in own]})
+                       "models": [{"id": f"{OWN}{m['id']}", "name": str(m.get("name") or m["id"])[:80]} for m in own]})
         found = hub(request).runners.get(runner)
         # The person's own OpenCode providers (Qwen, DeepSeek… of their config), bridged by this app for Claude Code.
         oc_groups = [{"id": p["id"], "name": p["name"], "models": [{"id": f"oc:{p['slug']}/{m['id']}", "name": m["name"]} for m in p["models"]]}
@@ -429,10 +441,25 @@ async def models(request: Request, directory: str, client: str = Query("opencode
     return await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
 
 
+# Shown in the page (inline=1) with its own type, except anything a browser could run or lay out as a page of its own
+# (HTML, SVG, XML, scripts, any other text type): that is shown as plain text.
+INLINE_TEXT = ("text/plain", "text/markdown", "text/csv", "text/tab-separated-values")
+INLINE_UNSAFE = re.compile(r"html|xml|svg|script|ecmascript|x-sh|x-csh|php|wasm")
+INLINE_CSP = "sandbox; default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'"
+
+
+def inline_type(mime: str) -> str:
+    """The content type a file is shown with in the page: its own when it is safe, else plain text."""
+    if not re.fullmatch(r"[a-z]+/[a-z0-9.+-]{1,100}", mime) or INLINE_UNSAFE.search(mime) or (mime.startswith("text/") and mime not in INLINE_TEXT):
+        return "text/plain; charset=utf-8"
+    return mime
+
+
 @router.get("/{runner}/file")
 async def download(request: Request, directory: str, path: str = Query(min_length=1, max_length=4096),
-                   runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    """A file of an allowed folder (or one attached in the chat), sent in pieces read by the runner."""
+                   inline: bool = False, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
+    """A file of an allowed folder (or one attached in the chat), sent in pieces read by the runner. `inline=1` is for the
+    chat's preview: shown, not saved, sandboxed, and never as a page that could run."""
     folder = _folder(cfg, directory, request, runner)
     first = await _call(request, runner, "file", {"directory": folder, "path": path, "offset": 0})
     name = str(first.get("name") or "file")
@@ -448,9 +475,13 @@ async def download(request: Request, directory: str, path: str = Query(min_lengt
             piece = await _call(request, runner, "file", {"directory": folder, "path": path, "offset": int(piece["offset"]) + len(data)})
 
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]', "_", name)[:120] or "file"
-    return StreamingResponse(pieces(), media_type=str(first.get("mime") or "application/octet-stream"), headers={
-        "content-disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
-        "content-length": str(int(first.get("size") or 0)), "x-content-type-options": "nosniff", "cache-control": "no-store"})
+    mime = str(first.get("mime") or "application/octet-stream").lower()
+    headers = {"content-disposition": f"{'inline' if inline else 'attachment'}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
+               "content-length": str(int(first.get("size") or 0)), "x-content-type-options": "nosniff", "cache-control": "no-store"}
+    if inline:
+        headers["content-security-policy"] = INLINE_CSP
+        mime = inline_type(mime)
+    return StreamingResponse(pieces(), media_type=mime, headers=headers)
 
 
 @router.get("/{runner}/permissions")
@@ -474,10 +505,15 @@ async def reply(body: Reply, request: Request, runner: str = PathParam(pattern=R
     return {"ok": True}
 
 
+class Restart(BaseModel):
+    client: str = Field("opencode", pattern=CLIENT)
+
+
 @router.post("/{runner}/reload")
-async def reload(request: Request, runner: str = PathParam(pattern=RUNNER_ID), _: dict = Depends(access)):
-    """Restarts the runner's OpenCode server, which reads its config only when it starts."""
-    await _call(request, runner, "reload", {})
+async def reload(request: Request, body: Restart | None = None, runner: str = PathParam(pattern=RUNNER_ID), _: dict = Depends(access)):
+    """Restarts the runner's OpenCode server, which reads its config only when it starts, or (client "claude") ends its
+    Claude Code processes: a turn running ends in the chat, and the next message resumes the session."""
+    await _call(request, runner, "reload", {"client": (body or Restart()).client})
     return {"ok": True}
 
 
@@ -488,19 +524,23 @@ async def stream(request: Request, _: dict = Depends(access)):
 
     checked = {"at": time.monotonic(), "ok": True}
 
-    def allowed() -> bool:
-        # Called for every event: the session and the Remote switch are read again every few seconds only.
-        if time.monotonic() - checked["at"] < RECHECK_S:
-            return checked["ok"]
-        checked["at"] = time.monotonic()
+    def check() -> bool:
         ok = not cookie or sessions.user_for_token(cookie, remote) is not None
         if ok and remote:   # turning Remote agents off also closes the streams already open
             with session_scope() as s:
                 ok = rn.load(s)["remote"]
-        checked["ok"] = ok
         return ok
+
+    async def allowed() -> bool:
+        # Called for every event: the session and the Remote switch are read again every 15 s only, off the event loop
+        # (a database read there would hold every other request and stream).
+        if time.monotonic() - checked["at"] < RECHECK_S:
+            return checked["ok"]
+        checked["at"] = time.monotonic()
+        checked["ok"] = await run_in_threadpool(check)
+        return checked["ok"]
     return StreamingResponse(hub(request).stream(still_allowed=allowed), media_type="text/event-stream",
-                             headers={"x-accel-buffering": "no", "cache-control": "no-store"})
+                             headers={"x-accel-buffering": "no", "cache-control": "no-store, no-transform"})
 
 
 # ------------------------------------------------------------------ runner socket

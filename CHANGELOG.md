@@ -2,6 +2,22 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.27.0 - The chat works like Claude Code Desktop, for OpenCode and Claude Code alike
+
+- **Fixed**: accept-edits and bypass no longer ask for every permission. The mode is kept per session (also after reloading the page, reopening it or restarting the runner), and it covers OpenCode's subagents too. Through Remote, bypass only applies when Remote bypass is on.
+- **New**: Restart Claude Code, next to Restart OpenCode. Turns cut by a restart end cleanly instead of staying "Working…".
+- **New**: when models or accounts change, OpenCode and Claude Code reload them by themselves; meanwhile the message box shows "Loading models…".
+- The inherited Claude models list only the real models: no "Default" entry.
+- **Conversation**:
+  - Free scroll: new text no longer drags you to the bottom; "Jump to latest" brings you back.
+  - The agent's actions fold into one row per step ("Ran 5 actions"), and Claude Code's internal messages are hidden.
+  - Copy buttons on your messages, on the answers and on every code block; code is coloured like in an editor.
+  - Long pasted text becomes an attachment ("Pasted text · 90 lines") you can open or remove.
+- **Files**: only files the agent wrote or that were shared in the chat have a chip, and it opens a preview (images, PDF, text, Markdown, code) with a Download button. Mentioning a file name no longer offers a download.
+- **Faster, also through Remote**: text arrives in small batches, the page no longer reloads every session list every 15 seconds, and a reconnect picks up the open conversation without emptying it.
+- The green dot of a working session is no longer cut off, and also shows on a folded folder.
+- Needs the runner restarted once (`och start` does it).
+
 ## 0.26.1 - The same plan card on Overview and Usage, and moving stripes on every usage bar
 
 - The Claude Code and Codex cards look the same on the Overview and on Usage: both windows side by side, with the share used and left, when each resets, and where and when it was read.

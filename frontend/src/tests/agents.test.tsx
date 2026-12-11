@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { blocks } from '../components/markdown'
-import Agents, { allowedFolder, Composer, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
-import { applyEvent, builtins, emptyChat, lastModel, matchCommands, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
+import { highlight, langOf } from '../components/chatHighlight'
+import { actionsLabel, ChatFiles, itemsOf, TurnView, turnsOf } from '../components/chatThread'
+import { blocks, Markdown } from '../components/markdown'
+import Agents, { allowedFolder, Composer, keepModel, longPaste, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
+import { applyEvent, builtins, emptyChat, lastModel, matchCommands, mergeMessages, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
 import { answer } from './answer'
 
 const S = 'ses_one'
@@ -298,16 +300,21 @@ describe('Chat page', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove shot.png' })).toBeNull())
   })
 
-  it('files the agent wrote or names can be downloaded to this device', async () => {
+  it('a file the agent wrote opens in a preview with Download; file names in the text get no button', async () => {
     const made: string[] = []
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { made.push(this.download) })
     render(<Agents />)
     fireEvent.click(await screen.findByText('Fix the build'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Download notes.md' }))
-    await waitFor(() => expect(calls.some((c) => c.path.includes('/file?') && c.path.includes(encodeURIComponent('/home/me/code/notes.md')))).toBe(true))
-    fireEvent.click(screen.getByRole('button', { name: 'Download docs/report.pdf' }))
-    await waitFor(() => expect(made).toContain('report.pdf'))
+    await screen.findByText('docs/report.pdf')
+    expect(screen.queryByRole('button', { name: /report\.pdf/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open notes.md' }))
+    const preview = await screen.findByRole('dialog', { name: 'Preview of notes.md' })
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/file?') && c.path.includes(encodeURIComponent('/home/me/code/notes.md')) && c.path.endsWith('&inline=1'))).toBe(true))
+    expect(await within(preview).findByText('PDFDATA')).toBeTruthy()   // named .md: shown as Markdown, whatever the type   // a .md file: shown as Markdown
+    fireEvent.click(within(preview).getByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(made).toContain('report.pdf'))   // the name the server gives
+    expect(calls.filter((c) => c.path.includes('/file?')).at(-1)!.path.includes('inline')).toBe(false)
     click.mockRestore()
   })
 
@@ -369,5 +376,356 @@ describe('Chat page', () => {
     expect(screen.queryByText('Always allow')).toBeTruthy()
     rerender(<PermissionCard permission={p} remote onReply={() => {}} />)
     expect(screen.queryByText('Always allow')).toBeNull()
+  })
+})
+
+/** A stand-in for the browser's EventSource: tests send the stream's events by hand. */
+class FakeSource {
+  static last: FakeSource | null = null
+  listeners: Record<string, ((e: MessageEvent) => void)[]> = {}
+  onerror: (() => void) | null = null
+  onopen: (() => void) | null = null
+  constructor() { FakeSource.last = this }
+  addEventListener(type: string, f: (e: MessageEvent) => void) { (this.listeners[type] ??= []).push(f) }
+  close() {}
+  emit(type: string, data: unknown = {}) { act(() => { this.listeners[type]?.forEach((f) => f({ data: JSON.stringify(data) } as MessageEvent)) }) }
+}
+const part = (id: string, text: string) => ({ runner: '0123abcd', event: ev('message.part.updated', { part: { id, messageID: 'msg_a', sessionID: S, type: 'text', text } }) })
+
+describe('chat thread', () => {
+  const msg = (id: string, parts: any[]) => ({ info: { id, sessionID: S, role: 'assistant' as const }, parts })
+  const tool = (id: string, status: string, command: string) => ({ id, messageID: 'm', type: 'tool', tool: 'bash', state: { status, input: { command } } })
+
+  it('groups the tool calls and thinking of a turn into one row, texts stay visible', () => {
+    const messages = [
+      msg('m1', [{ id: 's', messageID: 'm1', type: 'step-start' }, tool('t1', 'completed', 'ls'), { id: 'r', messageID: 'm1', type: 'reasoning', text: 'hmm' }]),
+      msg('m2', [tool('t2', 'completed', 'npm test'), { id: 'x', messageID: 'm2', type: 'text', text: 'All **green**' }]),
+    ]
+    const turns = turnsOf(messages)
+    expect(turns).toHaveLength(1)
+    const items = itemsOf(messages)
+    expect(items.map((i) => i.kind)).toEqual(['actions', 'text'])
+    expect(items[0].kind === 'actions' && items[0].parts.map((p) => p.id)).toEqual(['t1', 'r', 't2'])
+    expect(actionsLabel((items[0] as any).parts, false)).toMatchObject({ label: 'Ran 2 actions', latest: null })
+    const unfinished = [tool('a', 'completed', 'ls'), tool('b', 'running', 'npm run build')]
+    expect(actionsLabel(unfinished, true)).toMatchObject({ label: 'Working… 2 actions', latest: 'bash · npm run build' })
+    expect(actionsLabel(unfinished, false)).toMatchObject({ label: 'Ran 2 actions', latest: null, working: false })   // its turn is over
+    render(<TurnView turn={turns[0]} live={false} />)
+    expect(screen.getByText('green')).toBeTruthy()
+    expect(screen.queryByText('bash · npm test')).toBeNull()   // folded
+    const group = screen.getByText('Ran 2 actions').closest('details')!
+    group.open = true
+    fireEvent(group, new Event('toggle'))
+    expect(screen.getByText('bash · npm test')).toBeTruthy()   // each call, still foldable
+    expect(screen.getByText('Thinking')).toBeTruthy()
+  })
+
+  it('copies a reply as Markdown and a code block as it is', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy reply' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Earlier **answer**, see `docs/report.pdf`'))
+    cleanup()
+    render(<Markdown text={'Run:\n```ts\nconst a = 1\n  return a\n```'} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('const a = 1\n  return a'))
+    expect(await screen.findByText('Copied')).toBeTruthy()
+  })
+
+  it('colours a TypeScript snippet without changing its text', () => {
+    const code = 'const total: number = add(1, "a") // sum\nif (ok) return null'
+    const tokens = highlight(code, 'ts')
+    expect(tokens.map((t) => t[1]).join('')).toBe(code)
+    expect(tokens).toEqual(expect.arrayContaining([['kw', 'const'], ['fn', 'add'], ['num', '1'], ['str', '"a"'], ['com', '// sum'], ['lit', 'null']]))
+    expect(highlight('plain', 'klingon')).toEqual([[null, 'plain']])
+  })
+})
+
+describe('chat page, live', () => {
+  it('follows new output only at the end, with a button to jump there', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const el = document.querySelector('.chat-scroll') as HTMLElement
+    let top = 0
+    let height = 1000
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 200 })
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v } })
+    top = 100
+    fireEvent.scroll(el)   // the person scrolled up to read
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeTruthy()
+    height = 1400
+    FakeSource.last!.emit('event', part('p9', 'More'))
+    expect(await screen.findByText('More')).toBeTruthy()
+    expect(top).toBe(100)   // stays where it was
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }))
+    expect(top).toBe(1400)
+    fireEvent.scroll(el)
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull()
+    height = 1800
+    FakeSource.last!.emit('event', part('p10', 'Even more'))
+    await screen.findByText('Even more')
+    expect(top).toBe(1800)   // at the end: it follows
+    top = 100
+    fireEvent.scroll(el)
+    height = 2000
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'next' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(top).toBe(2000))   // sending brings the end into view
+  })
+
+  it('a long paste becomes a text file of the message', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const long = Array.from({ length: 80 }, (_, i) => `line ${i} ünïcode`).join('\n')
+    expect(longPaste(long)).toBe(true)
+    expect(longPaste('short')).toBe(false)
+    fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { files: [], getData: () => long } })
+    const chip = await screen.findByRole('button', { name: 'View pasted text' })
+    expect(chip.textContent).toContain('Pasted text · 80 lines')
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('')
+    fireEvent.click(chip)
+    expect(await screen.findByRole('dialog', { name: 'Pasted text' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/prompt'))).toBe(true))
+    const f = calls.find((c) => c.path.endsWith('/prompt'))!.body.files[0]
+    expect([f.name, f.mime]).toEqual(['pasted-1.txt', 'text/plain'])
+    expect(new TextDecoder().decode(Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)))).toBe(long)
+  })
+
+  it('waits for the models while the runner reloads them, then asks for them again', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const asked = () => calls.filter((c) => c.path.includes('/models?')).length
+    const before = asked()
+    FakeSource.last!.emit('models', { runner: 'other', client: 'opencode', state: 'reloading' })
+    expect(screen.queryByText('Loading models…')).toBeNull()
+    FakeSource.last!.emit('models', { runner: '0123abcd', client: 'opencode', state: 'reloading' })
+    expect(screen.getByText('Loading models…')).toBeTruthy()
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).disabled).toBe(true)
+    FakeSource.last!.emit('models', { runner: '0123abcd', client: 'opencode', state: 'ready' })
+    await waitFor(() => expect(screen.queryByText('Loading models…')).toBeNull())
+    expect(asked()).toBe(before + 1)
+    expect(screen.getByLabelText('Model').textContent).toContain('Autoswitch')   // the choice kept
+  })
+
+  it('reopening a session keeps its own permission mode; a new one starts with the last chosen', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    sessions = [{ ...sessions[0], mode: 'acceptEdits' } as any]
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const mode = () => screen.getByRole('button', { name: 'Permissions' }).textContent
+    expect(mode()).toContain('Accept edits')
+    FakeSource.last!.emit('reload')   // asked again, never reset to ask
+    await waitFor(() => expect(calls.filter((c) => c.path.includes('/messages')).length).toBe(2))
+    expect(screen.getByText('answer')).toBeTruthy()
+    expect(mode()).toContain('Accept edits')
+    fireEvent.click(screen.getByRole('button', { name: 'Permissions' }))
+    fireEvent.click(await screen.findByText('Bypass permissions'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body.mode === 'bypass')).toBe(true))
+    fireEvent.click(within(screen.getByLabelText('Session list')).getByText('Fix the build'))   // opened again: the list knows its new mode
+    await waitFor(() => expect(mode()).toContain('Bypass'))
+    fireEvent.click(screen.getByRole('button', { name: 'New session in code' }))
+    expect(mode()).toContain('Bypass')
+  })
+
+  it('restarts Claude Code too, after asking', async () => {
+    render(<Agents />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Claude Code' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Restart Claude Code/ }))
+    await answer(true, /Restart Claude Code\?/)
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/reload' && c.body?.client === 'claude')).toBe(true))
+  })
+
+  it('a model of your own Claude plan that is gone becomes the first one of your plan', () => {
+    const models = { default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] },
+      { id: 'claude', name: 'Your Claude account', models: [{ id: 'own:opus', name: 'Opus (latest)' }, { id: 'own:sonnet', name: 'Sonnet (latest)' }] }] }
+    expect(keepModel(models, 'claude', '')).toBe('own:opus')
+    expect(keepModel(models, 'claude', 'own:claude-gone-1')).toBe('own:opus')
+    expect(keepModel(models, 'claude', 'own:sonnet')).toBe('own:sonnet')
+    expect(keepModel(models, 'claude', 'och-gone')).toBe('och-autoswitch')
+  })
+})
+
+describe('review fixes', () => {
+  const msg = (id: string, role: 'user' | 'assistant', parts: any[], created = 1) => ({ info: { id, sessionID: S, role, time: { created } }, parts })
+
+  it('a call left unfinished in a finished turn shows as stopped, not spinning', () => {
+    const turn = turnsOf([msg('m1', 'assistant', [{ id: 't', messageID: 'm1', type: 'tool', tool: 'bash', state: { status: 'running', input: { command: 'sleep 9' } } }])])[0]
+    render(<TurnView turn={turn} live={false} />)
+    const group = screen.getByText('Ran 1 action').closest('details')!
+    expect(group.querySelector('.spin')).toBeNull()
+    group.open = true
+    fireEvent(group, new Event('toggle'))
+    expect(screen.getByText('stopped')).toBeTruthy()
+    expect(document.querySelector('.spin')).toBeNull()
+  })
+
+  it('a file the chat cannot reach is only a name, never a dead button', () => {
+    const turn = turnsOf([msg('u', 'user', [{ id: 'f', messageID: 'u', type: 'file', filename: 'brief.docx', mime: 'application/msword' }])])[0]
+    render(<ChatFiles.Provider value={() => {}}><TurnView turn={turn} live={false} /></ChatFiles.Provider>)
+    expect(screen.getByText('brief.docx')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /brief\.docx/ })).toBeNull()
+  })
+
+  it('the highlighter stays fast on hostile input and knows no language named like an object key', () => {
+    for (const [code, lang] of [['a'.repeat(59_000), 'html'], ['a'.repeat(59_000), 'css'], ['['.repeat(59_000), 'md'], ['**'.repeat(29_000), 'md'],
+      ['`'.repeat(59_000), 'md'], ['x='.repeat(29_000), 'html'], ['a:'.repeat(29_000), 'css'], ['"'.repeat(59_000), 'json'], ['/*'.repeat(29_000), 'ts']]) {
+      const t = performance.now()
+      const tokens = highlight(code, lang)
+      expect(performance.now() - t, `${lang} ${code.slice(0, 4)}`).toBeLessThan(200)
+      expect(tokens.map((x) => x[1]).join('')).toBe(code)
+    }
+    expect(langOf('constructor')).toBe('')
+    expect(langOf('__proto__')).toBe('')
+    expect(highlight('x', 'constructor')).toEqual([[null, 'x']])
+    expect(highlight('/* one\ntwo */ x', 'ts')[0]).toEqual(['com', '/* one\ntwo */'])   // a comment over several lines
+  })
+
+  it('asked again mid-reply, keeps what streamed and the message being written', () => {
+    const fetched = [msg('u', 'user', [{ id: 'a', messageID: 'u', type: 'text', text: 'hi' }], 1), msg('r', 'assistant', [{ id: 'b', messageID: 'r', type: 'text', text: 'Hel' }], 2)]
+    const shown = [msg('u', 'user', [{ id: 'a', messageID: 'u', type: 'text', text: 'hi' }], 1), msg('r', 'assistant', [{ id: 'b', messageID: 'r', type: 'text', text: 'Hello wor' }], 2),
+      msg('r2', 'assistant', [{ id: 'c', messageID: 'r2', type: 'text', text: 'more' }], 3)]
+    const merged = mergeMessages(fetched, shown)
+    expect(merged.map((m) => m.info.id)).toEqual(['u', 'r', 'r2'])
+    expect(merged[1]).toBe(shown[1])   // further on screen
+    expect(merged[0]).toBe(fetched[0])
+  })
+
+  it('a reconnect mid-reply does not drop the message being written, and asks again when the turn ends', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const src = FakeSource.last!
+    src.emit('event', { runner: '0123abcd', event: ev('session.status', { sessionID: S, status: { type: 'busy' } }) })
+    src.emit('event', { runner: '0123abcd', event: ev('message.updated', { info: { id: 'msg_b', sessionID: S, role: 'assistant', time: { created: 5 } } }) })
+    src.emit('event', { runner: '0123abcd', event: ev('message.part.updated', { part: { id: 'pb', messageID: 'msg_b', sessionID: S, type: 'text', text: 'Half a reply' } }) })
+    sessions = [{ ...sessions[0], status: 'busy' }]
+    const asked = () => calls.filter((c) => c.path.includes('/messages')).length
+    act(() => { src.onerror?.(); src.onopen?.() })
+    await waitFor(() => expect(asked()).toBe(2))
+    await waitFor(() => expect(calls.filter((c) => c.path.includes('/sessions?')).length).toBeGreaterThan(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByText('Half a reply')).toBeTruthy()
+    expect(screen.getByText('answer')).toBeTruthy()
+    sessions = [{ ...sessions[0], status: 'idle' }]
+    src.emit('event', { runner: '0123abcd', event: ev('session.idle', { sessionID: S }) })
+    await waitFor(() => expect(asked()).toBe(3))
+  })
+
+  it('the mode of a session does not go on to another app or a new session, nor bypass through Remote without its switch', async () => {
+    sessions = [{ ...sessions[0], mode: 'acceptEdits' } as any]
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const mode = () => screen.getByRole('button', { name: 'Permissions' }).textContent
+    expect(mode()).toContain('Accept edits')
+    fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'OpenCode' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New session in code' }))
+    expect(mode()).toContain('Ask')
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello there' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/prompt'))).toBe(true))
+    expect(calls.find((c) => c.path.endsWith('/prompt'))!.body.mode).toBe('ask')
+    cleanup()
+    settings = { ...settings, from_remote: true, remote: true, remote_bypass: false }
+    sessions = [{ ...sessions[0], mode: 'bypass' } as any]
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    expect(mode()).toContain('Ask')
+  })
+
+  it('while models load only the message box waits; restarting clears the working marks', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const src = FakeSource.last!
+    src.emit('event', { runner: '0123abcd', event: ev('session.status', { sessionID: S, status: { type: 'busy' } }) })
+    expect(screen.getByLabelText('Stop')).toBeTruthy()
+    src.emit('models', { runner: '0123abcd', client: 'opencode', state: 'reloading' })
+    expect(screen.getByText('Loading models…').closest('.chat-bottom')).toBeTruthy()   // not over the thread
+    fireEvent.click(screen.getByText('Allow once'))   // permission cards still answer
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/permissions/per_9'))).toBe(true))
+    expect(within(screen.getByLabelText('Session list')).getByLabelText('working')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Restart OpenCode/ }))
+    await answer(true)
+    await waitFor(() => expect(screen.queryByLabelText('Stop')).toBeNull())
+    expect(screen.queryByText('Working…')).toBeNull()
+    expect(within(screen.getByLabelText('Session list')).queryByLabelText('working')).toBeNull()
+  })
+})
+
+describe('second review fixes', () => {
+  const msg = (id: string, role: 'user' | 'assistant', parts: any[], created = 1) => ({ info: { id, sessionID: S, role, time: { created } }, parts })
+  const text = (id: string, t: string) => ({ id: `${id}-0`, messageID: id, type: 'text', text: t })
+
+  it('a reply read again does not double the message the person sent live under another id', () => {
+    const fetched = [msg('uuid-1', 'user', [text('uuid-1', 'run the tests')], 1), msg('uuid-2', 'user', [{ id: 'f', messageID: 'uuid-2', type: 'file', filename: 'image' }], 3)]
+    const shown = [msg('user-111', 'user', [text('user-111', 'run the tests ')], 1), msg('msg_a', 'assistant', [text('msg_a', 'Running…')], 2),
+      msg('user-222', 'user', [{ id: 'g', messageID: 'user-222', type: 'file', filename: 'shot.png' }], 3), msg('user-333', 'user', [text('user-333', 'and lint')], 4)]
+    const merged = mergeMessages(fetched, shown)
+    expect(merged.map((m) => m.info.id)).toEqual(['uuid-1', 'msg_a', 'uuid-2', 'user-333'])   // only the one not in the answer stays
+  })
+
+  async function heldPage() {
+    vi.stubGlobal('EventSource', FakeSource)
+    let release = () => {}
+    const gate = new Promise<void>((r) => { release = r })
+    let hold = false
+    let held = 0
+    const stubbed = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (hold && url.includes('/messages')) { held++; await gate }
+      return stubbed(url, init)
+    })
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    await screen.findByText('answer')
+    const src = FakeSource.last!
+    src.emit('event', { runner: '0123abcd', event: ev('session.status', { sessionID: S, status: { type: 'busy' } }) })
+    sessions = [{ ...sessions[0], status: 'busy' }]   // the list the refetch gets is already old when it arrives
+    hold = true
+    act(() => { src.onerror?.(); src.onopen?.() })
+    await waitFor(() => expect(held).toBe(1))   // asked again, the answer still on its way
+    return { src, release }
+  }
+
+  it('a turn that ends while the session is asked again stays ended', async () => {
+    const { src, release } = await heldPage()
+    src.emit('event', { runner: '0123abcd', event: ev('session.idle', { sessionID: S }) })
+    release()
+    await waitFor(() => expect(calls.filter((c) => c.path.includes('/messages')).length).toBe(2))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText('Working…')).toBeNull()
+    expect(screen.queryByLabelText('Stop')).toBeNull()
+    expect(within(screen.getByLabelText('Session list')).queryByLabelText('working')).toBeNull()
+  })
+
+  it('a mode chosen while the session is asked again is not put back by the answer', async () => {
+    sessions = [{ ...sessions[0], mode: 'acceptEdits' } as any]
+    const { release } = await heldPage()
+    const mode = () => screen.getByRole('button', { name: 'Permissions' }).textContent
+    expect(mode()).toContain('Accept edits')
+    fireEvent.click(screen.getByRole('button', { name: 'Permissions' }))
+    fireEvent.click(await screen.findByText('Ask permissions'))
+    expect(mode()).toContain('Ask')
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(mode()).toContain('Ask')
+    fireEvent.click(within(screen.getByLabelText('Session list')).getByText('Fix the build'))   // the list kept the new one too
+    await waitFor(() => expect(mode()).toContain('Ask'))
   })
 })

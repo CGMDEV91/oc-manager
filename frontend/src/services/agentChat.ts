@@ -89,6 +89,35 @@ export function applyEvent(state: ChatState, event: OpenCodeEvent): ChatState {
   }
 }
 
+/** How far a message has got: parts, text and finished calls only grow while it is written. */
+const progress = (m: Message) => m.parts.reduce((n, p) => n + 1 + (p.text?.length ?? 0) + (p.state?.status === 'completed' || p.state?.status === 'error' ? 1 : 0), 0)
+
+/** The session asked again while a reply is being written: what was asked wins, unless the message on screen got
+ *  further (it streamed on meanwhile); messages only on screen (the one being written) are kept. */
+export function mergeMessages(fetched: Message[], shown: Message[]): Message[] {
+  const byId = new Map(shown.map((m) => [m.info.id, m]))
+  const out = fetched.map((f) => {
+    const s = byId.get(f.info.id)
+    return s && progress(s) > progress(f) ? s : f
+  })
+  const known = new Set(fetched.map((m) => m.info.id))
+  // The person's message shown live has an id of the runner's; the transcript gives it Claude Code's. A copy only on
+  // screen is dropped when the answer has a new user message with the same text (or, files only, as many files).
+  const shownIds = new Set(shown.map((m) => m.info.id))
+  const spare = fetched.filter((m) => m.info.role === 'user' && !shownIds.has(m.info.id))
+  const said = (m: Message) => visibleText(m).trim()
+  const files = (m: Message) => m.parts.filter((p) => p.type === 'file').length
+  const extra = shown.filter((m) => {
+    if (known.has(m.info.id)) return false
+    if (m.info.role !== 'user') return true
+    const at = spare.findIndex((f) => (said(m) ? said(f) === said(m) : !said(f) && files(f) === files(m)))
+    if (at < 0) return true
+    spare.splice(at, 1)
+    return false
+  })
+  return [...out, ...extra].sort(byTime)
+}
+
 /** A short line for a tool call: its title or its most telling argument. */
 export function toolLabel(part: Part): string {
   const input = (part.state?.input ?? {}) as Record<string, unknown>
@@ -186,6 +215,7 @@ export type ChatMemory = {
   session?: Record<string, string>      // "<client>|<folder>" -> the session that was open
   model?: Partial<Record<Client, string>>
   agent?: Partial<Record<Client, string>>
+  mode?: Partial<Record<Client, Mode>>  // the permission mode chosen last: a new session starts with it
   open?: boolean                        // a chat was open (phones: on the whole screen)
   view?: 'chats' | 'projects'           // general conversations, or sessions grouped by project
   expanded?: string[]                   // project folders unfolded in the list

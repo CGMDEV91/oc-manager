@@ -5,6 +5,7 @@ A runner only answers a closed list of operations and only inside the folders al
 reaches them through /api/agents (cookie session), locally or through Remote when the person allowed it.
 Everything runs on the event loop: no locks are needed."""
 import asyncio
+import inspect
 import json
 import re
 import ntpath
@@ -27,6 +28,9 @@ MAX_DIR_LEN = 400
 MAX_FRAME = 4 * 1024 * 1024
 REQUEST_TIMEOUT_S = 30.0
 MAX_RUNNERS = 8
+RETRY_MS = 3000                  # a browser that lost the stream comes back after this
+MODEL_STATES = ("reloading", "ready")
+CLIENTS = ("opencode", "claude")
 # Only what the chat draws. Anything else from OpenCode stays on the runner.
 EVENT_TYPES = ("message.updated", "message.removed", "message.part.updated", "message.part.removed", "message.part.delta",
                "session.created", "session.updated", "session.deleted", "session.status", "session.idle", "session.error",
@@ -228,6 +232,9 @@ class RunnerHub:
             if event.get("type") in EVENT_TYPES:
                 self._publish("event", {"runner": runner.id, "directory": str(frame.get("directory") or "")[:MAX_DIR_LEN],
                                         "event": event})
+        elif kind == "models" and frame.get("client") in CLIENTS and frame.get("state") in MODEL_STATES:
+            # The runner's model list is being read again (its config changed): the chat waits for it.
+            self._publish("models", {"runner": runner.id, "client": frame["client"], "state": frame["state"]})
         elif kind == "own" and isinstance(frame.get("providers"), list):
             runner.own = own_providers(frame["providers"])
         elif kind == "server":
@@ -259,11 +266,17 @@ class RunnerHub:
                 sub.overflowed = True    # a slow reader reloads instead of getting a backlog
 
     async def stream(self, heartbeat_s: float = 15.0, still_allowed=lambda: True):
+        """Server-sent events for one page. `still_allowed` may be async (a check that reads the database)."""
         sub = Subscriber()
         self.subscribers.add(sub)
+
+        async def allowed() -> bool:
+            ok = still_allowed()
+            return bool(await ok) if inspect.isawaitable(ok) else bool(ok)
         try:
+            yield f"retry: {RETRY_MS}\n\n"
             yield sse("runners", {"runners": self.listing()})
-            while still_allowed():
+            while await allowed():
                 if sub.overflowed:
                     sub.overflowed = False
                     while not sub.queue.empty():

@@ -51,8 +51,10 @@ export class OpError extends Error {
 }
 
 // ------------------------------------------------------------------ OpenCode HTTP (1.x API)
-/** The operations the dashboard may ask for, on top of `fetchJson(method, route, body)` of one OpenCode server. */
-export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null) {
+/** The operations the dashboard may ask for, on top of `fetchJson(method, route, body)` of one OpenCode server.
+ *  `onMode(session, directory, mode)` is told when the mode of an OpenCode session changes. `limited` holds the OpenCode
+ *  sessions whose last turn came through Remote without bypass allowed (`no_bypass`): a stored bypass acts as ask. */
+export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null, onMode = () => {}, limited = new Set()) {
   const folder = (args) => {
     if (!inside(args?.directory, allowedDirs())) throw new OpError(403, 'That folder is not one of the allowed folders.')
     return args.directory
@@ -77,6 +79,16 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
     return dir
   }
   const mode = (value) => (value === undefined ? 'ask' : Object.hasOwn(MODES, value) ? value : (() => { throw new OpError(400, 'Unknown mode.') })())
+  /** A turn with a mode changes the session's; one without keeps the stored one. Through Remote without bypass allowed
+   *  the turn runs as ask, and the mode it sends (ask, as the chat always sends one) is stored over a bypass. */
+  const turnMode = (args, dir) => {
+    if (args.no_bypass === true) limited.add(args.session); else limited.delete(args.session)
+    if (args.mode === undefined || (args.no_bypass === true && args.mode === 'bypass')) return
+    const value = mode(args.mode)
+    setMode(args.session, value)
+    Promise.resolve().then(() => onMode(args.session, dir, value)).catch(() => {})
+  }
+  const setMode = (session, value) => { if (value === 'ask') modes.delete(session); else modes.set(session, value) }
   return {
     async projects() {
       const list = await fetchJson('GET', '/project')
@@ -120,8 +132,10 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
     async mode(args) {
       const value = mode(args.mode)
       if (isClaude(args)) { claudeSession(args); claude.mode(args.session, value); return { ok: true } }
-      await session(args)
-      modes.set(args.session, value)
+      const dir = await session(args)
+      setMode(args.session, value)
+      limited.delete(args.session)   // the server never lets a bypass be chosen through Remote without permission
+      try { await onMode(args.session, dir, value) } catch { /* the mode is kept: pending requests stay for the person */ }
       return { ok: true }
     },
     async prompt(args) {
@@ -133,11 +147,12 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
         const dir = claudeSession(args)
         const own = typeof args.claude_model?.own === 'string' && /^[a-z][a-z0-9.\[\]-]{1,60}$/.test(args.claude_model.own) ? args.claude_model.own : null
         const model = own ? { own } : args.claude_model?.id ? { id: String(args.claude_model.id), context: Number(args.claude_model.context) || 128000 } : null
-        claude.prompt(dir, args.session, args.text, { mode: mode(args.mode), agent: typeof args.agent === 'string' ? args.agent : null, model }, files)
+        claude.prompt(dir, args.session, args.text, { mode: args.mode === undefined ? undefined : mode(args.mode), noBypass: args.no_bypass === true,
+          agent: typeof args.agent === 'string' ? args.agent : null, model }, files)
         return { ok: true }
       }
       const dir = await session(args)
-      if (args.mode !== undefined) modes.set(args.session, mode(args.mode))
+      turnMode(args, dir)
       const body = { parts: files.length ? openCodeParts(args.text, files, uploadsDir, args.session) : [{ type: 'text', text: args.text }] }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
@@ -159,7 +174,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       const rest = typeof args.arguments === 'string' ? args.arguments : ''
       if (isClaude(args)) return this.prompt({ ...args, text: `/${name}${rest ? ` ${rest}` : ''}` })
       const dir = await session(args)
-      if (args.mode !== undefined) modes.set(args.session, mode(args.mode))
+      turnMode(args, dir)
       const body = { command: name, arguments: rest }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = `${args.model.providerID}/${args.model.modelID}`
@@ -181,6 +196,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       if (isClaude(args)) return this.prompt({ ...args, text: '/compact' })
       const dir = await session(args)
       if (!args.model?.providerID || !args.model?.modelID) throw new OpError(400, 'Choose a model first: it writes the summary.')
+      turnMode(args, dir)
       fetchJson('POST', `/session/${args.session}/summarize${q(dir)}`, { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }, { wait: false })
         .catch(() => undefined)
       return { ok: true }
@@ -235,7 +251,12 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       await fetchJson('POST', `/permission/${args.permission}/reply${q(dir)}`, { reply: args.reply })
       return { ok: true }
     },
-    async reload() { await reload(); return { ok: true } },
+    /** Restarts OpenCode's server, or every Claude Code process of this runner (the next message resumes its session). */
+    async reload(args) {
+      if (isClaude(args)) { claude.stopAll(); return { ok: true } }
+      await reload()
+      return { ok: true }
+    },
   }
 }
 
@@ -244,6 +265,149 @@ export function autoReply(mode, permission) {
   if (mode === 'bypass') return 'once'
   if (mode === 'acceptEdits' && EDIT_PERMISSIONS.has(permission)) return 'once'
   return null
+}
+
+/** The mode chosen for each chat session (OpenCode and Claude Code ids never collide), kept in this app's own
+ *  `data/chat-modes.json` so a session reopened, or the runner restarted, keeps it. "ask" is the default: not stored. */
+export class ChatModes {
+  constructor(file, { max = 2000 } = {}) {
+    this.file = file
+    this.max = max
+    this.map = new Map()
+    try {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+      for (const [id, mode] of Object.entries(saved?.modes ?? {})) if (typeof mode === 'string' && Object.hasOwn(MODES, mode) && mode !== 'ask') this.map.set(id, mode)
+    } catch { /* none yet */ }
+  }
+  get(id) { return this.map.get(id) }
+  has(id) { return this.map.has(id) }
+  set(id, mode) {
+    if (mode === 'ask') { this.delete(id); return this }
+    if (this.map.get(id) === mode) return this
+    this.map.delete(id)   // newest last: the oldest go first when there are too many
+    this.map.set(id, mode)
+    while (this.map.size > this.max) this.map.delete(this.map.keys().next().value)
+    this.save()
+    return this
+  }
+  delete(id) { const had = this.map.delete(id); if (had) this.save(); return had }
+  save() {
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true })
+      const tmp = `${this.file}.${process.pid}.tmp`
+      fs.writeFileSync(tmp, `${JSON.stringify({ v: 1, modes: Object.fromEntries(this.map) })}\n`)
+      fs.renameSync(tmp, this.file)
+    } catch (err) { log(`Could not save the chat modes: ${err.message}`) }
+  }
+}
+
+/** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person, also
+ *  for the subagents a session starts (child sessions take the mode of the session at the top). */
+export class AutoAnswer {
+  constructor({ modes, fetchJson, allowed, limited = new Set() }) {
+    Object.assign(this, { modes, fetchJson, allowed, limited })
+    this.parents = new Map()   // session -> its parent session, or null for a session at the top
+  }
+
+  /** Remembers which session started which, from the event stream. */
+  see(global) {
+    const ev = global?.payload
+    if (ev?.type !== 'session.created' && ev?.type !== 'session.updated') return
+    const info = ev.properties?.info
+    if (typeof info?.id !== 'string') return
+    if (this.parents.size > 5000) this.parents.clear()   // only a cache: asked again when needed
+    this.parents.set(info.id, typeof info.parentID === 'string' ? info.parentID : null)
+  }
+
+  /** The session at the top of a session's chain, asking OpenCode for a session not seen yet. */
+  async root(id, directory) {
+    for (let i = 0; i < 8 && id; i++) {
+      if (!SESSION_ID.test(id)) return id
+      if (!this.parents.has(id)) {
+        try {
+          const info = await this.fetchJson('GET', `/session/${id}?directory=${encodeURIComponent(directory)}`)
+          this.parents.set(id, typeof info?.parentID === 'string' ? info.parentID : null)
+        } catch { return id }
+      }
+      const parent = this.parents.get(id)
+      if (!parent) return id
+      id = parent
+    }
+    return id
+  }
+
+  async replyFor(sessionID, permission, directory) {
+    if (!SESSION_ID.test(sessionID ?? '')) return null
+    const top = this.modes.has(sessionID) ? sessionID : await this.root(sessionID, directory)
+    return autoReply(this.modeOf(top), permission)
+  }
+
+  /** A stored bypass acts as ask while the session's last turn came through Remote without bypass allowed. */
+  modeOf(session) {
+    const mode = this.modes.get(session)
+    return mode === 'bypass' && this.limited.has(session) ? 'ask' : mode
+  }
+
+  /** A `permission.asked` of an allowed folder: true when the runner answered it (then it is not shown). */
+  async handle(global) {
+    const ev = global?.payload
+    const p = ev?.properties ?? {}
+    if (ev?.type !== 'permission.asked' || !inside(global.directory, this.allowed()) || !PERMISSION_ID.test(p.id ?? '')) return false
+    const reply = await this.replyFor(p.sessionID, p.permission, global.directory)
+    if (!reply) return false
+    try {
+      await this.fetchJson('POST', `/permission/${p.id}/reply?directory=${encodeURIComponent(global.directory)}`, { reply })
+      return true
+    } catch { return false }
+  }
+
+  /** The mode of a session changed: the requests already waiting that it covers are answered (its subagents' too). */
+  async modeChanged(session, directory, chosen) {
+    const mode = this.modes.get(session) === chosen ? this.modeOf(session) : chosen
+    if (mode !== 'bypass' && mode !== 'acceptEdits') return
+    const list = await this.fetchJson('GET', `/permission?directory=${encodeURIComponent(directory)}`)
+    for (const p of Array.isArray(list) ? list : []) {
+      if (!PERMISSION_ID.test(p?.id ?? '') || !SESSION_ID.test(p?.sessionID ?? '')) continue
+      if (p.sessionID !== session && await this.root(p.sessionID, directory) !== session) continue
+      const reply = autoReply(mode, p.permission)
+      if (reply) await this.fetchJson('POST', `/permission/${p.id}/reply?directory=${encodeURIComponent(directory)}`, { reply }).catch(() => {})
+    }
+  }
+}
+
+/** Streamed text comes as one `message.part.delta` per token: the deltas of one part within `ms` go as one event (same
+ *  shape, the texts joined). Any other frame first sends what is waiting, so the order never changes. */
+export class DeltaBatcher {
+  constructor(send, { ms = 40, timers = { setTimeout, clearTimeout } } = {}) {
+    Object.assign(this, { out: send, ms, timers })
+    this.held = null
+    this.timer = null
+  }
+
+  static key(frame) {
+    const p = frame?.t === 'ev' && frame.event?.type === 'message.part.delta' ? frame.event.properties : null
+    return p && typeof p.delta === 'string' ? JSON.stringify([frame.directory, p.sessionID, p.messageID, p.partID, p.field]) : null
+  }
+
+  send(frame) {
+    const key = DeltaBatcher.key(frame)
+    if (key && this.held?.key === key) {
+      this.held.frame.event.properties.delta += frame.event.properties.delta
+      return
+    }
+    this.flush()
+    if (!key) { this.out(frame); return }
+    this.held = { key, frame: { ...frame, event: { ...frame.event, properties: { ...frame.event.properties } } } }
+    this.timer = this.timers.setTimeout(() => { this.timer = null; this.flush() }, this.ms)
+    this.timer?.unref?.()
+  }
+
+  flush() {
+    if (this.timer) { this.timers.clearTimeout(this.timer); this.timer = null }
+    const held = this.held
+    this.held = null
+    if (held) this.out(held.frame)
+  }
 }
 
 /** Reads a text/event-stream body and calls `onData` with each parsed `data:` JSON. */
@@ -273,17 +437,37 @@ export function forwardable(global, allowed) {
 // ------------------------------------------------------------------ config changes
 /** OpenCode sessions working right now, from the event stream (an entry older than an hour is taken as missed). */
 export class BusySessions {
-  constructor(now = () => Date.now()) { this.now = now; this.since = new Map() }
-  see(event) {
+  constructor(now = () => Date.now()) { this.now = now; this.since = new Map(); this.where = new Map(); this.asked = new Map() }
+  see(event, directory) {
     const p = event?.properties ?? {}
     if (event?.type === 'session.status' && p.sessionID) {
-      if (p.status?.type === 'busy' || p.status?.type === 'retry') this.since.set(p.sessionID, this.now())
+      if (p.status?.type === 'busy' || p.status?.type === 'retry') { this.since.set(p.sessionID, this.now()); this.where.set(p.sessionID, directory) }
       else this.since.delete(p.sessionID)
     } else if ((event?.type === 'session.idle' || event?.type === 'session.error' || event?.type === 'session.deleted') && (p.sessionID || p.info?.id)) {
       this.since.delete(p.sessionID ?? p.info.id)
+    } else if (event?.type === 'permission.asked' && typeof p.id === 'string') {
+      this.asked.set(p.id, { sessionID: p.sessionID, directory })
+    } else if (event?.type === 'permission.replied') {
+      this.asked.delete(p.requestID ?? p.permissionID ?? p.id)
     }
   }
-  clear() { this.since.clear() }
+  clear() { this.since.clear(); this.where.clear(); this.asked.clear() }
+
+  /** OpenCode is restarted: what a finished turn says for each session working, and each open request closed, as
+   *  `{ directory, event }`. Everything is forgotten. */
+  settle() {
+    const out = []
+    for (const id of this.since.keys()) {
+      const directory = this.where.get(id)
+      out.push({ directory, event: { type: 'session.status', properties: { sessionID: id, status: { type: 'idle' } } } },
+        { directory, event: { type: 'session.idle', properties: { sessionID: id } } })
+    }
+    for (const [id, { sessionID, directory }] of this.asked) {
+      out.push({ directory, event: { type: 'permission.replied', properties: { sessionID, requestID: id, reply: 'reject' } } })
+    }
+    this.clear()
+    return out
+  }
   get any() {
     for (const [id, at] of this.since) if (this.now() - at > 3_600_000) this.since.delete(id)
     return this.since.size > 0
@@ -293,15 +477,16 @@ export class BusySessions {
 const stamp = (file) => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}` } catch { return 'none' } }
 
 /** OpenCode reads its config only when it starts: when this app rewrites it (accounts, models, Store), the server is
- *  restarted, but only once none of its sessions is working, so no answer is cut off. Returns a function that stops. */
-export function reloadOnChange({ file, busy, restart, every = 3000, onWait = () => {} }) {
+ *  restarted, but only once none of its sessions is working, so no answer is cut off. `onChange` is told as soon as a
+ *  change is seen (before the wait). Returns a function that stops. */
+export function reloadOnChange({ file, busy, restart, every = 3000, onWait = () => {}, onChange = () => {} }) {
   let seen = stamp(file)
   let pending = false
   let running = false
   let told = false
   const tick = async () => {
     const now = stamp(file)
-    if (now !== seen) { seen = now; pending = true }
+    if (now !== seen) { seen = now; pending = true; try { onChange() } catch { /* only a notice */ } }
     if (!pending || running) return
     if (busy()) { if (!told) { told = true; onWait() } return }
     pending = false
@@ -312,6 +497,34 @@ export function reloadOnChange({ file, busy, restart, every = 3000, onWait = () 
   const timer = setInterval(() => { void tick() }, every)
   timer.unref?.()
   return { stop: () => clearInterval(timer), tick }
+}
+
+/** What the runner does when the app's config changes, and what the chat is told (`models` frames):
+ *  - `restart` (once no OpenCode session works): "reloading" for OpenCode only now, so "Loading models…" never covers a
+ *    turn waiting for a permission; the turns end, the server restarts, and `up()` says "ready" when it answers.
+ *  - `onChange` (at once): Claude Code processes not in a turn end, so the next message starts one with the new setup;
+ *    "reloading" only when one ended, then "ready" (the chat reads its model list again). */
+export function modelReloads({ send, claude, endTurns, restart, log: say = log }) {
+  let pending = false
+  return {
+    async restart() {
+      say('The OpenCode config changed: restarting the chat\'s OpenCode server.')
+      pending = true
+      send({ t: 'models', client: 'opencode', state: 'reloading' })
+      endTurns()
+      await restart()
+    },
+    onChange() {
+      if (!claude) return
+      if (claude.stopIdle()) send({ t: 'models', client: 'claude', state: 'reloading' })
+      send({ t: 'models', client: 'claude', state: 'ready' })
+    },
+    up() {
+      if (!pending) return
+      pending = false
+      send({ t: 'models', client: 'opencode', state: 'ready' })
+    },
+  }
 }
 
 // ------------------------------------------------------------------ the OpenCode server
@@ -412,27 +625,33 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   let allowed = []
   let socket = null
   let attempt = 0
-  const send = (frame) => { if (socket?.readyState === 1) socket.send(JSON.stringify(frame)) }
+  // Every frame goes through the batcher: streamed text leaves in pieces of ~40 ms instead of one frame per token.
+  const batcher = new DeltaBatcher((frame) => { if (socket?.readyState === 1) socket.send(JSON.stringify(frame)) })
+  const send = (frame) => batcher.send(frame)
   const claudeBin = process.env.OCH_CLAUDE_BIN || 'claude'
   const versions = { opencode: version(bin), claude: version(claudeBin) }
-  const server = new OpenCodeServer({ bin, onState: (up) => { send({ t: 'server', up }); if (up) pumpEvents() } })
+  const server = new OpenCodeServer({ bin, onState: (up) => {
+    send({ t: 'server', up })
+    if (!up) return
+    pumpEvents()
+    reloads.up()
+  } })
+  const modes = new ChatModes(path.join(ROOT, 'data', 'chat-modes.json'))   // session -> mode chosen in the chat
   const claude = versions.claude ? new ClaudeSessions({ bin: claudeBin, dataDir: path.join(ROOT, 'data'), configDir, token,
-    proxyUrl: `http://127.0.0.1:${port}/anthropic`,
+    proxyUrl: `http://127.0.0.1:${port}/anthropic`, modes, log,
     emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event: slim(event) }) } }) : null
-  const modes = new Map()   // OpenCode session -> mode chosen in the chat
   const busy = new BusySessions()
   let watching = null
   const fetchJson = (...a) => server.fetchJson(...a)
-  const ops = operations(fetchJson, () => allowed, () => server.restart(), claude, modes, path.join(configDir, 'uploads'))
-  /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person. */
-  const autoAnswer = (global) => {
-    const ev = global?.payload
-    if (ev?.type !== 'permission.asked' || !inside(global.directory, allowed)) return
-    const reply = autoReply(modes.get(ev.properties?.sessionID), ev.properties?.permission)
-    if (reply && PERMISSION_ID.test(ev.properties?.id ?? '')) {
-      fetchJson('POST', `/permission/${ev.properties.id}/reply?directory=${encodeURIComponent(global.directory)}`, { reply }).catch(() => {})
-    }
+  const limited = new Set()   // OpenCode sessions whose last turn came through Remote without bypass allowed
+  const auto = new AutoAnswer({ modes, fetchJson, allowed: () => allowed, limited })
+  /** OpenCode restarted: the turns that were running end in the chat as finished ones do, their requests close. */
+  const endTurns = () => {
+    for (const { directory, event } of busy.settle()) if (inside(directory, allowed)) send({ t: 'ev', directory, event })
   }
+  const reloads = modelReloads({ send, claude, endTurns, restart: () => server.restart() })
+  const ops = operations(fetchJson, () => allowed, async () => { endTurns(); await server.restart() }, claude, modes, path.join(configDir, 'uploads'),
+    (session, directory, mode) => auto.modeChanged(session, directory, mode), limited)
 
   let pumping = false
   async function pumpEvents() {
@@ -443,7 +662,15 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
         try {
           const res = await fetch(server.url + '/global/event', { headers: { authorization: server.auth, accept: 'text/event-stream' } })
           if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-          await readSse(res.body, (global) => { busy.see(global?.payload); const frame = forwardable(global, allowed); if (frame) send(frame); autoAnswer(global) })
+          await readSse(res.body, (global) => {
+            busy.see(global?.payload, global?.directory)
+            auto.see(global)
+            const frame = forwardable(global, allowed)
+            if (!frame) return
+            // A request the mode answers by itself is never shown, not even for a moment.
+            if (frame.event.type === 'permission.asked') auto.handle(global).then((done) => { if (!done) send(frame) }, () => send(frame))
+            else send(frame)
+          })
         } catch (err) {
           if (server.url) log(`Event stream: ${err.message}`)
         }
@@ -479,8 +706,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
           server.env = { OPENCODE_CONFIG: file, OCH_API_TOKEN: token }
           server.start()
           // Accounts or models changed in the dashboard: the chat's OpenCode picks them up by itself.
-          watching ??= reloadOnChange({ file, busy: () => busy.any,
-            restart: async () => { log('The OpenCode config changed: restarting the chat\'s OpenCode server.'); busy.clear(); await server.restart() },
+          watching ??= reloadOnChange({ file, busy: () => busy.any, restart: reloads.restart, onChange: reloads.onChange,
             onWait: () => log('The OpenCode config changed: restarting OpenCode when its sessions finish.') })
         } else send({ t: 'server', up: Boolean(server.url) })
       } else if (frame.t === 'config') {

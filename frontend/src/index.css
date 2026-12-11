@@ -556,7 +556,16 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 .md-hr { border: 0; border-top: 1px solid var(--border); }
 .md-code { font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace; font-size: .86em; padding: .08rem .32rem; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); }
 .md-pre { position: relative; margin: 0; padding: .8rem .9rem; overflow-x: auto; border-radius: 10px; background: color-mix(in srgb, var(--bg) 78%, #000 8%); border: 1px solid var(--border); font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace; font-size: 12.5px; line-height: 1.55; }
-.md-pre[data-lang]::before { content: attr(data-lang); position: absolute; top: .3rem; right: .55rem; font-size: 10px; color: var(--muted); text-transform: lowercase; }
+.md-code-block { min-width: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 78%, #000 8%); }
+.md-code-block .md-pre { border: 0; border-radius: 0; background: transparent; }
+.md-code-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .15rem .3rem .15rem .8rem; border-bottom: 1px solid var(--border); font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace; font-size: 11px; color: var(--muted); text-transform: lowercase; }
+/* Code colours (components/chatHighlight.ts), one set per theme. */
+:root { --tok-kw: #c792ea; --tok-str: #c3e88d; --tok-com: #7f8aa3; --tok-num: #f78c6c; --tok-fn: #82aaff; --tok-type: #ffcb6b; --tok-lit: #ff9cac; --tok-prop: #89ddff; --tok-tag: #f07178; --tok-attr: #ffcb6b; --tok-var: #f78c6c; --tok-meta: #89ddff; }
+:root[data-theme="light"] { --tok-kw: #7c3aed; --tok-str: #15803d; --tok-com: #6b7280; --tok-num: #b45309; --tok-fn: #1d4ed8; --tok-type: #a16207; --tok-lit: #be123c; --tok-prop: #0e7490; --tok-tag: #b91c1c; --tok-attr: #a16207; --tok-var: #b45309; --tok-meta: #0e7490; }
+.tok-kw { color: var(--tok-kw); } .tok-str { color: var(--tok-str); } .tok-com { color: var(--tok-com); font-style: italic; }
+.tok-num { color: var(--tok-num); } .tok-fn { color: var(--tok-fn); } .tok-type { color: var(--tok-type); } .tok-lit { color: var(--tok-lit); }
+.tok-prop { color: var(--tok-prop); } .tok-tag { color: var(--tok-tag); } .tok-attr { color: var(--tok-attr); } .tok-var { color: var(--tok-var); } .tok-meta { color: var(--tok-meta); }
+.tok-add { color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); } .tok-del { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
 .md-link { color: var(--accent-2); text-decoration: underline; text-underline-offset: 2px; }
 
 /* Confirmations (components/confirm.tsx): a small window instead of the browser's. */
@@ -596,14 +605,64 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 .chat-attached { display: flex; flex-wrap: wrap; gap: .4rem; padding: .55rem .6rem 0; }
 .chat-attach { display: flex; align-items: center; gap: .4rem; max-width: 15rem; padding: .25rem .35rem .25rem .3rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface-2); font-size: 12px; }
 .chat-attach img { width: 28px; height: 28px; object-fit: cover; border-radius: .35rem; flex: none; }
-.chat-attach button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; flex: none; color: var(--muted); }
-.chat-attach button:hover { background: var(--surface); color: var(--ink); }
+.chat-attach button:not(.chat-attach-open) { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; flex: none; color: var(--muted); }
+.chat-attach button:not(.chat-attach-open):hover { background: var(--surface); color: var(--ink); }
 .chat-clip { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 999px; color: var(--muted); }
 .chat-clip:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .chat-image { display: block; max-width: min(320px, 100%); border-radius: .75rem; overflow: hidden; border: 1px solid var(--border); margin: .25rem 0; }
 .chat-image img { display: block; width: 100%; height: auto; }
 .chat-file { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; padding: .3rem .5rem; margin: .15rem .3rem .15rem 0; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface-2); font-size: 12.5px; }
-.chat-file button, .chat-tool-get, .md-file-get { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; flex: none; color: var(--accent-2); }
-.chat-file button:hover, .chat-tool-get:hover, .md-file-get:hover { background: var(--surface); }
-.chat-tool-get { margin-left: auto; }
-.md-file { display: inline-flex; align-items: center; gap: 2px; }
+.chat-files { display: flex; flex-wrap: wrap; gap: .3rem; }
+button.chat-file { margin: 0; color: var(--ink-2); cursor: pointer; transition: border-color .15s, color .15s; }
+button.chat-file:hover, button.chat-file:focus-visible { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.chat-file > svg { flex: none; color: var(--accent-2); }
+
+/* Busy marks in the session list and on project folders: never squeezed, with room for the pulse. */
+.chat-session .dot-live, .chat-project-name .dot-live { flex: none; margin: 0 3px; }
+.chat-project-name .dot-live { margin-left: auto; }
+
+/* The thread follows new output only at its end; otherwise this button goes there. */
+.chat-scroll-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-jump { position: absolute; left: 50%; bottom: .6rem; z-index: 5; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .85rem; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--ink); background: var(--surface-solid); border: 1px solid var(--border-strong); box-shadow: 0 10px 28px -10px rgb(0 0 0 / .55); }
+.chat-jump:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); }
+.chat-jump:focus-visible, .chat-copy:focus-visible, .chat-more:focus-visible, .chat-group > summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
+
+/* Models being read again: the message box waits, dimmed, until they are in. The thread stays usable, and so does Stop. */
+.chat-bottom { position: relative; }
+.chat-overlay { position: absolute; inset: 0 1rem .9rem; z-index: 20; display: flex; align-items: center; justify-content: center; gap: .5rem; border-radius: 16px; font-size: 13.5px; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.chat-fullscreen .chat-overlay { inset: 0 .6rem .6rem; }
+.chat-bottom .chat-stop { position: relative; z-index: 21; }
+
+/* Copy buttons: on hover (or focus) on a desktop, always and smaller on touch screens. */
+.chat-msg-user { display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; }
+.chat-msg-actions { display: flex; align-items: center; gap: .25rem; min-height: 24px; }
+.chat-copy { display: inline-flex; align-items: center; gap: .3rem; height: 24px; padding: 0 .45rem; border-radius: 7px; font-size: 11.5px; color: var(--muted); transition: opacity .15s, background .15s, color .15s; }
+.chat-copy:hover { background: var(--surface-2); color: var(--ink); }
+.chat-msg .chat-msg-actions .chat-copy { opacity: 0; }
+.chat-msg:hover .chat-msg-actions .chat-copy, .chat-msg:focus-within .chat-msg-actions .chat-copy { opacity: 1; }
+@media (hover: none) {
+  .chat-msg .chat-msg-actions .chat-copy { opacity: .75; padding: 0 .3rem; }
+  .chat-msg-actions .chat-copy span { display: none; }
+}
+.chat-more { height: 24px; padding: 0 .45rem; border-radius: 7px; font-size: 11.5px; color: var(--accent-2); }
+.chat-more:hover { background: var(--surface-2); }
+.chat-user-folded { max-height: 16em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+
+/* The agent's actions of a turn, folded into one line like Claude Code's. */
+.chat-group { font-size: 12.5px; min-width: 0; }
+.chat-group > summary { display: flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%; padding: .3rem .6rem; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); cursor: pointer; list-style: none; }
+.chat-group > summary::-webkit-details-marker { display: none; }
+.chat-group > summary:hover { color: var(--ink); border-color: var(--border-strong); }
+.chat-group-label { flex: none; font-weight: 500; }
+.chat-group-caret { flex: none; opacity: .7; transition: transform .15s; }
+.chat-group[open] .chat-group-caret { transform: rotate(180deg); }
+.chat-group-body { display: flex; flex-direction: column; gap: .35rem; margin-top: .45rem; padding-left: .7rem; border-left: 2px solid var(--border); }
+
+/* A long paste waiting in the message box, and the preview of files. */
+.chat-attach-open { display: flex; align-items: center; gap: .4rem; min-width: 0; color: var(--ink); }
+.chat-attach-open:hover { color: var(--accent-2); }
+.modal.card.chat-preview { width: min(980px, 100%); }
+.chat-preview-frame { display: block; width: 100%; height: min(75dvh, 900px); border: 0; border-radius: 8px; background: #fff; }
+.chat-preview-image { display: block; max-width: 100%; max-height: 75dvh; margin: 0 auto; border-radius: 8px; }
+.chat-preview-text { white-space: pre; max-width: 100%; }
+button.chat-image { cursor: zoom-in; }

@@ -48,6 +48,7 @@ async def test_hub_matches_answers_and_forwards_only_chat_events():
         sent.append(json.loads(text))
     runner = hub.add(rn.hello_info(HELLO), send)
     stream = hub.stream(heartbeat_s=5)
+    assert await stream.__anext__() == "retry: 3000\n\n"   # once, before anything else
     assert "runners" in await stream.__anext__()
 
     task = asyncio.create_task(hub.request(runner.id, "sessions", {"directory": "/p"}))
@@ -165,7 +166,7 @@ def test_a_whole_turn_through_a_fake_runner(client):
         thread.join(5)
     assert [s["op"] for s in seen] == ["prompt", "reply", "rename", "agents"]
     assert seen[0]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "text": "hello", "agent": "build", "client": "opencode",
-                               "model": {"providerID": "fam-autoswitch", "modelID": "och-autoswitch"}}
+                               "model": {"providerID": "fam-autoswitch", "modelID": "och-autoswitch"}, "no_bypass": True}   # Remote, bypass not allowed
     assert client.get("/api/agents/runners", headers=ADMIN).json() == {"runners": []}
 
 
@@ -213,7 +214,7 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         assert r.status_code == 200
         models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
         assert [(g["name"], [m["id"] for m in g["models"]]) for g in models["providers"][:2]] == [
-            ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", ["", "own:claude-opus-5-5"])]   # the bad name is dropped
+            ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", ["own:claude-opus-5-5"])]   # no "Default", the bad name dropped
         # A model of the person's own plan goes to the runner by name, never through this app.
         assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
                            json={**where, "text": "hi", "model": "own:claude-opus-5-5"}).status_code == 202
@@ -422,3 +423,153 @@ def test_open_chats_and_slow_runner_calls_never_use_up_the_database(client):
         for cm in held:
             cm.__exit__(None, None, None)
     assert get_engine().pool.__class__.__name__ == "NullPool"
+
+
+async def test_model_reloads_reach_the_chat_and_the_stream_check_can_wait():
+    hub = rn.RunnerHub(timeout_s=1)
+
+    async def send(_):
+        pass
+    runner = hub.add(rn.hello_info(HELLO), send)
+    allowed = [True]
+
+    async def still_allowed():
+        return allowed[0]
+    stream = hub.stream(heartbeat_s=5, still_allowed=still_allowed)
+    assert (await stream.__anext__()).startswith("retry:")
+    await stream.__anext__()   # runners
+    hub.receive(runner, json.dumps({"t": "models", "client": "toaster", "state": "ready"}))
+    hub.receive(runner, json.dumps({"t": "models", "client": "claude", "state": "exploded"}))
+    hub.receive(runner, json.dumps({"t": "models", "client": "claude", "state": "reloading"}))
+    text = await asyncio.wait_for(stream.__anext__(), 1)
+    assert text.startswith("event: models") and json.loads(text.split("data: ", 1)[1]) == {"runner": runner.id, "client": "claude", "state": "reloading"}
+    allowed[0] = False
+    with pytest.raises(StopAsyncIteration):   # an async check that turns false ends the stream
+        await asyncio.wait_for(stream.__anext__(), 1)
+
+
+async def test_the_chat_stream_checks_the_login_off_the_event_loop(monkeypatch):
+    """The login check reads the database: run on the event loop, every open chat held all the others."""
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    from app.api import agents as ag
+    from app.security.auth import SESSION_COOKIE
+    threads = []
+
+    def user_for_token(token, remote):
+        threads.append(threading.current_thread())
+        return None   # logged out meanwhile
+    monkeypatch.setattr(ag.sessions, "user_for_token", user_for_token)
+    monkeypatch.setattr(ag, "RECHECK_S", 0.0)
+    assert ag.RECHECK_S == 0.0
+    app = SimpleNamespace(state=SimpleNamespace(runners=rn.RunnerHub()))
+    request = Request({"type": "http", "method": "GET", "path": "/api/agents/stream", "app": app, "query_string": b"",
+                       "headers": [(b"cookie", f"{SESSION_COOKIE}=abc".encode())]})
+    response = await ag.stream(request, {})
+    assert response.headers["cache-control"] == "no-store, no-transform"
+    chunks = [c async for c in response.body_iterator]
+    assert chunks[0] == "retry: 3000\n\n" and "runners" in chunks[1] and len(chunks) == 2
+    assert threads and threads[0] is not threading.main_thread()
+
+
+def test_rechecked_every_15_seconds():
+    from app.api import agents as ag
+    assert ag.RECHECK_S == 15.0
+
+
+def test_restart_reaches_the_runner_for_opencode_or_claude(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 2:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": {"ok": True}}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        assert client.post(f"/api/agents/{runner}/reload", headers=ADMIN).status_code == 200   # no body: OpenCode, as before
+        assert client.post(f"/api/agents/{runner}/reload", headers=ADMIN, json={"client": "claude"}).status_code == 200
+        assert client.post(f"/api/agents/{runner}/reload", headers=ADMIN, json={"client": "other"}).status_code == 422
+        thread.join(5)
+    assert [(s["op"], s["args"]) for s in seen] == [("reload", {"client": "opencode"}), ("reload", {"client": "claude"})]
+
+
+def test_a_file_shown_in_the_chat_never_runs_as_a_page(client):
+    from app.api.agents import inline_type
+    for unsafe in ("text/html", "image/svg+xml", "application/xml", "text/xml", "application/xhtml+xml", "text/javascript",
+                   "application/javascript", "application/x-sh", "text/css", "Bad Type"):
+        assert inline_type(unsafe) == "text/plain; charset=utf-8", unsafe
+    for safe in ("image/png", "application/pdf", "text/plain", "text/markdown", "application/json", "application/zip"):
+        assert inline_type(safe) == safe
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    files = {"page.html": "text/html", "shot.png": "image/png"}
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            done = 0
+            while done < 3:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                done += 1
+                name = req["args"]["path"]
+                data = {"name": name, "mime": files[name], "size": 4, "offset": 0, "data": base64.b64encode(b"<b/>").decode(), "done": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        base = f"/api/agents/{runner}/file"
+        r = client.get(base, params={"directory": "/home/me/code", "path": "page.html", "inline": "1"}, headers=ADMIN)
+        assert r.status_code == 200 and r.content == b"<b/>"
+        assert r.headers["content-type"] == "text/plain; charset=utf-8"
+        assert r.headers["content-disposition"].startswith("inline;")
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["content-security-policy"] == "sandbox; default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'"
+        r = client.get(base, params={"directory": "/home/me/code", "path": "shot.png", "inline": "1"}, headers=ADMIN)
+        assert r.headers["content-type"] == "image/png" and r.headers["content-disposition"].startswith("inline;")
+        r = client.get(base, params={"directory": "/home/me/code", "path": "page.html"}, headers=ADMIN)   # a download, as before
+        assert r.headers["content-type"].startswith("text/html") and r.headers["content-disposition"].startswith("attachment;")
+        assert "sandbox" not in r.headers.get("content-security-policy", "")   # the app's usual policy
+        thread.join(5)
+
+
+def test_a_stored_bypass_never_runs_through_remote_without_permission(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"], "remote": True})
+    seen = []
+    listed = [{"id": "ses_abc", "mode": "bypass"}, {"id": "ses_def", "mode": "acceptEdits"}]
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 9:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": listed if req["op"] == "sessions" else {"ok": True}}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        where = {"directory": "/home/me/code"}
+        base = f"/api/agents/{runner}"
+        assert [s["mode"] for s in client.get(f"{base}/sessions", params=where, headers=REMOTE).json()] == ["ask", "acceptEdits"]
+        assert [s["mode"] for s in client.get(f"{base}/sessions", params=where, headers=ADMIN).json()] == ["bypass", "acceptEdits"]
+        client.post(f"{base}/sessions/ses_abc/prompt", headers=REMOTE, json={**where, "text": "hi"})
+        client.post(f"{base}/sessions/ses_abc/command", headers=REMOTE, json={**where, "command": "review"})
+        client.post(f"{base}/sessions/ses_abc/compact", headers=REMOTE, json={**where, "provider": "p", "model": "m"})
+        client.post(f"{base}/sessions/ses_abc/prompt", headers=ADMIN, json={**where, "text": "hi"})
+        client.put("/api/agents/settings", headers=ADMIN, json={"remote_bypass": True})
+        assert [s["mode"] for s in client.get(f"{base}/sessions", params=where, headers=REMOTE).json()] == ["bypass", "acceptEdits"]
+        client.post(f"{base}/sessions/ses_abc/prompt", headers=REMOTE, json={**where, "text": "hi"})
+        client.post(f"{base}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN, json={**where, "client": "claude", "text": "hi"})
+        thread.join(5)
+    assert [(s["op"], s["args"].get("no_bypass")) for s in seen] == [
+        ("sessions", None), ("sessions", None), ("prompt", True), ("command", True), ("compact", True), ("prompt", None),
+        ("sessions", None), ("prompt", None), ("prompt", None)]

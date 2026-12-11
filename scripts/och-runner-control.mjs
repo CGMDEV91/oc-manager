@@ -6,7 +6,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /** The scripts the runner process loads (och-runner.mjs and its local imports). A change to any of them needs a restart. */
-export const RUNNER_FILES = ['och-runner.mjs', 'och-runner-claude.mjs', 'claude-launch.mjs', 'claude-hook.mjs', 'och-migration.mjs']
+export const RUNNER_FILES = ['och-runner.mjs', 'och-runner-claude.mjs', 'och-runner-files.mjs', 'och-runner-own.mjs', 'och-runner-usage.mjs',
+  'plan-side.mjs', 'claude-office-plugin.mjs', 'claude-launch.mjs', 'claude-hook.mjs', 'och-migration.mjs']
 
 /** A hash of the runner's code as it is on disk now. Missing files count as empty. */
 export function runnerCode(root) {

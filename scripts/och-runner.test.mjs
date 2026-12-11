@@ -238,3 +238,172 @@ test('the plan usage says on which side it was read, and the runner reads both s
     [{ side: 'wsl', home: '/home/me' }, { side: 'windows', home: '/mnt/c/Users/me' }])
   assert.deepEqual(usageSides('linux', () => { throw new Error('no') }), [{ side: 'linux', home: os.homedir() }])
 })
+
+test('the mode of each chat session is kept in our own file and survives a restart; a turn without a mode keeps it', async () => {
+  const { ChatModes } = await import('./och-runner.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-modes-'))
+  const file = path.join(dir, 'data', 'chat-modes.json')
+  const modes = new ChatModes(file, { max: 3 })
+  modes.set('ses_a', 'bypass').set('ses_b', 'acceptEdits').set('11111111-2222-3333-4444-555555555555', 'plan')
+  assert.equal(new ChatModes(file).get('ses_a'), 'bypass')
+  modes.set('ses_b', 'ask')   // the default is not stored
+  assert.equal(new ChatModes(file).has('ses_b'), false)
+  modes.set('ses_c', 'plan').set('ses_d', 'plan')   // too many: the oldest goes
+  assert.equal(new ChatModes(file).has('ses_a'), false)
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['chat-modes.json'])   // written through a temporary file, none left
+  fs.writeFileSync(file, '{"modes":{"ses_x":"yolo","ses_y":"bypass"}}')
+  assert.deepEqual([...new ChatModes(file).map], [['ses_y', 'bypass']])
+
+  const oc = fakeOpenCode({ 'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' },
+    'GET /session/status': {}, 'GET /session?': [{ id: 'ses_mine', directory: '/home/me/code/app' }] })
+  const told = []
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, null, new ChatModes(file), null, (...a) => told.push(a))
+  const where = { directory: '/home/me/code/app', session: 'ses_mine' }
+  await ops.mode({ ...where, mode: 'bypass' })
+  assert.deepEqual(told, [['ses_mine', '/home/me/code/app', 'bypass']])
+  await ops.prompt({ ...where, text: 'hi' })   // no mode: kept
+  assert.equal((await ops.sessions({ directory: '/home/me/code/app' }))[0].mode, 'bypass')
+  assert.equal(new ChatModes(file).get('ses_mine'), 'bypass')
+  await ops.prompt({ ...where, text: 'hi', mode: 'ask' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal((await ops.sessions({ directory: '/home/me/code/app' }))[0].mode, 'ask')
+  assert.deepEqual(told.at(-1), ['ses_mine', '/home/me/code/app', 'ask'])
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('restart: OpenCode by default, every Claude Code process when asked for Claude', async () => {
+  let restarts = 0
+  let stops = 0
+  const claude = { stopAll: () => { stops++ } }
+  const ops = operations(fakeOpenCode().fetchJson, () => ALLOWED, async () => { restarts++ }, claude)
+  await ops.reload({})
+  await ops.reload({ client: 'claude' })
+  assert.deepEqual([restarts, stops], [1, 1])
+  await assert.rejects(operations(fakeOpenCode().fetchJson, () => ALLOWED, async () => {}).reload({ client: 'claude' }), (e) => e.status === 404)
+})
+
+test("subagents' permissions follow the mode of the session at the top, and a new mode answers what is waiting", async () => {
+  const { AutoAnswer } = await import('./och-runner.mjs')
+  const oc = fakeOpenCode({
+    'GET /session/ses_child2': { id: 'ses_child2', parentID: 'ses_child1' },
+    'GET /permission': [{ id: 'per_1', sessionID: 'ses_child1', permission: 'edit' }, { id: 'per_2', sessionID: 'ses_child1', permission: 'bash' },
+      { id: 'per_3', sessionID: 'ses_other', permission: 'edit' }],
+    'GET /session/ses_other': { id: 'ses_other' },
+  })
+  const modes = new Map([['ses_top', 'acceptEdits']])
+  const auto = new AutoAnswer({ modes, fetchJson: oc.fetchJson, allowed: () => ALLOWED })
+  const asked = (id, sessionID, permission, directory = '/home/me/code') => ({ directory, payload: { type: 'permission.asked', properties: { id, sessionID, permission } } })
+  auto.see({ directory: '/home/me/code', payload: { type: 'session.created', properties: { info: { id: 'ses_child1', parentID: 'ses_top' } } } })
+  assert.equal(await auto.handle(asked('per_a', 'ses_child1', 'edit')), true)   // a subagent of a session in accept edits
+  assert.deepEqual(oc.calls.at(-1), ['POST', '/permission/per_a/reply?directory=%2Fhome%2Fme%2Fcode', { reply: 'once' }])
+  assert.equal(await auto.handle(asked('per_b', 'ses_child2', 'write')), true)   // two levels down, parent asked for
+  assert.equal(await auto.handle(asked('per_c', 'ses_child1', 'bash')), false)   // not covered: the person is asked
+  assert.equal(await auto.handle(asked('per_d', 'ses_top', 'edit', '/srv/secret')), false)   // never outside the allowed folders
+  assert.equal(await auto.handle({ directory: '/home/me/code', payload: { type: 'session.idle', properties: {} } }), false)
+
+  oc.calls.length = 0
+  await auto.modeChanged('ses_top', '/home/me/code', 'acceptEdits')
+  assert.deepEqual(oc.calls.filter((c) => c[0] === 'POST').map((c) => c[1]), ['/permission/per_1/reply?directory=%2Fhome%2Fme%2Fcode'])
+  oc.calls.length = 0
+  await auto.modeChanged('ses_top', '/home/me/code', 'ask')
+  assert.deepEqual(oc.calls, [])
+})
+
+test('the deltas of one part within ~40 ms go as one event, and nothing changes order', async () => {
+  const { DeltaBatcher } = await import('./och-runner.mjs')
+  const out = []
+  const timers = { pending: [], setTimeout(fn) { this.pending.push(fn); return this.pending.length }, clearTimeout() {} }
+  const b = new DeltaBatcher((f) => out.push(f), { timers })
+  const delta = (partID, text) => ({ t: 'ev', directory: '/p', event: { type: 'message.part.delta', properties: { sessionID: 's', messageID: 'm', partID, field: 'text', delta: text } } })
+  const first = delta('p1', 'Hel')
+  b.send(first)
+  b.send(delta('p1', 'lo'))
+  b.send(delta('p1', ' you'))
+  assert.equal(out.length, 0)
+  b.send(delta('p2', 'x'))   // another part: the first goes out first
+  b.send({ t: 'ev', directory: '/p', event: { type: 'session.idle', properties: {} } })
+  b.send({ t: 'res', id: 1, ok: true })
+  assert.deepEqual(out.map((f) => f.event?.properties?.delta ?? f.event?.type ?? f.t), ['Hello you', 'x', 'session.idle', 'res'])
+  assert.equal(first.event.properties.delta, 'Hel')   // the frame given is not changed
+  b.send(delta('p1', 'late'))
+  timers.pending.at(-1)()   // the time is up: it leaves alone
+  assert.equal(out.at(-1).event.properties.delta, 'late')
+  b.flush()
+  assert.equal(out.length, 5)
+})
+
+test('a config change is told at once, also while the restart waits for a turn', async () => {
+  const { reloadOnChange } = await import('./och-runner.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-cfg-'))
+  const file = path.join(dir, 'opencode.json')
+  fs.writeFileSync(file, '{}')
+  const seen = []
+  let busy = true
+  const watch = reloadOnChange({ file, busy: () => busy, restart: async () => { seen.push('restart') }, every: 60_000, onChange: () => seen.push('change') })
+  fs.writeFileSync(file, '{"provider":{"x":{}}}')
+  await watch.tick()
+  await watch.tick()
+  assert.deepEqual(seen, ['change'])
+  busy = false
+  await watch.tick()
+  assert.deepEqual(seen, ['change', 'restart'])
+  watch.stop()
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('through Remote without bypass allowed, a stored bypass acts as ask for the turn and stays stored', async () => {
+  const { AutoAnswer } = await import('./och-runner.mjs')
+  const oc = fakeOpenCode({ 'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' }, 'GET /permission': [{ id: 'per_1', sessionID: 'ses_mine', permission: 'bash' }] })
+  const modes = new Map([['ses_mine', 'bypass']])
+  const limited = new Set()
+  const auto = new AutoAnswer({ modes, fetchJson: oc.fetchJson, allowed: () => ALLOWED, limited })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, null, modes, null, (...a) => auto.modeChanged(...a), limited)
+  const where = { directory: '/home/me/code/app', session: 'ses_mine' }
+  const asked = { directory: '/home/me/code/app', payload: { type: 'permission.asked', properties: { id: 'per_2', sessionID: 'ses_mine', permission: 'bash' } } }
+  await ops.prompt({ ...where, text: 'hi', no_bypass: true })
+  assert.equal(modes.get('ses_mine'), 'bypass')   // kept for the computer
+  assert.equal(await auto.handle(asked), false)   // but the person is asked
+  await ops.prompt({ ...where, text: 'hi', mode: 'bypass', no_bypass: true })
+  assert.equal(await auto.handle(asked), false)
+  await ops.compact({ ...where, model: { providerID: 'p', modelID: 'm' }, no_bypass: true })
+  assert.equal(await auto.handle(asked), false)
+  await ops.prompt({ ...where, text: 'hi' })   // on the computer again
+  assert.equal(await auto.handle(asked), true)
+})
+
+test('restarting OpenCode ends the turns that were running and closes their requests', async () => {
+  const { BusySessions } = await import('./och-runner.mjs')
+  const busy = new BusySessions()
+  busy.see({ type: 'session.status', properties: { sessionID: 'ses_1', status: { type: 'busy' } } }, '/home/me/code')
+  busy.see({ type: 'permission.asked', properties: { id: 'per_1', sessionID: 'ses_1' } }, '/home/me/code')
+  busy.see({ type: 'permission.asked', properties: { id: 'per_2', sessionID: 'ses_1' } }, '/home/me/code')
+  busy.see({ type: 'permission.replied', properties: { sessionID: 'ses_1', requestID: 'per_2' } }, '/home/me/code')
+  const out = busy.settle()
+  assert.deepEqual(out.map((f) => [f.directory, f.event.type, f.event.properties.status?.type ?? f.event.properties.requestID ?? null]),
+    [['/home/me/code', 'session.status', 'idle'], ['/home/me/code', 'session.idle', null], ['/home/me/code', 'permission.replied', 'per_1']])
+  assert.equal(busy.any, false)
+  assert.deepEqual(busy.settle(), [])
+})
+
+test('"Loading models…" only while OpenCode really restarts; Claude Code says ready at once', async () => {
+  const { modelReloads } = await import('./och-runner.mjs')
+  const sent = []
+  const steps = []
+  let idle = 0
+  const claude = { stopIdle: () => idle }
+  const r = modelReloads({ send: (f) => sent.push(`${f.client}:${f.state}`), claude, endTurns: () => steps.push('end'), restart: async () => steps.push('restart'), log: () => {} })
+  r.onChange()   // the config changed, a turn may still be waiting: nothing for OpenCode yet
+  assert.deepEqual(sent, ['claude:ready'])
+  idle = 2
+  r.onChange()
+  assert.deepEqual(sent.slice(1), ['claude:reloading', 'claude:ready'])
+  r.up()   // a server start that is not a reload says nothing
+  assert.equal(sent.length, 3)
+  await r.restart()
+  assert.deepEqual([sent.at(-1), steps], ['opencode:reloading', ['end', 'restart']])
+  r.up()
+  r.up()
+  assert.deepEqual(sent.slice(-2), ['opencode:reloading', 'opencode:ready'])
+  modelReloads({ send: (f) => sent.push(f), claude: null, endTurns() {}, restart: async () => {} }).onChange()
+  assert.equal(sent.length, 5)
+})
