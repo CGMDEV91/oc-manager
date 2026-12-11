@@ -12,8 +12,78 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Harbor" />
     <title>OpenCode Harbor</title>
+    <!-- The saved theme before the first paint, so the loading screen already has it (a file: the CSP allows no inline script). -->
+    <script src="./boot.js"></script>
+    <!-- The loading screen: drawn by the browser at once, while the app is fetched (slow through Remote). The app fades
+         it out once it knows who you are (App.tsx, hideBoot). Plain CSS here: the app's own styles are not loaded yet. -->
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 14px; padding: 24px; color: #e7eaf3; font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: radial-gradient(55% 45% at 28% 22%, rgba(124, 92, 255, .24), transparent 70%),
+          radial-gradient(50% 42% at 76% 78%, rgba(34, 211, 238, .15), transparent 70%),
+          radial-gradient(40% 35% at 80% 18%, rgba(236, 72, 153, .10), transparent 70%), #060912;
+        transition: opacity .5s ease, visibility .5s ease; }
+      #boot.boot-out { opacity: 0; visibility: hidden; }
+      .boot-orb { position: relative; width: 116px; height: 116px; display: grid; place-items: center; margin-bottom: 6px; }
+      .boot-orb::before { content: ""; position: absolute; inset: 18px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(139, 123, 255, .45), rgba(34, 211, 238, .12) 55%, transparent 72%); filter: blur(10px);
+        animation: boot-glow 2.4s ease-in-out infinite; }
+      .boot-ring { position: absolute; inset: 0; border-radius: 50%;
+        background: conic-gradient(from 0deg, transparent 0 52%, #a07bff 78%, #00ecff 100%);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+        animation: boot-spin 1.15s linear infinite; }
+      .boot-ring.boot-ring-2 { inset: 13px; opacity: .55; animation-duration: 1.9s; animation-direction: reverse;
+        background: conic-gradient(from 180deg, transparent 0 60%, #00ecff 82%, #a07bff 100%); }
+      .boot-logo { position: relative; width: 54px; height: 54px; animation: boot-breathe 2.4s ease-in-out infinite; }
+      .boot-name { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: .02em;
+        background: linear-gradient(90deg, #c9b8ff, #7ef3ff 50%, #c9b8ff); background-size: 200% 100%;
+        -webkit-background-clip: text; background-clip: text; color: transparent; animation: boot-shine 2.8s linear infinite; }
+      .boot-sub { margin: 0; color: #8890a4; font-size: 13px; }
+      .boot-dots i { display: inline-block; width: 3px; height: 3px; margin-left: 3px; border-radius: 50%; background: currentColor;
+        vertical-align: middle; animation: boot-dot 1.2s ease-in-out infinite; }
+      .boot-dots i:nth-child(2) { animation-delay: .15s; }
+      .boot-dots i:nth-child(3) { animation-delay: .3s; }
+      .boot-bar { width: 168px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(148, 163, 184, .13); }
+      .boot-bar span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8b7bff, #22d3ee);
+        animation: boot-slide 1.4s ease-in-out infinite; }
+      .boot-slow { max-width: 300px; margin: 6px 0 0; text-align: center; color: #8890a4; font-size: 12px; opacity: 0;
+        animation: boot-show .6s ease 12s forwards; }
+      [data-theme="light"] #boot { color: #0f172a;
+        background: radial-gradient(55% 45% at 28% 22%, rgba(91, 61, 245, .14), transparent 70%),
+          radial-gradient(50% 42% at 76% 78%, rgba(8, 145, 178, .11), transparent 70%), #f3f5fb; }
+      [data-theme="light"] .boot-name { background-image: linear-gradient(90deg, #5b3df5, #0891b2 50%, #5b3df5); }
+      [data-theme="light"] .boot-sub, [data-theme="light"] .boot-slow { color: #5b6478; }
+      [data-theme="light"] .boot-bar { background: rgba(15, 23, 42, .08); }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-glow { 50% { opacity: .55; transform: scale(.88); } }
+      @keyframes boot-breathe { 50% { transform: scale(1.06); } }
+      @keyframes boot-shine { to { background-position: -200% 0; } }
+      @keyframes boot-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+      @keyframes boot-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+      @keyframes boot-show { to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-ring, .boot-orb::before, .boot-logo, .boot-name, .boot-dots i, .boot-bar span { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite">
+      <div class="boot-orb" aria-hidden="true">
+        <div class="boot-ring"></div>
+        <div class="boot-ring boot-ring-2"></div>
+        <svg class="boot-logo" viewBox="0 0 40 40">
+          <defs><linearGradient id="boot-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a07bff" /><stop offset="1" stop-color="#00ecff" /></linearGradient></defs>
+          <rect width="40" height="40" rx="12" fill="url(#boot-g)" />
+          <g fill="none" stroke="#0b1229" stroke-linecap="round" stroke-linejoin="round"><path d="M12.9 11.6V24M27.6 11.6V24" stroke-width="4.4" /><path d="M12.9 17.6H27.6" stroke-width="3.8" /></g>
+          <circle cx="20.2" cy="28.4" r="2.2" fill="#0b1229" />
+        </svg>
+      </div>
+      <p class="boot-name">OpenCode Harbor</p>
+      <p class="boot-sub">Loading your dashboard<span class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+      <div class="boot-bar" aria-hidden="true"><span></span></div>
+      <p class="boot-slow">Taking a while? Through Remote your computer sends the dashboard, so it must be on and connected.</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -127,6 +127,14 @@ function Sidebar({ page, collapsed, onToggle, unread, user, onLogout, onNavigate
   )
 }
 
+/** Fades out the loading screen of index.html, once: the app has something to show (the panel or the login). */
+export function hideBoot(doc: Document = document) {
+  const el = doc.getElementById('boot')
+  if (!el || el.classList.contains('boot-out')) return
+  el.classList.add('boot-out')
+  setTimeout(() => el.remove(), 600)
+}
+
 export default function App() {
   const [user, setUser] = useState<string | null | undefined>(undefined) // undefined = checking
   const [setupRequired, setSetupRequired] = useState(false)
@@ -157,6 +165,7 @@ export default function App() {
     return () => removeEventListener('hashchange', onHash)
   }, [check])
   useEffect(() => { pref.set('och-sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
+  useEffect(() => { if (user !== undefined) hideBoot() }, [user])
 
   if (user === undefined) return <><Backdrop /><div className="relative grid min-h-screen place-items-center"><Logo size={44} /></div></>
   if (user === null) return <><Backdrop />{remote && <RemoteConnection />}<Login setupRequired={setupRequired} remote={remote} onLogin={check} /></>

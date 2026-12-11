@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
+import App, { hideBoot } from '../App'
 import { answer } from './answer'
 
 const account = {
@@ -310,5 +310,20 @@ describe('dashboard', () => {
     expect((await screen.findAllByText('Per-minute limit reached: input tokens per minute (250,000)')).length).toBe(2)
     fireEvent.click(screen.getByRole('button', { name: 'Errors' }))
     expect(screen.getByText('No errors with these filters.')).toBeTruthy()
+  })
+})
+
+describe('loading screen', () => {
+  it('fades out once and is removed', () => {
+    vi.useFakeTimers()
+    try {
+      document.body.insertAdjacentHTML('beforeend', '<div id="boot"></div>')
+      hideBoot()
+      expect(document.getElementById('boot')!.classList.contains('boot-out')).toBe(true)
+      hideBoot()   // a second call changes nothing
+      vi.advanceTimersByTime(700)
+      expect(document.getElementById('boot')).toBeNull()
+      expect(() => hideBoot()).not.toThrow()   // no loading screen (tests, or already gone)
+    } finally { vi.useRealTimers() }
   })
 })
