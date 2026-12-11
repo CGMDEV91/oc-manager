@@ -98,7 +98,9 @@ export function messagesFromLines(lines, sessionID, { live = false } = {}) {
 export function summaryOf(lines) {
   let title = null
   let first = null
+  let from = null   // Claude Code's "entrypoint": cli (terminal), claude-desktop (the app), sdk-cli (this dashboard)...
   for (const raw of lines) {
+    if (!from && raw.includes('"entrypoint":"')) from = /"entrypoint":"([^"]+)"/.exec(raw)?.[1] ?? null
     if (!raw.includes('"type":"custom-title"') && !raw.includes('"type":"summary"') && !raw.includes('"type":"agent-name"') && (first || !raw.includes('"type":"user"'))) continue
     let d
     try { d = JSON.parse(raw) } catch { continue }
@@ -110,7 +112,7 @@ export function summaryOf(lines) {
       if (!machineText(t)) first = t
     }
   }
-  return { title, first }
+  return { title, first, from }
 }
 
 /** Turns the stream-json output of one turn into chat events. One translator per running process. */
@@ -278,15 +280,19 @@ export class ClaudeSessions {
     const folder = this.projectDir(dir)
     let files = []
     try { files = fs.readdirSync(folder).filter((f) => f.endsWith('.jsonl') && UUID.test(f.slice(0, -6))) } catch { /* no session here yet */ }
+    const mine = new Set(own.created ?? [])
     const list = files.map((f) => ({ f, mtime: fs.statSync(path.join(folder, f)).mtimeMs }))
       .filter(({ f }) => !own.hidden.includes(f.slice(0, -6)))
-      .sort((a, b) => b.mtime - a.mtime).slice(0, MAX_SESSIONS)
+      .sort((a, b) => b.mtime - a.mtime)
       .map(({ f, mtime }) => {
         const id = f.slice(0, -6)
-        const { title, first } = summaryOf(fs.readFileSync(path.join(folder, f), 'utf8').split('\n'))
+        const { title, first, from } = summaryOf(fs.readFileSync(path.join(folder, f), 'utf8').split('\n'))
+        // Only this chat's sessions: not those of the Claude app or of claude in a terminal in the same folder.
+        // Started here: in our list, or (before 0.28.3 kept the list) Claude Code says it ran through the SDK.
+        if (!mine.has(id) && from !== 'sdk-cli') return null
         return { id, title: own.titles[id] ?? title ?? first?.slice(0, 80) ?? '', directory: dir, created: mtime, updated: mtime,
           status: this.live.get(id)?.busy ? 'busy' : 'idle', client: 'claude', mode: this.modeOf(id) }
-      })
+      }).filter(Boolean).slice(0, MAX_SESSIONS)
     for (const [id, d] of this.fresh) {
       if (d === dir && !list.some((s) => s.id === id)) list.unshift({ id, title: own.titles[id] ?? '', directory: dir, created: Date.now(), updated: Date.now(), status: 'idle', client: 'claude', mode: this.modeOf(id) })
     }
@@ -304,6 +310,9 @@ export class ClaudeSessions {
   create(dir) {
     const id = randomUUID()
     this.fresh.set(id, dir)
+    const own = this.own()
+    own.created = [...(own.created ?? []), id].slice(-5000)   // what this chat started: the list shows only these
+    this.saveOwn(own)
     return { id, directory: dir, title: '' }
   }
 

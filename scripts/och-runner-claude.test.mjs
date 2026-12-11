@@ -58,8 +58,9 @@ test('streamed parts are named as the transcript names them, so reading it again
 
 test('title: a custom title wins over the first message', () => {
   const first = L({ type: 'user', message: { content: 'Add login' } })
-  assert.deepEqual(summaryOf([first]), { title: null, first: 'Add login' })
+  assert.deepEqual(summaryOf([first]), { title: null, first: 'Add login', from: null })
   assert.equal(summaryOf([first, L({ type: 'custom-title', customTitle: 'Login form' })]).title, 'Login form')
+  assert.equal(summaryOf([L({ type: 'user', entrypoint: 'claude-desktop', message: { content: 'x' } })]).from, 'claude-desktop')
 })
 
 test('stream-json output becomes the chat events', () => {
@@ -369,4 +370,20 @@ test('a new effort during a running turn keeps that turn going', async () => {
   const kept = s.start('/d', 'S', { model: { id: 'claude-opus-5-5', own: true }, effort: 'high' })
   assert.equal(kept.key, key('medium'))
   assert.equal(stopped, 0)
+})
+
+test('the list has only the sessions of this chat, not those of the Claude app or of claude in a terminal', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
+  const claude = new ClaudeSessions({ home, dataDir: path.join(home, 'data'), configDir: path.join(home, 'cfg') })
+  const dir = path.join(home, 'code')
+  const folder = claude.projectDir(dir)
+  fs.mkdirSync(folder, { recursive: true })
+  const write = (id, entrypoint, text) => fs.writeFileSync(path.join(folder, `${id}.jsonl`), `${L({ type: 'user', entrypoint, message: { content: text } })}\n`)
+  const { id: mine } = claude.create(dir)
+  write(mine, 'sdk-cli', 'from the dashboard')
+  write('11111111-1111-4111-8111-111111111111', 'claude-desktop', 'from the Claude app')
+  write('22222222-2222-4222-8222-222222222222', 'cli', 'from a terminal')
+  write('33333333-3333-4333-8333-333333333333', 'sdk-cli', 'an older one of this chat')
+  assert.deepEqual(claude.sessions(dir).map((s) => s.title).sort(), ['an older one of this chat', 'from the dashboard'])
+  fs.rmSync(home, { recursive: true, force: true })
 })

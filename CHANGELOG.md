@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.3 - Only this chat's Claude Code sessions
+
+- **Fixed**: the Claude Code session list of a project showed every session ever run in that folder, from the Claude app and from `claude` in a terminal too. It now shows only the sessions started from this chat (those of before are recognised by how they ran). Nothing is deleted: the others are still in the Claude app and in `claude --resume`.
+
 ## 0.28.2 - A quieter session list
 
 - In Code, the open session is marked with a soft background and a short line instead of a big box; rows are a little more compact and each folder's sessions hang from a thin line.
