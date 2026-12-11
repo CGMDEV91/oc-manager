@@ -18,11 +18,18 @@ function describe(detail: any): string {
   return detail?.message ?? 'Request failed'
 }
 
+/** How a request went, as far as the way to the computer goes: answered, the website says the computer is not connected
+ *  (`offline`), or nothing came back at all (`network`: this device has no connection, or the website is unreachable). */
+export type Link = 'ok' | 'offline' | 'network'
+
 // Through remote access, the website marks its own answers: the computer is unreachable, or the session is over.
-let onConnection: (ok: boolean) => void = () => {}
-export const setConnectionHandler = (fn: (ok: boolean) => void) => {
+let onConnection: (link: Link) => void = () => {}
+export const setConnectionHandler = (fn: (link: Link) => void) => {
   onConnection = fn
 }
+
+/** The website's mark on an answer. It is x-ocm-relay; x-och-relay too, in case the website is renamed one day. */
+export const relayMark = (headers?: Headers) => headers?.get('x-ocm-relay') ?? headers?.get('x-och-relay') ?? null
 
 /** Where the API is: /api on this computer, /dashboard/api through the website. */
 export const apiUrl = (path: string) => `${(globalThis.location?.pathname ?? '/').replace(/[^/]*$/, '') || '/'}api${path}`
@@ -34,15 +41,15 @@ export async function request(path: string, method = 'GET', body?: unknown): Pro
     headers: { 'x-och-csrf': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }).catch((e: unknown) => {
-    onConnection(false)
+    onConnection('network')
     throw e
   })
-  const relay = res.headers?.get('x-och-relay')
+  const relay = relayMark(res.headers)
   if (relay === 'ended') {
     location.assign('/?remote=ended')   // the website's home page says why
     throw new ApiError(res.status, 'The remote session has ended')
   }
-  onConnection(relay !== 'offline')
+  onConnection(relay === 'offline' ? 'offline' : 'ok')
   if (!res.ok) {
     const data = await res.json().catch(() => null)
     if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()

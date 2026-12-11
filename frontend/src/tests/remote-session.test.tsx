@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
-import { BACK_MS, RemoteConnection } from '../components/RemoteConnection'
+import { BACK_MS, GIVE_UP_MS, HEARTBEAT_MS, RemoteConnection, RETRY_MS } from '../components/RemoteConnection'
 import { api } from '../services/api'
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -41,24 +41,79 @@ describe('the dashboard opened from outside', () => {
     expect(await screen.findByRole('link', { name: 'Remote' })).toBeTruthy()
   })
 
-  it('goes to the website when the session has ended', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'ended' }, 401, { 'x-och-relay': 'ended' })))
-    await expect(api('/accounts')).rejects.toThrow(/ended/)
-    expect(assign).toHaveBeenCalledWith('/?remote=ended')
+  it('goes to the website when the session has ended, with the mark the website really sends', async () => {
+    for (const mark of ['x-ocm-relay', 'x-och-relay']) {
+      assign.mockClear()
+      vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'ended' }, 401, { [mark]: 'ended' })))
+      await expect(api('/accounts')).rejects.toThrow(/ended/)
+      expect(assign).toHaveBeenCalledWith('/?remote=ended')
+    }
   })
 
   it('says when the computer cannot be reached, and when it is back', async () => {
     render(<RemoteConnection />)
     let offline = true
-    vi.stubGlobal('fetch', vi.fn(async () => (offline ? json({}, 503, { 'x-och-relay': 'offline' }) : json({}))))
+    vi.stubGlobal('fetch', vi.fn(async () => (offline ? json({}, 503, { 'x-ocm-relay': 'offline' }) : json({}))))
     await act(async () => { await api('/accounts').catch(() => undefined) })
-    expect(screen.getByRole('alert').textContent).toMatch(/Lost the connection/)
+    expect(screen.getByRole('alert').textContent).toMatch(/Your computer is not answering/)
     vi.useFakeTimers()
     offline = false
     await act(async () => { await api('/accounts') })
     expect(screen.getByRole('status').textContent).toBe('Connected again.')
     act(() => { vi.advanceTimersByTime(BACK_MS) })
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('when the computer goes away', () => {
+  /** The website: /__ocm/session says `site`; any dashboard call fails the same way. */
+  let site: 'ok' | 'offline' | 'ended' | 'down'
+  beforeEach(() => {
+    vi.useFakeTimers()
+    site = 'offline'
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (site === 'down') throw new TypeError('Failed to fetch')
+      if (url === '/__ocm/session') return json(site === 'ok' ? { connected: true, state: 'ok' } : { connected: false, state: site })
+      return site === 'ok' ? json({}) : json({}, 503, { 'x-ocm-relay': 'offline' })
+    }))
+  })
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('a dashboard left alone notices it, waits a little, then goes home where the website says the connection ended', async () => {
+    render(<RemoteConnection />)
+    await wait(HEARTBEAT_MS)
+    expect(screen.getByRole('alert').textContent).toMatch(/not answering/)
+    await wait(GIVE_UP_MS - RETRY_MS)
+    expect(assign).not.toHaveBeenCalled()
+    await wait(RETRY_MS * 2)
+    expect(assign).toHaveBeenCalledWith('/__ocm/logout?why=lost')
+  })
+
+  it('a short outage is forgiven: the computer comes back before the time is up', async () => {
+    render(<RemoteConnection />)
+    await act(async () => { await api('/accounts').catch(() => undefined) })
+    await wait(RETRY_MS * 2)
+    site = 'ok'
+    await wait(RETRY_MS)
+    expect(screen.getByRole('status').textContent).toBe('Connected again.')
+    await wait(GIVE_UP_MS * 2)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('this device without network only waits, and never signs you out for it', async () => {
+    site = 'down'
+    render(<RemoteConnection />)
+    await act(async () => { await api('/accounts').catch(() => undefined) })
+    expect(screen.getByRole('alert').textContent).toMatch(/No connection from this device/)
+    await wait(GIVE_UP_MS * 3)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('a session ended meanwhile (new token, Remote off) goes home saying so', async () => {
+    site = 'ended'
+    render(<RemoteConnection />)
+    await wait(HEARTBEAT_MS)
+    expect(assign).toHaveBeenCalledWith('/?remote=ended')
   })
 })
 

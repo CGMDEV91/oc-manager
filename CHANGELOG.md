@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.7 - A remote dashboard that knows when your computer has gone
+
+- Through the website, the dashboard now reads the website's mark on its answers (`x-ocm-relay`; it looked for `x-och-relay`, which the website never sends), so it learns when the session ends or the computer stops answering.
+- If your computer stays away for 20 seconds (OpenCode Harbor stopped, Remote turned off), the remote session ends and you are taken to the website's home page, which says the connection has ended. A shorter outage only shows a notice and goes away by itself; a phone without network just waits.
+- A dashboard left alone asks the website every 20 seconds, so it notices too.
+
 ## 0.28.6 - Autoswitch without the long list of models
 
 - Settings › Free accounts: the numbered list of every model with its score is gone. **Account priority** is the one place that orders the accounts; **Your order / Smart** stays.
