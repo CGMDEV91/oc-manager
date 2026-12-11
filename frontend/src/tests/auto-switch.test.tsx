@@ -77,7 +77,7 @@ describe('accounts in Autoswitch', () => {
 })
 
 describe('Autoswitch order', () => {
-  it('switches to the smart order and shows what each score is made of', async () => {
+  it('switches to the smart order, with no list of scores (only Account priority orders the accounts)', async () => {
     stored.auto_switch_free = true
     const scores = [{ alias_id: 'b', display_name: 'Llama', account: 'Groq B', score: 0.91, reliability: 1, speed: 1, headroom: 0.6, limited: false, latency_ms: 800, answers: 12 },
       { alias_id: 'a', display_name: 'Flash', account: 'Gem A', score: 0.2, reliability: 0.5, speed: 0.5, headroom: 0.5, limited: true, latency_ms: null, answers: 1 }]
@@ -90,11 +90,8 @@ describe('Autoswitch order', () => {
     render(<AutoSwitch />)
     fireEvent.click(await screen.findByRole('button', { name: 'Smart' }))
     await waitFor(() => expect(puts).toContainEqual({ autoswitch_smart: true }))
-    const list = await screen.findByTestId('autoswitch-scores')
-    expect(list.textContent).toContain('Groq B / Llama')
-    expect(list.textContent).toContain('100% ok · 0.8 s · 60% left')
-    expect(list.textContent).toContain('few answers yet · speed unknown · 50% left · limited lately')
-    expect(await screen.findByText('0.91')).toBeTruthy()
+    expect(screen.queryByTestId('autoswitch-scores')).toBeNull()
+    expect(screen.queryByText('0.91')).toBeNull()
     fireEvent.click(screen.getByRole('checkbox', { name: /Tell the new model/ }))
     await waitFor(() => expect(puts).toContainEqual({ autoswitch_note: true }))
   })

@@ -7,17 +7,13 @@ import { Icon } from './icons'
 import { Segmented } from './ui'
 
 type S = { auto_switch_free?: boolean; autoswitch_order?: number[]; autoswitch_excluded?: number[]; autoswitch_smart?: boolean; autoswitch_note?: boolean; repair_tool_calls?: boolean }
-type Score = { alias_id: string; display_name: string; account: string; score: number; reliability: number; speed: number; headroom: number; limited: boolean; latency_ms: number | null; answers: number }
 
 export const AUTOSWITCH_MODEL = 'och-autoswitch'
 
-const pct = (x: number) => `${Math.round(x * 100)}%`
 
 /** How Autoswitch orders the free models: the person's order, or the smart score. The models in the order they would be
  *  tried right now, with what the score is made of. */
 function Order({ smart, note, save: saveValues, busy }: { smart: boolean; note: boolean; save: (v: S) => Promise<void>; busy: boolean }) {
-  const { data } = useLoad<Score[]>('/autoswitch/scores', 20000)
-  const scores = Array.isArray(data) ? data : []
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
@@ -27,20 +23,8 @@ function Order({ smart, note, save: saveValues, busy }: { smart: boolean; note: 
       </div>
       <p className="muted text-xs">
         {smart ? 'Smart: first the model that worked best in the last 24 hours (50% answers without error, 30% speed, 20% quota left; much lower for 10 minutes after a limit). A conversation stays on the same model for 30 minutes.'
-          : 'Your order: the accounts below, first to last. A model the provider says has nothing left is skipped, and one with under 10% left goes last.'}
+          : 'Your order: the accounts in Account priority, first to last. A model the provider says has nothing left is skipped, and one with under 10% left goes last.'}
       </p>
-      {scores.length > 0 && (
-        <ol className="space-y-1 text-xs" data-testid="autoswitch-scores">
-          {scores.map((x, i) => (
-            <li key={x.alias_id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              <span className="muted w-4 text-right">{i + 1}</span>
-              <span className="min-w-0 font-medium">{x.account} / {x.display_name}</span>
-              {smart && <span className="chip mono" title="score">{x.score.toFixed(2)}</span>}
-              <span className="muted">{x.answers >= 3 ? `${pct(x.reliability)} ok` : 'few answers yet'} · {x.latency_ms != null ? `${(x.latency_ms / 1000).toFixed(1)} s` : 'speed unknown'} · {pct(x.headroom)} left{x.limited ? ' · limited lately' : ''}</span>
-            </li>
-          ))}
-        </ol>
-      )}
       <label className="flex cursor-pointer items-center gap-2 text-xs">
         <input type="checkbox" checked={note} disabled={busy} onChange={(e) => void saveValues({ autoswitch_note: e.target.checked })} />
         Tell the new model when Autoswitch moves a conversation (one system line)

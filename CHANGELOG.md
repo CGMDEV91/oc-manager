@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.6 - Autoswitch without the long list of models
+
+- Settings › Free accounts: the numbered list of every model with its score is gone. **Account priority** is the one place that orders the accounts; **Your order / Smart** stays.
+
 ## 0.28.5 - No "Bad session id" when switching between OpenCode and Claude Code
 
 - **Fixed**: moving between OpenCode and Claude Code conversations could show "Bad session id.": a list of sessions that arrived after switching, or a refresh, sent a session of one client to the other. The lists of the other client are dropped when you switch, and a session id is only sent to the client it belongs to.
