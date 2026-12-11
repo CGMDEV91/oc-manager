@@ -21,6 +21,8 @@ from app.services.office_hub import Subscriber, sse
 
 KEY = "agents"
 PROTOCOL = 1
+# One id per start of the app: runners put the chat modes back to Ask when it changes.
+BOOT = secrets.token_hex(8)
 OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload", "commands", "command", "shell", "compact", "undo", "file")
 REPLIES = ("once", "always", "reject")
 MAX_DIRS = 20
@@ -183,6 +185,14 @@ class RunnerHub:
         if runner is None:
             raise RunnerError(404, "That runner is not connected. Run och start on that computer.")
         return runner
+
+    async def reset_modes(self) -> None:
+        """Logged out: every chat session goes back to Ask."""
+        for runner in list(self.runners.values()):
+            try:
+                await runner.send(json.dumps({"t": "reset_modes"}))
+            except Exception:   # noqa: BLE001 - a dead socket is removed by its own loop
+                pass
 
     async def push_config(self, allowed_dirs: list[str]) -> None:
         for runner in list(self.runners.values()):

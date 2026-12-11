@@ -78,6 +78,22 @@ def test_tools_on_non_tool_model_is_400(client, gemini):
     assert r.status_code == 400 and r.json()["error"]["code"] == "tools_not_supported"
 
 
+def test_a_provider_saying_no_tools_marks_the_model_without_tools_for_opencode(client, gemini, settings):
+    acc = make_account(client, "Personal", KEY_PERSONAL, "proj-one-1")
+    make_alias(client, acc["id"], "small")
+    gemini.post("/chat/completions").mock(return_value=httpx.Response(400, json={"error": {"message": "`tool calling` is not supported with this model"}}))
+    tools = {"model": "small", "messages": [{"role": "user", "content": "hi"}], "tools": [{"type": "function", "function": {"name": "f"}}]}
+    r = client.post("/v1/chat/completions", headers=PROXY, json=tools)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "tools_not_supported"
+    assert "send the message again" in r.json()["error"]["message"]
+    alias = next(a for a in client.get("/api/aliases", headers=ADMIN).json() if a["alias_id"] == "small")
+    assert alias["cap_tools"] is False
+    cfg = json.loads(settings.opencode_config_path.read_text())
+    assert any(m.get("tool_call") is False for p in cfg["provider"].values() for k, m in p.get("models", {}).items() if k == "small")
+    r = client.post("/v1/chat/completions", headers=PROXY, json=tools)   # next time: refused here, nothing sent upstream
+    assert r.status_code == 400 and r.json()["error"]["code"] == "tools_not_supported"
+
+
 def test_stream_relays_and_records_usage(client, two_accounts, gemini):
     f = fixture("200_stream_text.json")
     gemini.post("/chat/completions").mock(return_value=httpx.Response(200, content="\n\n".join(f["sse"]).encode() + b"\n\n",

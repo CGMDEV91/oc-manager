@@ -282,35 +282,25 @@ export function autoReply(mode, permission) {
 /** The mode chosen for each chat session (OpenCode and Claude Code ids never collide), kept in this app's own
  *  `data/chat-modes.json` so a session reopened, or the runner restarted, keeps it. "ask" is the default: not stored. */
 export class ChatModes {
+  /** Kept in memory only: a mode chosen for a session lasts until the dashboard is logged out or the app restarts.
+   *  Every session starts in ask. `file`, if given, is an old saved copy (before 0.28.1): removed, never read. */
   constructor(file, { max = 2000 } = {}) {
-    this.file = file
     this.max = max
     this.map = new Map()
-    try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
-      for (const [id, mode] of Object.entries(saved?.modes ?? {})) if (typeof mode === 'string' && Object.hasOwn(MODES, mode) && mode !== 'ask') this.map.set(id, mode)
-    } catch { /* none yet */ }
+    if (file) try { fs.rmSync(file, { force: true }) } catch { /* not there */ }
   }
   get(id) { return this.map.get(id) }
   has(id) { return this.map.has(id) }
   set(id, mode) {
     if (mode === 'ask') { this.delete(id); return this }
-    if (this.map.get(id) === mode) return this
     this.map.delete(id)   // newest last: the oldest go first when there are too many
     this.map.set(id, mode)
     while (this.map.size > this.max) this.map.delete(this.map.keys().next().value)
-    this.save()
     return this
   }
-  delete(id) { const had = this.map.delete(id); if (had) this.save(); return had }
-  save() {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      const tmp = `${this.file}.${process.pid}.tmp`
-      fs.writeFileSync(tmp, `${JSON.stringify({ v: 1, modes: Object.fromEntries(this.map) })}\n`)
-      fs.renameSync(tmp, this.file)
-    } catch (err) { log(`Could not save the chat modes: ${err.message}`) }
-  }
+  delete(id) { return this.map.delete(id) }
+  /** The sessions that had another mode than ask; all go back to ask. */
+  clear() { const ids = [...this.map.keys()]; this.map.clear(); return ids }
 }
 
 /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person, also
@@ -652,6 +642,13 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   const claude = versions.claude ? new ClaudeSessions({ bin: claudeBin, dataDir: path.join(ROOT, 'data'), configDir, token,
     proxyUrl: `http://127.0.0.1:${port}/anthropic`, modes, log,
     emit: (directory, event) => { if (inside(directory, allowed)) send({ t: 'ev', directory, event: slim(event) }) } }) : null
+  let boot = null   // the start of OpenCode Harbor this runner talks to
+  function resetModes(why) {
+    const ids = modes.clear()
+    // A Claude Code process still running in another mode goes back to ask too.
+    for (const id of ids) if (claude?.live?.has(id)) try { claude.mode(id, 'ask') } catch { /* gone */ }
+    if (ids.length) log(`${why}: ${ids.length} chat session(s) back to Ask.`)
+  }
   const busy = new BusySessions()
   let watching = null
   const fetchJson = (...a) => server.fetchJson(...a)
@@ -709,6 +706,9 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
       let frame
       try { frame = JSON.parse(String(msg.data)) } catch { return }
       if (frame.t === 'welcome') {
+        // Another start of the app: the modes chosen before go back to ask.
+        if (frame.boot && boot && frame.boot !== boot) resetModes('OpenCode Harbor restarted')
+        boot = frame.boot ?? boot
         attempt = 0
         allowed = withChats(frame.allowed_dirs)
         sendOwn(true)
@@ -723,6 +723,8 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
         } else send({ t: 'server', up: Boolean(server.url) })
       } else if (frame.t === 'config') {
         allowed = withChats(frame.allowed_dirs)
+      } else if (frame.t === 'reset_modes') {
+        resetModes('The dashboard was logged out')
       } else if (frame.t === 'req' && Number.isInteger(frame.id)) {
         answer(frame)
       }

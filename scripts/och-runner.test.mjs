@@ -260,31 +260,36 @@ test('the plan usage says on which side it was read, and the runner reads both s
   assert.deepEqual(usageSides('linux', () => { throw new Error('no') }), [{ side: 'linux', home: os.homedir() }])
 })
 
-test('the mode of each chat session is kept in our own file and survives a restart; a turn without a mode keeps it', async () => {
+test('the mode of each chat session lasts while the app runs (memory only, never saved); a turn without a mode keeps it', async () => {
   const { ChatModes } = await import('./och-runner.mjs')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'och-modes-'))
   const file = path.join(dir, 'data', 'chat-modes.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, '{"modes":{"ses_y":"bypass"}}')   // saved by 0.27: removed, not read
   const modes = new ChatModes(file, { max: 3 })
+  assert.equal(modes.has('ses_y'), false)
+  assert.equal(fs.existsSync(file), false)
   modes.set('ses_a', 'bypass').set('ses_b', 'acceptEdits').set('11111111-2222-3333-4444-555555555555', 'plan')
-  assert.equal(new ChatModes(file).get('ses_a'), 'bypass')
-  modes.set('ses_b', 'ask')   // the default is not stored
-  assert.equal(new ChatModes(file).has('ses_b'), false)
+  assert.equal(modes.get('ses_a'), 'bypass')
+  modes.set('ses_b', 'ask')   // the default is not kept
+  assert.equal(modes.has('ses_b'), false)
   modes.set('ses_c', 'plan').set('ses_d', 'plan')   // too many: the oldest goes
-  assert.equal(new ChatModes(file).has('ses_a'), false)
-  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['chat-modes.json'])   // written through a temporary file, none left
-  fs.writeFileSync(file, '{"modes":{"ses_x":"yolo","ses_y":"bypass"}}')
-  assert.deepEqual([...new ChatModes(file).map], [['ses_y', 'bypass']])
+  assert.equal(modes.has('ses_a'), false)
+  assert.equal(fs.existsSync(file), false)   // nothing written
+  assert.deepEqual(modes.clear().sort(), ['11111111-2222-3333-4444-555555555555', 'ses_c', 'ses_d'].sort())   // logout or restart
+  assert.equal(modes.map.size, 0)
 
   const oc = fakeOpenCode({ 'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' },
     'GET /session/status': {}, 'GET /session?': [{ id: 'ses_mine', directory: '/home/me/code/app' }] })
   const told = []
-  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, null, new ChatModes(file), null, (...a) => told.push(a))
+  const kept = new ChatModes()
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, null, kept, null, (...a) => told.push(a))
   const where = { directory: '/home/me/code/app', session: 'ses_mine' }
   await ops.mode({ ...where, mode: 'bypass' })
   assert.deepEqual(told, [['ses_mine', '/home/me/code/app', 'bypass']])
   await ops.prompt({ ...where, text: 'hi' })   // no mode: kept
   assert.equal((await ops.sessions({ directory: '/home/me/code/app' }))[0].mode, 'bypass')
-  assert.equal(new ChatModes(file).get('ses_mine'), 'bypass')
+  assert.equal(kept.get('ses_mine'), 'bypass')
   await ops.prompt({ ...where, text: 'hi', mode: 'ask' })
   await new Promise((r) => setImmediate(r))
   assert.equal((await ops.sessions({ directory: '/home/me/code/app' }))[0].mode, 'ask')

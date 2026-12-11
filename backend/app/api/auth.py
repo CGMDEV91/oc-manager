@@ -28,8 +28,11 @@ def login(creds: Credentials, request: Request, response: Response):
 
 
 @router.post("/logout", dependencies=[Depends(require_csrf_header)])
-def logout(request: Request, response: Response):
+async def logout(request: Request, response: Response):
     sessions.logout(session_token(request))
+    runners = getattr(request.app.state, "runners", None)
+    if runners is not None:
+        await runners.reset_modes()   # the permission modes chosen in the chat end with the login
     response.delete_cookie(SESSION_COOKIE, path="/api")
     response.delete_cookie(LEGACY_SESSION_COOKIE, path="/api")
     return {"ok": True}

@@ -5,6 +5,19 @@ import { Icon, type IconName } from './icons'
 export type PickItem = { value: string; label: string; hint?: string }
 export type PickGroup = { label: string; items: PickItem[] }
 
+/** A steady colour per group name, so the same provider always looks the same. */
+function hue(text: string) {
+  let h = 0
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 360
+  return h
+}
+
+/** "OCH - Gemini" -> the source ("OCH") as a small tag and the provider ("Gemini") as the title. */
+function splitGroup(label: string) {
+  const m = label.match(/^(.{1,24}?)\s+[-–·]\s+(.+)$/)
+  return m ? { tag: m[1], title: m[2] } : { tag: '', title: label }
+}
+
 /** A compact chip that opens a list in groups, with a search box when the list is long (like OpenCode's model picker).
  *  On a wide screen the list floats over the chip; on a phone it is a sheet at the bottom, as wide as the screen. */
 export function Picker({ label, icon, value, groups, onChange, display, danger = false, search, footer }: {
@@ -93,8 +106,18 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
   const list: ReactNode = (
     <div role="listbox" aria-label={label} className="pick-list">
       {shown.map((g) => (
-        <div key={g.label} role="group" aria-label={g.label}>
-          {g.label && <div className="pick-group">{g.label}</div>}
+        <div key={g.label} role="group" aria-label={g.label} className={g.label ? 'pick-section' : undefined}
+          style={g.label ? { ['--pick-hue' as string]: hue(splitGroup(g.label).title) } : undefined}>
+          {g.label && (() => {
+            const { tag, title } = splitGroup(g.label)
+            return (
+              <div className="pick-group" aria-hidden>
+                <span className="pick-mark">{title.trim().charAt(0).toUpperCase()}</span>
+                <span className="min-w-0 flex-1 truncate"><b>{title}</b>{tag && <span className="pick-tag">{tag}</span>}</span>
+                <span className="pick-count">{g.items.length}</span>
+              </div>
+            )
+          })()}
           {g.items.map((i) => {
             index += 1
             const n = index

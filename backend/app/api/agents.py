@@ -595,7 +595,7 @@ async def runner_socket(ws: WebSocket):
     with session_scope() as s:
         cfg = rn.load(s, _defaults(settings))
     await ws.send_text(json.dumps({"t": "welcome", "v": rn.PROTOCOL, "id": runner.id, "allowed_dirs": cfg["allowed_dirs"],
-                                   "config_file": settings.opencode_config_path.name}))
+                                   "config_file": settings.opencode_config_path.name, "boot": rn.BOOT}))
     log(logger, logging.INFO, "runner_connected", runner=runner.id, machine=runner.machine)
     try:
         while True:

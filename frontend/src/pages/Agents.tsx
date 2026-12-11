@@ -10,7 +10,7 @@ import { Banner, ErrorBox } from '../components/ui'
 import { useDictation } from '../hooks/useDictation'
 import { useLoad } from '../hooks/useLoad'
 import {
-  applyEvent, builtins, chooseEffort, effortChoices, effortLabel, effortsOf, emptyChat, lastEffort, lastModel, matchCommands, mergeMessages, MODE_HINT, MODE_LABEL,
+  applyEvent, builtins, errorText, chooseEffort, effortChoices, effortLabel, effortsOf, emptyChat, lastEffort, lastModel, matchCommands, mergeMessages, MODE_HINT, MODE_LABEL,
   modesFor, parseInput, placeholderTitle, recall, remember, rememberEffort, titleFrom,
   type ChatState, type Client, type Command, type Message, type ModelEntry, type Mode, type OpenCodeEvent, type Permission,
 } from '../services/agentChat'
@@ -424,6 +424,12 @@ function SessionList({ items, active, label, onOpen, onDelete, empty, busy }: {
 }
 
 // ------------------------------------------------------------------ the page
+/** The error of the session is already under the last reply: not said twice. */
+function shownInThread(messages: Message[], error: string) {
+  const last = messages[messages.length - 1]
+  return Boolean(last?.info.error && errorText(last.info.error) === error)
+}
+
 export default function Agents() {
   const { data: settings, error, reload } = useLoad<AgentSettings>('/agents/settings', 15000)
   const wide = useWide()
@@ -494,8 +500,8 @@ export default function Agents() {
   /** A mode that may be chosen here, or ask (bypass through Remote without its switch, plan in OpenCode). */
   const allowedMode = useCallback((m: Mode | undefined, c: Client = client): Mode => (m && modesFor(c, bypassOk).includes(m) ? m : 'ask'),
     [client, bypassOk])
-  /** A new session starts with the mode chosen last for this app (if it may still be chosen). */
-  const startMode = useCallback((c: Client = client): Mode => allowedMode(recall().mode?.[c], c), [client, allowedMode])
+  /** Every new session starts in Ask; a mode chosen for a session lasts until logging out or the app restarts. */
+  const startMode = useCallback((_c: Client = client): Mode => 'ask', [client])   // eslint-disable-line @typescript-eslint/no-unused-vars
   /** No session open: nothing of the one before (its mode above all) goes on to the next new session. */
   const clearChat = (c: Client = client) => { setChat(emptyChat()); setMode(startMode(c)) }
   const sessions = byDir[dir] ?? []
@@ -879,7 +885,6 @@ export default function Agents() {
   async function changeMode(next: Mode) {
     modeChanges.current += 1
     setMode(next)
-    remember((m) => ({ ...m, mode: { ...m.mode, [client]: next } }))
     if (!chat.session) return
     const id = chat.session
     setByDir((all) => Object.fromEntries(Object.entries(all).map(([d, l]) => [d, l.map((x) => (x.id === id ? { ...x, mode: next } : x))])))
@@ -1019,7 +1024,7 @@ export default function Agents() {
         <div className="chat-column">
           {turns.map((t, i) => <TurnView key={t.key} turn={t} live={chat.busy && !t.user && i === turns.length - 1} />)}
           {chat.permissions.map((p) => <PermissionCard key={p.id} permission={p} remote={settings.from_remote} onReply={(r) => void reply(p, r)} />)}
-          {chat.error && <div role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{chat.error}</div>}
+          {chat.error && !shownInThread(chat.messages, chat.error) && <div role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{chat.error}</div>}
           {chat.busy && <div className="muted flex items-center gap-2 text-xs"><span className="dot-live" />Working…</div>}
           {!chat.messages.length && !chat.busy && (
             <div className="chat-hello">

@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.1 - Ask by default, clearer model list, models without tools
+
+- **Changed**: every new chat session starts in **Ask**. A mode you choose for a session (Accept edits, Bypass…) lasts until you log out of the dashboard or OpenCode Harbor restarts; it is no longer saved on disk.
+- The model list shows each provider as its own section: its name, where it comes from (e.g. OCH), how many models, and a coloured line along its models. The name stays at the top while you scroll.
+- **Fixed**: a model whose provider answers that it has no tool calling (e.g. Groq's allam-2-7b) is marked as a model without tools the first time, and OpenCode stops sending it tools; send the message again.
+- When OpenCode summarizes a session whose context is full, the summary is folded ("Conversation summarized") instead of filling the chat, and its "Continue…" note is not shown as your message. An error is shown once.
+
 ## 0.28.0 - Effort level and voice dictation in the chat
 
 - **New**: an Effort selector next to the model, for the models that have one: your own Claude models in Claude Code (low, medium, high, xhigh, max; medium by default) and the OpenCode models that offer levels (medium by default when they have it). Remembered per model and per session. A change during a running Claude Code turn applies from the next one.

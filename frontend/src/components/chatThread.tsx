@@ -28,9 +28,16 @@ export const writtenFile = (part: Part): string | null => {
 // ------------------------------------------------------------------ what is drawn, as pure data (tested)
 /** One person's message, or every agent message in a row (one step each) as a single reply. */
 export type Turn = { key: string; user: boolean; messages: Message[] }
+/** A message the person did not write: OpenCode's "compact here" marker, or its "Continue if you have next steps" nudge. */
+const unwritten = (m: Message) => m.info.role === 'user'
+  && !m.parts.some((p) => (p.type === 'text' && !p.synthetic && p.text?.trim()) || p.type === 'file')
+/** The summary OpenCode writes when it compacts a session (the context was full). */
+export const isSummary = (m: Message) => m.info.role === 'assistant' && (m.info.summary === true || m.info.mode === 'compaction')
+
 export function turnsOf(messages: Message[]): Turn[] {
   const out: Turn[] = []
   for (const m of messages) {
+    if (unwritten(m)) continue
     const user = m.info.role === 'user'
     const last = out[out.length - 1]
     if (!user && last && !last.user) last.messages.push(m)
@@ -43,9 +50,15 @@ export function turnsOf(messages: Message[]): Turn[] {
 export type Item =
   | { kind: 'text'; key: string; part: Part } | { kind: 'file'; key: string; part: Part }
   | { kind: 'actions'; key: string; parts: Part[] } | { kind: 'error'; key: string; text: string }
+  | { kind: 'summary'; key: string; text: string }
 export function itemsOf(messages: Message[]): Item[] {
   const out: Item[] = []
   for (const m of messages) {
+    if (isSummary(m)) {   // folded, like Claude Code's "Conversation compacted"
+      const text = m.parts.filter((p) => p.type === 'text').map((p) => p.text ?? '').join('\n\n')
+      out.push({ kind: 'summary', key: m.info.id, text })
+      continue
+    }
     for (const p of m.parts) {
       if (HIDDEN.has(p.type)) continue
       if (p.type === 'text') { if (!p.synthetic && p.text?.trim()) out.push({ kind: 'text', key: p.id, part: p }); continue }
@@ -186,6 +199,12 @@ function AgentTurn({ messages, live }: { messages: Message[]; live: boolean }) {
         if (it.kind === 'text') return <Markdown key={it.key} text={it.part.text ?? ''} />
         if (it.kind === 'actions') return <Actions key={it.key} parts={it.parts} working={live && n === items.length - 1} />
         if (it.kind === 'file') return <FilePart key={it.key} part={it.part} />
+        if (it.kind === 'summary') return (
+          <details key={it.key} className="chat-tool chat-summary">
+            <summary><Icon name="info" size={13} /> Conversation summarized: the context was full</summary>
+            {it.text ? <Markdown text={it.text} /> : <p className="muted text-xs">Writing the summary…</p>}
+          </details>
+        )
         return <div key={it.key} className="text-xs" style={{ color: 'var(--bad)' }}>{it.text}</div>
       })}
       {text && !live && <div className="chat-msg-actions"><CopyButton text={text} label="Copy reply" /></div>}

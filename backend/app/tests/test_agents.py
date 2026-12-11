@@ -608,3 +608,12 @@ def test_a_stored_bypass_never_runs_through_remote_without_permission(client):
     assert [(s["op"], s["args"].get("no_bypass")) for s in seen] == [
         ("sessions", None), ("sessions", None), ("prompt", True), ("command", True), ("compact", True), ("prompt", None),
         ("sessions", None), ("prompt", None), ("prompt", None)]
+
+
+def test_the_chat_modes_end_with_the_login_and_with_each_start_of_the_app(client):
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        welcome = json.loads(ws.receive_text())
+        assert welcome["boot"] == rn.BOOT and len(rn.BOOT) == 16   # a new id each time the app starts
+        assert client.post("/api/auth/logout", headers={"x-ocm-csrf": "1"}).status_code == 200
+        assert json.loads(ws.receive_text()) == {"t": "reset_modes"}

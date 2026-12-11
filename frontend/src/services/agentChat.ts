@@ -10,6 +10,7 @@ export type MessageInfo = {
   id: string; sessionID: string; role: 'user' | 'assistant'; agent?: string; modelID?: string; providerID?: string
   model?: { providerID: string; modelID: string }; time?: { created?: number; completed?: number }
   variant?: string                      // OpenCode: the effort level a message was sent with
+  summary?: unknown; mode?: string      // OpenCode: `summary: true` / mode "compaction" on the summary of a compacted session
   error?: { name?: string; data?: { message?: string } }
 }
 export type Message = { info: MessageInfo; parts: Part[] }
@@ -37,7 +38,7 @@ function withPart(messages: Message[], messageID: string, change: (parts: Part[]
   return next
 }
 
-const errorText = (e: any): string => e?.data?.message || e?.message || e?.name || 'The agent stopped with an error.'
+export const errorText = (e: any): string => e?.data?.message || e?.message || e?.name || 'The agent stopped with an error.'
 
 /** Applies one OpenCode event. Events of other sessions only matter for the permissions they ask. */
 export function applyEvent(state: ChatState, event: OpenCodeEvent): ChatState {

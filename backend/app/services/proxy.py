@@ -1,6 +1,7 @@
 """OpenAI-compatible proxy: alias -> exactly one account. It only moves a request to another FREE account when the
 person turned that on (failover below); a paid account is neither entered nor left (rule 1, as amended 2026-12-09)."""
 import json
+import re
 import logging
 import math
 import time
@@ -120,6 +121,11 @@ def _limit_response(settings: Settings, session, alias: ModelAlias, error_class:
                         recovery_estimated=estimated, alternatives=alternatives, **extra)
 
 
+# How providers say a model has no tool calling (Groq, OpenAI-compatible servers, Ollama, OpenRouter...).
+TOOLS_REFUSED = re.compile(r"(tool[ _-]?(calling|calls?|use|choice)|function[ _-]?calling|tools?)\b[^.]{0,40}\b(not|isn'?t|is not|aren'?t)\b[^.]{0,20}\bsupported"
+                           r"|does not support (tools|tool[ _-]?(calling|use)|function[ _-]?calling)", re.I)
+
+
 def _error_for(settings: Settings, session, alias: ModelAlias, ce: ClassifiedError, needs_tools: bool,
                body: dict | None = None) -> JSONResponse:
     """Maps a classified upstream error to what OpenCode should see."""
@@ -152,6 +158,12 @@ def _error_for(settings: Settings, session, alias: ModelAlias, ce: ClassifiedErr
     if ce.error_class == ErrorClass.network_error:
         return openai_error(502, f"{name}: could not reach the provider ({ce.provider_message}).",
                             "api_error", "network_error")
+    if needs_tools and ce.upstream_status == 400 and TOOLS_REFUSED.search(ce.provider_message or ""):
+        # The provider says this model has no tools: learnt once, OpenCode stops sending them after its next sync.
+        alias.cap_tools = False
+        return openai_error(400, f"{name} does not support tools (the provider says so). OpenCode Harbor has marked it "
+                                 "as a model without tools: send the message again in a few seconds, or pick another model.",
+                            "invalid_request_error", "tools_not_supported")
     status = ce.upstream_status if ce.upstream_status and 400 <= ce.upstream_status < 600 else 502
     return openai_error(status, f"{name}: provider error ({ce.upstream_status}). {ce.provider_message}",
                         "api_error", "upstream_error")
@@ -283,7 +295,16 @@ class Proxy:
             alias = model_registry.resolve(s, target.alias_id)
             quota_manager.apply_error(s, acc, target.upstream_model, ce, get_adapter(target.provider).limits_url,
                                       alias_id=target.alias_id)
+            had_tools = alias.cap_tools
             resp = _error_for(self.settings, s, alias, ce, needs_tools, body)
+            learnt = had_tools and not alias.cap_tools
+        if learnt:   # written to OpenCode's config: the chat's OpenCode reloads it by itself
+            try:
+                from app.services import opencode_sync   # here: it imports the model registry this module uses
+                with session_scope() as s:
+                    opencode_sync.sync(s, self.settings)
+            except Exception as exc:   # noqa: BLE001 - the answer goes out anyway; the next sync writes it
+                log(logger, logging.WARNING, "opencode_sync_failed", error=str(exc))
         usage_tracker.record(UsageRecord(**{**base.__dict__, "http_status": resp.status_code,
                                             "latency_ms": int((time.monotonic() - t0) * 1000),
                                             "error_class": ce.error_class.value, "quota_info": ce.quota}))

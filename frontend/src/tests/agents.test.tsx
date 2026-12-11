@@ -519,7 +519,7 @@ describe('chat page, live', () => {
     expect(screen.getByLabelText('Model').textContent).toContain('Autoswitch')   // the choice kept
   })
 
-  it('reopening a session keeps its own permission mode; a new one starts with the last chosen', async () => {
+  it('reopening a session keeps its own permission mode; a new one always starts in Ask', async () => {
     vi.stubGlobal('EventSource', FakeSource)
     sessions = [{ ...sessions[0], mode: 'acceptEdits' } as any]
     render(<Agents />)
@@ -537,7 +537,7 @@ describe('chat page, live', () => {
     fireEvent.click(within(screen.getByLabelText('Session list')).getByText('Fix the build'))   // opened again: the list knows its new mode
     await waitFor(() => expect(mode()).toContain('Bypass'))
     fireEvent.click(screen.getByRole('button', { name: 'New session in code' }))
-    expect(mode()).toContain('Bypass')
+    expect(mode()).toContain('Ask')
   })
 
   it('restarts Claude Code too, after asking', async () => {
@@ -801,7 +801,7 @@ describe('effort', () => {
     expect([sent.client, sent.model, sent.effort]).toEqual(['claude', 'own:opus', 'xhigh'])
     expect(JSON.parse(localStorage.getItem('och-chat-state')!).sessionEffort.ses_new).toBe('xhigh')   // the new session keeps it
     fireEvent.click(screen.getByRole('button', { name: 'Model' }))
-    fireEvent.click(await screen.findByText('X'))
+    fireEvent.click(await screen.findByRole('option', { name: 'X' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull())
   })
 })
@@ -899,5 +899,23 @@ describe('send and stop buttons', () => {
     expect(screen.queryByLabelText('Send')).toBeNull()
     fireEvent.click(screen.getByLabelText('Stop'))
     expect(onStop).toHaveBeenCalled()
+  })
+})
+
+describe('a compacted session', () => {
+  it("OpenCode's summary is folded, and its markers are not drawn as your messages", async () => {
+    const { turnsOf, itemsOf } = await import('../components/chatThread')
+    const msg = (id: string, role: 'user' | 'assistant', parts: object[], info: object = {}) =>
+      ({ info: { id, sessionID: 's', role, ...info }, parts: parts.map((p, i) => ({ id: `${id}-${i}`, messageID: id, ...p })) }) as never
+    const messages = [
+      msg('u1', 'user', [{ type: 'text', text: 'hola' }]),
+      msg('u2', 'user', [{ type: 'compaction', auto: true }]),
+      msg('a1', 'assistant', [{ type: 'text', text: '## Objective\nlong summary' }], { summary: true, mode: 'compaction' }),
+      msg('u3', 'user', [{ type: 'text', text: 'Continue if you have next steps', synthetic: true }]),
+      msg('a2', 'assistant', [], { error: { name: 'APIError', data: { message: 'no tools' } } }),
+    ]
+    const turns = turnsOf(messages)
+    expect(turns.map((t) => t.user)).toEqual([true, false])   // "hola", then one reply
+    expect(itemsOf(turns[1].messages).map((i) => i.kind)).toEqual(['summary', 'error'])
   })
 })
