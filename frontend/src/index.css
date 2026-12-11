@@ -466,9 +466,9 @@ body {
 .chat-sessions { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -.35rem; padding: 0 .35rem; }
 .chat-sessions li { position: relative; display: flex; align-items: center; border-radius: 9px; }
 .chat-sessions li:hover { background: var(--surface-2); }
-.chat-sessions li.on { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
-.chat-session { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: .5rem .6rem; text-align: left; font-size: 13.5px; color: var(--ink-2); }
-.chat-sessions li.on .chat-session { color: var(--ink); font-weight: 500; }
+.chat-sessions li.on { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.chat-session { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: .38rem .6rem; text-align: left; font-size: 13px; color: var(--ink-2); }
+.chat-sessions li.on .chat-session { color: var(--accent); font-weight: 500; }
 .chat-delete { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: .25rem; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s; }
 .chat-sessions li:hover .chat-delete, .chat-delete:focus-visible { opacity: 1; }
 .chat-delete:hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
@@ -632,7 +632,9 @@ h2.md-h { font-size: 1.15rem; } h3.md-h { font-size: 1.05rem; } h4.md-h, h5.md-h
 .chat-project:hover .chat-project-new, .chat-project-new:focus-visible { opacity: 1; }
 .chat-project-new:hover { background: var(--surface-2); color: var(--ink); }
 @media (hover: none) { .chat-project-new { opacity: 1; } }
-.chat-projects .chat-sessions { flex: none; margin-left: 12px; overflow: visible; }
+.chat-projects .chat-sessions { flex: none; margin-left: 14px; padding-left: 6px; border-left: 1px solid var(--border); overflow: visible; }
+.chat-projects .chat-sessions li { border-radius: 7px; }
+.chat-projects .chat-sessions li.on::before { content: ''; position: absolute; left: -7px; top: 22%; bottom: 22%; width: 2px; border-radius: 2px; background: var(--accent); }
 .pick-footer { display: block; width: 100%; margin-top: 4px; padding: .55rem .75rem; border-top: 1px solid var(--border); text-align: left; font-size: 12.5px; color: var(--accent-2); }
 .pick-footer:hover { background: var(--surface-2); }
 .chat-drop { outline: 2px dashed var(--accent); outline-offset: -4px; }

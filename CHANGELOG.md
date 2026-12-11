@@ -2,6 +2,11 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.2 - A quieter session list
+
+- In Code, the open session is marked with a soft background and a short line instead of a big box; rows are a little more compact and each folder's sessions hang from a thin line.
+- The button above the list reads **+ New** (its tooltip still says New session or New chat).
+
 ## 0.28.1 - Ask by default, clearer model list, models without tools
 
 - **Changed**: every new chat session starts in **Ask**. A mode you choose for a session (Accept edits, Bypass…) lasts until you log out of the dashboard or OpenCode Harbor restarts; it is no longer saved on disk.

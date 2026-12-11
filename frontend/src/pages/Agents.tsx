@@ -411,7 +411,7 @@ function SessionList({ items, active, label, onOpen, onDelete, empty, busy }: {
     <ul className="chat-sessions" aria-label={label}>
       {items.map((s) => (
         <li key={s.id} className={s.id === active ? 'on' : ''}>
-          <button className="chat-session" onClick={() => onOpen(s.id)}>
+          <button className="chat-session" aria-current={s.id === active || undefined} onClick={() => onOpen(s.id)}>
             {busy(s) && <span className="dot-live" aria-label="working" />}
             <span className="truncate">{nameOf(s)}</span>
           </button>
@@ -964,8 +964,9 @@ export default function Agents() {
         <button role="tab" aria-selected={view === 'projects'} aria-label="Projects" title="Sessions of your projects, by folder"
           className={view === 'projects' ? 'on' : ''} onClick={() => switchView('projects')}><Icon name="code" size={15} /></button>
       </div>
-        <button className="btn btn-primary btn-sm" onClick={() => (view === 'projects' ? setDialog('folder') : newSession())} disabled={!ready || !dir}>
-          <Icon name="plus" size={13} />{view === 'chats' ? 'New chat' : 'New session'}</button>
+        <button className="btn btn-primary btn-sm" onClick={() => (view === 'projects' ? setDialog('folder') : newSession())} disabled={!ready || !dir}
+          aria-label={view === 'chats' ? 'New chat' : 'New session'} title={view === 'chats' ? 'New chat' : 'New session'}>
+          <Icon name="plus" size={13} />New</button>
       </div>
       {current && client === 'opencode' && !current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
       {view === 'chats' ? (
