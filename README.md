@@ -363,6 +363,7 @@ How it works: your computer connects out to the website (a Cloudflare Worker) an
 - If your computer stops answering for 20 seconds (OpenCode Harbor stopped, Remote turned off, the computer asleep), the remote session ends and the browser goes back to the website, which says the connection has ended. A shorter cut only shows a notice. The website's home page only says **Connected** while your computer is really online.
 - From outside the dashboard has **no Remote tab** (the backend refuses it too): remote access is managed only on the computer. Signing out there also closes the website's session.
 - **TLS ends at Cloudflare.** Traffic is encrypted on the way, but Cloudflare passes it along in clear, including your password and what the dashboard shows. If that is not acceptable, leave Remote off.
+- **As an app on your phone:** after connecting, add the dashboard to the home screen (Android: browser menu, **Install app**; iPhone: **Share**, **Add to Home Screen**). It gets the OpenCode Harbor icon and opens full screen; it is still the page loaded through the website, so your computer must be on. The local dashboard can be installed the same way on a desktop.
 - Requests up to 10 MB, 32 at a time. The live Office and the Agents chat work; WebSockets are not passed along (the dashboard does not use them).
 
 ## 💬 Chat: OpenCode and Claude Code from the dashboard (experimental)

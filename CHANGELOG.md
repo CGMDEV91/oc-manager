@@ -2,6 +2,11 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.8 - Install the dashboard as an app
+
+- The dashboard can be added to the home screen (Android: Install app; iPhone: Share, Add to Home Screen) and opens full screen with the OpenCode Harbor icon. Through Remote it is still the page loaded through the website; the local dashboard installs the same way on a desktop.
+- The website serves the app's manifest and icons itself, so they are there even without a session or with your computer off.
+
 ## 0.28.7 - A remote dashboard that knows when your computer has gone
 
 - Through the website, the dashboard now reads the website's mark on its answers (`x-ocm-relay`; it looked for `x-och-relay`, which the website never sends), so it learns when the session ends or the computer stops answering.

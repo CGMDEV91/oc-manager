@@ -188,6 +188,7 @@ export const HELP = {
         <li><b>New token</b>, <b>Turn off</b> or changing the website address signs out everyone connected from outside, and their browser goes back to the website. Your session here stays.</li>
         <li>Opened from outside, the dashboard has no Remote tab in Settings: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
         <li>The connection is encrypted between your browser and the website, and between the website and this computer. The website (Cloudflare) passes your pages along without keeping them.</li>
+        <li>On a phone you can add the dashboard to the home screen once you are connected (Android: browser menu, <b>Install app</b>; iPhone: <b>Share</b>, <b>Add to Home Screen</b>). It opens full screen, but it is still this page loaded through the website, so it needs your computer on.</li>
         <li>Only the dashboard is reachable. The model proxy that OpenCode and Claude Code use stays on this computer.</li>
       </ul>
     </>
