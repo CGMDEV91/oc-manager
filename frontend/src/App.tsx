@@ -11,6 +11,7 @@ import Installed from './pages/Installed'
 import Login from './pages/Login'
 import Models from './pages/Models'
 import Notifications from './pages/Notifications'
+import { InstallAppButton } from './components/installApp'
 import Office from './pages/Office'
 import Remote from './pages/Remote'
 import Settings from './pages/Settings'
@@ -204,6 +205,7 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
             </div>
             <div className="flex items-center gap-2">
               <span className="pill hidden sm:inline-flex"><span className="dot-live" /> {remote ? 'Remote connection' : 'Live on 127.0.0.1'}</span>
+              <InstallAppButton />
               <a href="#notifications" className="icon-btn relative" aria-label={`Notifications (${unread} unread)`}>
                 <Icon name="bell" size={17} />
                 {unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg)]" style={{ background: 'var(--accent)' }} />}

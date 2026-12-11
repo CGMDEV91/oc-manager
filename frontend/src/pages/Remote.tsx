@@ -109,7 +109,7 @@ export default function Remote() {
             </Card>
           )}
 
-          <p className="muted text-xs">On a phone, open the website, connect, then add the dashboard to your home screen (Android: browser menu, Install app; iPhone: Share, Add to Home Screen).</p>
+          <p className="muted text-xs">On a phone, open the website, connect, then tap Install app in the header, or add the dashboard to your home screen yourself (Android: browser menu, Install app; iPhone: Share, Add to Home Screen).</p>
 
           <p className="muted text-xs">Website: <span className="mono">{site}</span> (fixed: this dashboard always connects to the OpenCode Harbor website).</p>
         </>

@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.9 - An Install app button in the dashboard
+
+- A new button in the header (the download arrow, next to the bell). In Chrome or Edge it opens the browser's own install dialog. On an iPhone, or a phone browser that cannot install by itself, it shows the steps instead. It is not shown inside the installed app, nor on a desktop browser that cannot install the page.
+
 ## 0.28.8 - Install the dashboard as an app
 
 - The dashboard can be added to the home screen (Android: Install app; iPhone: Share, Add to Home Screen) and opens full screen with the OpenCode Harbor icon. Through Remote it is still the page loaded through the website; the local dashboard installs the same way on a desktop.
