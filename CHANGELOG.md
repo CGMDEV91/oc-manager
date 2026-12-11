@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.5 - No "Bad session id" when switching between OpenCode and Claude Code
+
+- **Fixed**: moving between OpenCode and Claude Code conversations could show "Bad session id.": a list of sessions that arrived after switching, or a refresh, sent a session of one client to the other. The lists of the other client are dropped when you switch, and a session id is only sent to the client it belongs to.
+
 ## 0.28.4 - A bigger search box, a hand over what can be pressed, a clearer office legend
 
 - The search box at the top of the model, agent and other lists is taller, with bigger text, and no longer shrinks when the list is long.

@@ -424,6 +424,11 @@ function SessionList({ items, active, label, onOpen, onDelete, empty, busy }: {
 }
 
 // ------------------------------------------------------------------ the page
+/** A session id of this client: OpenCode's start with ses_, Claude Code's are UUIDs. One of the other client (a list or
+ *  an answer that arrived after switching) is never sent: the server would refuse it ("Bad session id"). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const fitsClient = (id: string | null | undefined, client: Client) => Boolean(id) && (client === 'claude' ? UUID.test(id!) : id!.startsWith('ses_'))
+
 /** The error of the session is already under the last reply: not said twice. */
 function shownInThread(messages: Message[], error: string) {
   const last = messages[messages.length - 1]
@@ -437,6 +442,8 @@ export default function Agents() {
   const [runners, setRunners] = useState<Runner[] | null>(null)
   const [runner, setRunner] = useState('')
   const [client, setClient] = useState<Client>(memory.client ?? 'opencode')
+  const clientRef = useRef(client)
+  clientRef.current = client
   const [dir, setDir] = useState(memory.dir?.[memory.client ?? 'opencode'] ?? '')
   const [commands, setCommands] = useState<Command[]>([])
   const [projects, setProjects] = useState<string[] | null>(null)   // null: not listed yet
@@ -532,7 +539,9 @@ export default function Agents() {
   useEffect(() => { if (models) remember((m) => ({ ...m, model: { ...m.model, [client]: model } })) }, [model, client, models])
   useEffect(() => { if (agents.length) remember((m) => ({ ...m, agent: { ...m.agent, [client]: agent } })) }, [agent, client, agents])
   const switchClient = (c: Client) => {
+    if (c === client) return
     setClient(c)
+    setByDir({})   // the other client's sessions are not shown, nor opened, while this one's load
     clearChat(c)
     setOpen(false)
     const saved = recall().dir?.[c]
@@ -562,6 +571,7 @@ export default function Agents() {
     if (!dirs.length) return
     try {
       const lists = await Promise.all(dirs.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
+      if (clientRef.current !== client) return   // switched meanwhile: these are the other client's
       lists.forEach((l, i) => { if (Array.isArray(l)) for (const x of l) dirOf.current[x.id] = dirs[i] })
       const fresh = Object.fromEntries(dirs.map((d, i) => [d, Array.isArray(lists[i]) ? lists[i] : []]))
       setByDir((m) => (only ? { ...m, ...fresh } : fresh))
@@ -603,6 +613,7 @@ export default function Agents() {
   const modeRef = useRef<{ session: string | null; mode: Mode }>({ session: null, mode: 'ask' })
   modeRef.current = { session: chat.session, mode }
   const openSession = useCallback(async (id: string | null, show = true) => {
+    if (id && !fitsClient(id, client)) return
     if (id) fresh.current = false
     landed.current = null
     setChat(emptyChat(id))
@@ -653,7 +664,7 @@ export default function Agents() {
   const refreshOpen = useCallback(async () => {
     setLive({})
     const id = chat.session
-    if (!id || !dir) { void loadSessions(); return }
+    if (!id || !dir || !fitsClient(id, client)) { void loadSessions(); return }
     const idled = idles.current[id] ?? 0
     const changed = modeChanges.current
     try {
@@ -678,7 +689,7 @@ export default function Agents() {
       })
       if (s?.mode && !chosen && modeRef.current.session === id) setMode(allowedMode(s.mode))   // only if that session is still the open one
     } catch (e) { fail(e) }
-  }, [chat.session, dir, base, where, loadSessions, allowedMode])
+  }, [chat.session, dir, base, where, loadSessions, allowedMode, client])
 
   const startLoading = () => {
     setModelsLoading(true)

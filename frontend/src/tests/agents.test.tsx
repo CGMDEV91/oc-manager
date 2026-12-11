@@ -919,3 +919,14 @@ describe('a compacted session', () => {
     expect(itemsOf(turns[1].messages).map((i) => i.kind)).toEqual(['summary', 'error'])
   })
 })
+
+describe('switching between OpenCode and Claude Code', () => {
+  it("a session id of the other client is never sent (the server answered 'Bad session id')", async () => {
+    const { fitsClient } = await import('../pages/Agents')
+    expect(fitsClient('ses_abc123', 'opencode')).toBe(true)
+    expect(fitsClient('ses_abc123', 'claude')).toBe(false)
+    expect(fitsClient('1e09c9c2-1111-4222-8333-444455556666', 'claude')).toBe(true)
+    expect(fitsClient('1e09c9c2-1111-4222-8333-444455556666', 'opencode')).toBe(false)
+    expect(fitsClient(null, 'claude')).toBe(false)
+  })
+})
