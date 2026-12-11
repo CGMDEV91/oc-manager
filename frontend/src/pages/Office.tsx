@@ -317,7 +317,9 @@ export default function Office() {
   const point = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const r = ev.currentTarget.getBoundingClientRect()
     if (!engine.current || !r.width || !r.height) return null
-    return (engine.current.pointer = { x: ((ev.clientX - r.left) * SCREEN_W) / r.width, y: ((ev.clientY - r.top) * SCREEN_H) / r.height })
+    const at = (engine.current.pointer = { x: ((ev.clientX - r.left) * SCREEN_W) / r.width, y: ((ev.clientY - r.top) * SCREEN_H) / r.height })
+    ev.currentTarget.style.cursor = engine.current.characterAt(at) ? 'pointer' : 'default'   // a hand only over a character
+    return at
   }
   const pick = (ev: React.PointerEvent<HTMLCanvasElement>) => {
     const at = point(ev)
@@ -400,7 +402,7 @@ export default function Office() {
             width={SCREEN_W * DETAIL} height={SCREEN_H * DETAIL} onPointerMove={point} onPointerDown={point} onClick={(ev) => pick(ev as unknown as React.PointerEvent<HTMLCanvasElement>)}
             // A finger leaves as soon as it lifts: keep the name until the next tap.
             onPointerLeave={(ev) => { if (ev.pointerType !== 'touch' && engine.current) engine.current.pointer = null }}
-            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: sharp(scale) || scale < 2 ? 'pixelated' : 'auto', cursor: 'pointer' }} />
+            style={{ width: SCREEN_W * scale, height: SCREEN_H * scale, imageRendering: sharp(scale) || scale < 2 ? 'pixelated' : 'auto' }} />
         </div>
         {sessions.size > 0 && <div role="group" aria-label="Characters in the office" className="mt-3 flex flex-wrap gap-2">
           {[...sessions.values()].map((s) => (
@@ -411,16 +413,42 @@ export default function Office() {
         {info && <Details info={info} title={fullTitle(info.session)} parentTitle={info.parent ? fullTitle(info.parent) || undefined : undefined}
           level={levelOf(shownProgress, info.agent)} model={models.get(modelKey(info))} plan={mode === 'live' ? plan : null} onClose={() => setSelected(null)} />}
         {prefs.pet && <p className="muted mt-3 text-xs">🐾 The pet in the room is alive: <b>click it</b> to look after it (play, feed, tuck it in, put it to sleep). It sleeps and wakes with the care window, climbs on desks and gets up to mischief.</p>}
-        <details className="mt-2">
-          <summary className="muted cursor-pointer text-xs font-semibold">Legend: what the symbols mean</summary>
-        <div className="muted mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs">
-          <span><b style={{ color: '#d9a400' }}>!</b> waiting for your permission</span>
-          <span><b style={{ color: '#d9a400' }}>?</b> waiting for your answer</span>
-          <span><b style={{ color: 'var(--bad)' }}>429</b> error code (ERR when there is none)</span>
-          <span>At the PC: working. At the drawer: using a skill.</span>
-          <span>Bar under a character: quota left of its model (grey: unknown). <b>Zzz</b>: out of quota.</span>
-          <span>Point at a character to see its name, click it for details; <b style={{ color: '#2fa89c' }}>↳</b> marks a subagent.</span>
-        </div>
+        <details className="office-legend mt-3">
+          <summary><Icon name="info" size={14} /> Legend <span className="muted">what the symbols in the office mean</span><Icon name="down" size={14} className="office-legend-chev" /></summary>
+          <div className="office-legend-grid">
+            <section>
+              <h3>Over a character</h3>
+              <ul>
+                <li><span className="lg-sym" style={{ color: '#d9a400' }}>!</span>Waiting for your permission</li>
+                <li><span className="lg-sym" style={{ color: '#d9a400' }}>?</span>Waiting for your answer</li>
+                <li><span className="lg-sym lg-code" style={{ color: 'var(--bad)' }}>429</span>The error it got (<b>ERR</b> when there is no code)</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Where it is</h3>
+              <ul>
+                <li><span className="lg-sym">🖥️</span>At the PC: working</li>
+                <li><span className="lg-sym">🗄️</span>At the drawer: using a skill</li>
+                <li><span className="lg-sym" style={{ color: '#2fa89c' }}>↳</span>A subagent of another session</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Under a character</h3>
+              <ul>
+                <li><span className="lg-sym"><i className="lg-bar"><i style={{ width: '65%' }} /></i></span>Quota left of its model</li>
+                <li><span className="lg-sym"><i className="lg-bar lg-bar-unknown" /></span>Grey: quota not known</li>
+                <li><span className="lg-sym lg-code">Zzz</span>Out of quota: it sleeps</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Using it</h3>
+              <ul>
+                <li><span className="lg-sym">👆</span>Point at a character to see its name</li>
+                <li><span className="lg-sym">🖱️</span>Click it for its details</li>
+                <li><span className="lg-sym">🐾</span>Click the pet to look after it</li>
+              </ul>
+            </section>
+          </div>
         </details>
       </Card>
       {saveError && <p role="alert" className="text-sm" style={{ color: 'var(--bad)' }}>{saveError}</p>}

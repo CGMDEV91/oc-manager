@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.4 - A bigger search box, a hand over what can be pressed, a clearer office legend
+
+- The search box at the top of the model, agent and other lists is taller, with bigger text, and no longer shrinks when the list is long.
+- The pointer turns into a hand over everything that can be pressed in the whole app: buttons, tabs, list options, foldable sections, switches, links. Over something disabled it shows it is not allowed. In the office, a hand only over a character.
+- The office legend is grouped: over a character, where it is, under a character, and how to use it; each symbol in a chip of its own beside what it means.
+
 ## 0.28.3 - Only this chat's Claude Code sessions
 
 - **Fixed**: the Claude Code session list of a project showed every session ever run in that folder, from the Claude app and from `claude` in a terminal too. It now shows only the sessions started from this chat (those of before are recognised by how they ran). Nothing is deleted: the others are still in the Claude app and in `claude --resume`.

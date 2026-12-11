@@ -156,7 +156,7 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
             {at.sheet && <div className="pick-title">{label}</div>}
             {searching && (
               <label className="pick-search">
-                <Icon name="search" size={14} style={{ opacity: 0.6 }} />
+                <Icon name="search" size={16} style={{ opacity: 0.6 }} />
                 <input ref={find} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${label.toLowerCase()}s`}
                   aria-label={`Search ${label.toLowerCase()}s`} />
               </label>

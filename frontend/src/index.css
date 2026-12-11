@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* A hand over everything that can be pressed (Tailwind 4 leaves buttons with the arrow). :where keeps it weakest, so a
+   rule of a component (cursor: none on the pet, not-allowed on a disabled slot) still wins. */
+:where(button, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="switch"],
+  [role="checkbox"], [role="radio"], summary, select, a[href], label:has(> input[type="checkbox"], > input[type="radio"]),
+  input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"], .cmd-item) { cursor: pointer; }
+:where(button, select, input, [role="button"], [role="tab"], [role="option"], [role="switch"]):is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+
 /* Theme tokens. Dark is the default; light is selected with [data-theme="light"].
    Series colours are the validated categorical palette (dataviz skill), re-checked on each surface. */
 :root {
@@ -551,9 +558,9 @@ body {
 @media (prefers-reduced-motion: reduce) { .pick-sheet { animation: none; } }
 .pick-back { position: fixed; inset: 0; z-index: 59; background: rgb(0 0 0 / .45); }
 .pick-title { padding: .8rem 1rem .2rem; font-weight: 600; font-size: 14px; }
-.pick-search { display: flex; align-items: center; gap: .5rem; margin: .6rem .6rem .2rem; padding: 0 .7rem; height: 38px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.pick-search { display: flex; align-items: center; gap: .6rem; margin: .7rem .7rem .3rem; padding: 0 .85rem; flex: none; height: 44px; min-height: 44px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
 .pick-search:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.pick-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--ink); font-size: 14px; }
+.pick-search input { flex: 1; min-width: 0; height: 100%; padding: 0; background: transparent; border: 0; outline: none; box-shadow: none; color: var(--ink); font-size: 15px; }
 .pick-list { overflow-y: auto; overscroll-behavior: contain; padding: .3rem .35rem .5rem; }
 .pick-section { --pick-c: hsl(var(--pick-hue, 250) 70% 62%); margin-top: .35rem; padding-bottom: .2rem; }
 .pick-section + .pick-section { border-top: 1px solid var(--border); padding-top: .2rem; }
@@ -703,3 +710,20 @@ button.chat-file:hover, button.chat-file:focus-visible { color: var(--ink); bord
 .chat-preview-text { white-space: pre; max-width: 100%; }
 button.chat-image { cursor: zoom-in; }
 [data-theme="light"] .pick-section { --pick-c: hsl(var(--pick-hue, 250) 60% 42%); }
+
+/* Office legend: four small groups, each symbol in a chip of its own beside what it means. */
+.office-legend { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.office-legend > summary { list-style: none; display: flex; align-items: center; gap: .5rem; padding: .6rem .85rem; font-size: 13px; font-weight: 600; color: var(--ink); }
+.office-legend > summary::-webkit-details-marker { display: none; }
+.office-legend > summary .muted { font-weight: 400; font-size: 12px; }
+.office-legend-chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+.office-legend[open] .office-legend-chev { transform: rotate(180deg); }
+.office-legend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .9rem 1.4rem; padding: .3rem .85rem .9rem; border-top: 1px solid var(--border); padding-top: .8rem; }
+.office-legend-grid h3 { margin: 0 0 .45rem; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.office-legend-grid ul { display: flex; flex-direction: column; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.office-legend-grid li { display: flex; align-items: center; gap: .6rem; font-size: 12.5px; color: var(--ink-2); line-height: 1.3; }
+.lg-sym { flex: none; display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 5px; border-radius: 7px; background: var(--surface-solid); border: 1px solid var(--border); font-weight: 800; font-size: 13px; line-height: 1; }
+.lg-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.lg-bar { display: block; width: 22px; height: 5px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 35%, transparent); overflow: hidden; }
+.lg-bar > i { display: block; height: 100%; background: #3fbf6f; }
+.lg-bar-unknown { background: #8890a4; }
