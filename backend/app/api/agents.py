@@ -43,6 +43,8 @@ PERMISSION_ID = r"^per_[A-Za-z0-9]{1,64}$"
 RUNNER_ID = r"^[0-9a-f]{8}$"
 NAME = r"^[^\x00-\x1f]{1,120}$"
 MAX_ATTACHED_B64 = 8 * 1024 * 1024 + 16   # 6 MB of files, as base64
+EFFORT = r"^[a-z]{2,12}$"   # a reasoning effort level: an OpenCode model variant or `claude --effort`
+CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
 ws_router = APIRouter(tags=["agents"])
 router = APIRouter(prefix="/api/agents", tags=["agents"], dependencies=[Depends(require_admin)])
@@ -258,6 +260,7 @@ class Prompt(BaseModel):
     provider: str | None = Field(None, pattern=NAME)
     model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
     mode: str | None = Field(None, pattern=MODE)
+    effort: str | None = Field(None, max_length=12, pattern=EFFORT)
 
 
 def _claude_model(db: Session, settings: Settings, model: str | None, request: Request | None = None) -> dict | None:
@@ -307,6 +310,8 @@ def _turn(request: Request, cfg: dict, db: Session, settings: Settings, body, se
         args["mode"] = _mode(request, cfg, body.mode)
     if _no_bypass(request, cfg):   # Remote without bypass allowed: the turn runs as ask; a mode it sends is stored
         args["no_bypass"] = True
+    if getattr(body, "effort", None):   # the runner sends it as the model's variant (OpenCode) or --effort (Claude Code)
+        args["effort"] = body.effort
     if body.client == "claude":
         args["claude_model"] = _claude_model(db, settings, body.model, request)
     elif body.provider and body.model:
@@ -323,6 +328,7 @@ class Command(BaseModel):
     provider: str | None = Field(None, pattern=NAME)
     model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
     mode: str | None = Field(None, pattern=MODE)
+    effort: str | None = Field(None, max_length=12, pattern=EFFORT)
 
 
 @router.get("/{runner}/commands")
@@ -366,6 +372,7 @@ class Compact(BaseModel):
     client: str = Field("opencode", pattern=CLIENT)
     provider: str | None = Field(None, pattern=NAME)
     model: str | None = Field(None, pattern=r"^[^\x00-\x1f]{1,200}$")
+    effort: str | None = Field(None, max_length=12, pattern=EFFORT)   # Claude Code: the same process goes on
 
 
 @router.post("/{runner}/sessions/{session}/compact", status_code=202)
@@ -417,7 +424,7 @@ async def models(request: Request, directory: str, client: str = Query("opencode
             groups.append({"id": sections.AUTOSWITCH.provider_id, "name": sections.AUTOSWITCH.name,
                            "models": [{"id": AUTOSWITCH, "name": AUTOSWITCH_NAME}]})
         # No "Default" entry: the chat picks the first model of this group when none is chosen.
-        own = [{"id": f, "name": f"{f.title()} (latest)"} for f in ("opus", "sonnet", "haiku")]
+        own = [{"id": f, "name": f"{f.title()} (latest)", "efforts": CLAUDE_EFFORTS} for f in ("opus", "sonnet", "haiku")]
         try:   # what the person's plan has answered with, read by the runner from their own Claude Code sessions
             found = (await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner), "client": "claude"})).get("own")
             if isinstance(found, list) and found:
@@ -425,7 +432,8 @@ async def models(request: Request, directory: str, client: str = Query("opencode
         except HTTPException:
             pass
         groups.append({"id": "claude", "name": "Your Claude account",
-                       "models": [{"id": f"{OWN}{m['id']}", "name": str(m.get("name") or m["id"])[:80]} for m in own]})
+                       "models": [{"id": f"{OWN}{m['id']}", "name": str(m.get("name") or m["id"])[:80], "efforts": _efforts(m.get("efforts"))}
+                                  for m in own]})
         found = hub(request).runners.get(runner)
         # The person's own OpenCode providers (Qwen, DeepSeek… of their config), bridged by this app for Claude Code.
         oc_groups = [{"id": p["id"], "name": p["name"], "models": [{"id": f"oc:{p['slug']}/{m['id']}", "name": m["name"]} for m in p["models"]]}
@@ -438,7 +446,20 @@ async def models(request: Request, directory: str, client: str = Query("opencode
             by.setdefault(sec.provider_id, {"id": sec.provider_id, "name": sec.name, "models": []})["models"].append(
                 {"id": a.alias_id, "name": a.display_name or a.alias_id})
         return {"default": {}, "providers": groups + sorted(by.values(), key=lambda g: g["name"]) + oc_groups}
-    return await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
+    data = await _call(request, runner, "models", {"directory": _folder(cfg, directory, request, runner)})
+    if isinstance(data, dict) and isinstance(data.get("providers"), list):   # OpenCode's variants are the efforts of a model
+        for p in data["providers"]:
+            for m in (p.get("models") if isinstance(p, dict) and isinstance(p.get("models"), list) else []):
+                if isinstance(m, dict) and "variants" in m:
+                    found = _efforts(m.pop("variants"))
+                    if found:
+                        m["efforts"] = found
+    return data
+
+
+def _efforts(names) -> list[str]:
+    """The effort levels of a model, as the runner ordered them; anything that is not a short lowercase name is dropped."""
+    return [n for n in names if isinstance(n, str) and re.fullmatch(EFFORT, n)][:12] if isinstance(names, list) else []
 
 
 # Shown in the page (inline=1) with its own type, except anything a browser could run or lay out as a page of its own

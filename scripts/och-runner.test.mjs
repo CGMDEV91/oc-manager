@@ -72,6 +72,27 @@ test('agents and models are trimmed to what the chat shows', async () => {
   assert.deepEqual(await ops.models({ directory: '/home/me/code' }), { default: { p: 'm' }, providers: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }] }] })
 })
 
+test('model variants pass through, lowest effort first and unknown names last; the chosen one goes with the turn', async () => {
+  const oc = fakeOpenCode({
+    'GET /config/providers': { providers: [{ id: 'p', models: { m: { id: 'm', variants: { max: {}, turbo: {}, low: {}, xhigh: {}, minimal: {}, high: {}, medium: {}, 'Bad Name': {} } },
+      n: { id: 'n', variants: {} } } }] },
+    'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' },
+  })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {})
+  const [m, n] = (await ops.models({ directory: '/home/me/code' })).providers[0].models
+  assert.deepEqual(m.variants, ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'turbo'])
+  assert.equal('variants' in n, false)
+  await ops.prompt({ directory: '/home/me/code/app', session: 'ses_mine', text: 'hi', model: { providerID: 'p', modelID: 'm' }, effort: 'high' })
+  assert.equal(oc.calls.at(-1)[2].variant, 'high')
+  await ops.prompt({ directory: '/home/me/code/app', session: 'ses_mine', text: 'hi', effort: 'NOT valid' })
+  assert.equal('variant' in oc.calls.at(-1)[2], false)
+  await ops.prompt({ directory: '/home/me/code/app', session: 'ses_mine', text: 'hi' })
+  assert.equal('variant' in oc.calls.at(-1)[2], false)
+  await ops.command({ directory: '/home/me/code/app', session: 'ses_mine', command: 'review', effort: 'max' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(oc.calls.at(-1)[2].variant, 'max')
+})
+
 test('only chat events of allowed folders are forwarded', () => {
   const ev = (type, directory = '/home/me/code') => ({ directory, payload: { type, properties: {} } })
   assert.equal(forwardable(ev('message.part.delta'), ALLOWED).t, 'ev')

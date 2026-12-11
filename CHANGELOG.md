@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.0 - Effort level and voice dictation in the chat
+
+- **New**: an Effort selector next to the model, for the models that have one: your own Claude models in Claude Code (low, medium, high, xhigh, max; medium by default) and the OpenCode models that offer levels (medium by default when they have it). Remembered per model and per session. A change during a running Claude Code turn applies from the next one.
+- **New**: dictation. The microphone button writes what you say into the message box, with the browser's own speech recognition (Edge and Chrome, also on the phone; hidden where the browser has none).
+- New Send and Stop buttons.
+
 ## 0.27.0 - The chat works like Claude Code Desktop, for OpenCode and Claude Code alike
 
 - **Fixed**: accept-edits and bypass no longer ask for every permission. The mode is kept per session (also after reloading the page, reopening it or restarting the runner), and it covers OpenCode's subagents too. Through Remote, bypass only applies when Remote bypass is on.

@@ -93,7 +93,7 @@ test("the person's own Claude models: newest seen of each family, aliases for th
   fs.mkdirSync(dir, { recursive: true })
   const line = (model) => JSON.stringify({ type: 'assistant', message: { model, content: [] } })
   fs.writeFileSync(path.join(dir, 'a.jsonl'), [line('claude-opus-5-1'), line('claude-opus-5-5'), line('claude-haiku-4-5-20251001'), line('bad; rm')].join('\n'))
-  assert.deepEqual(ownModels(home), [{ id: 'claude-opus-5-5', name: 'Opus 5.5' },
+  assert.deepEqual(ownModels(home).map(({ id, name }) => ({ id, name })), [{ id: 'claude-opus-5-5', name: 'Opus 5.5' },
     { id: 'sonnet', name: 'Sonnet (latest)' }, { id: 'claude-haiku-4-5-20251001', name: 'Haiku 4.5' }])
   assert.deepEqual(ownModels(tmp()).map((m) => m.id), ['opus', 'sonnet', 'haiku'])   // no "Default" entry: the chat picks the first one
   assert.equal(modelName('claude-fable-5-2'), 'Fable 5.2')

@@ -7,10 +7,12 @@ import { Modal } from '../components/modal'
 import { Picker, type PickGroup } from '../components/picker'
 import { Select } from '../components/select'
 import { Banner, ErrorBox } from '../components/ui'
+import { useDictation } from '../hooks/useDictation'
 import { useLoad } from '../hooks/useLoad'
 import {
-  applyEvent, builtins, emptyChat, lastModel, matchCommands, mergeMessages, MODE_HINT, MODE_LABEL, modesFor, parseInput, placeholderTitle, recall, remember, titleFrom,
-  type ChatState, type Client, type Command, type Message, type Mode, type OpenCodeEvent, type Permission,
+  applyEvent, builtins, chooseEffort, effortChoices, effortLabel, effortsOf, emptyChat, lastEffort, lastModel, matchCommands, mergeMessages, MODE_HINT, MODE_LABEL,
+  modesFor, parseInput, placeholderTitle, recall, remember, rememberEffort, titleFrom,
+  type ChatState, type Client, type Command, type Message, type ModelEntry, type Mode, type OpenCodeEvent, type Permission,
 } from '../services/agentChat'
 import { api, apiUrl, request, saveBlob, saveFile } from '../services/api'
 import { ask } from '../components/confirm'
@@ -19,7 +21,7 @@ export type Runner = { id: string; machine: string; client: string; versions: Re
 export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[]; hidden_providers?: string[] }
 type Session = { id: string; title: string; directory: string; updated: number; status: string; client?: Client; mode?: Mode }
 type Agent = { name: string; description: string; mode: string }
-type Models = { default: Record<string, string>; providers: { id: string; name: string; models: { id: string; name: string }[] }[] }
+type Models = { default: Record<string, string>; providers: { id: string; name: string; models: ModelEntry[] }[] }
 
 /** OpenCode names a session "New session - <date and time>" until it has a real name: show it without the date. */
 const nameOf = (s: { title: string }) => (placeholderTitle(s.title) ? 'New session' : s.title)
@@ -29,6 +31,8 @@ const short = (dir: string) => dir.split(/[\\/]/).filter(Boolean).slice(-2).join
 const enc = encodeURIComponent
 const MODE_SHORT: Record<Mode, string> = { ask: 'Ask', acceptEdits: 'Accept edits', plan: 'Plan', bypass: 'Bypass' }
 const AUTOSWITCH_PROVIDER = 'fam-autoswitch'
+const EFFORT_HINT: Record<string, string> = { '': "The model's own setting", minimal: 'Fastest, almost no thinking', low: 'Quick answers',
+  medium: 'Balanced', high: 'Thinks longer', xhigh: 'Thinks much longer', max: 'Deepest thinking, slowest' }
 
 /** "Account - Model" names show the model first and the account under it. */
 function splitName(name: string): { label: string; hint?: string } {
@@ -220,6 +224,9 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
   useEffect(() => setActive(0), [value])
   useEffect(() => { document.querySelector('.cmd-item[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [active])
   const pick = (c: Command) => { onChange(`/${c.name} `); box.current?.focus() }
+  const dictation = useDictation(value, onChange)
+  /** Sending ends the dictation: nothing heard later is written into the next message. */
+  const send = () => { dictation.cancel(); onSend() }
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -236,13 +243,15 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
       if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); pick(matches[active]); return }
       if (e.key === 'Escape') { e.preventDefault(); setClosed(value); return }
     }
+    if (e.key === 'Escape' && dictation.listening) { e.preventDefault(); dictation.stop(); return }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      if (ready) onSend()
+      if (ready) send()
     }
   }
   return (
     <div className={`chat-composer ${over ? 'chat-drop' : ''}`}
+      onKeyDown={(e) => { if (e.key === 'Escape' && dictation.listening && !e.defaultPrevented) { e.preventDefault(); dictation.stop() } }}
       onDragOver={onAttach ? (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setOver(true) } } : undefined}
       onDragLeave={() => setOver(false)}
       onDrop={onAttach ? (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onAttach([...e.dataTransfer.files]) } : undefined}>
@@ -279,7 +288,7 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
         </ul>
       )}
       <textarea ref={box} rows={1} aria-label="Message" placeholder="Ask anything..." title="Enter sends, Shift+Enter adds a line"
-        value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} disabled={disabled}
+        value={value} onChange={(e) => { dictation.clearError(); onChange(e.target.value) }} onKeyDown={onKey} disabled={disabled}
         onPaste={onAttach || onPasteText ? (e) => {
           const files = [...(e.clipboardData?.files ?? [])]
           if (files.length && onAttach) { e.preventDefault(); onAttach(files); return }
@@ -296,10 +305,16 @@ export function Composer({ value, onChange, onSend, onStop, busy, disabled, comm
           </>
         )}
         <div className="chat-picks">{children}</div>
+        {dictation.supported && (
+          <button type="button" className="chat-mic" aria-pressed={dictation.listening} disabled={disabled && !dictation.listening}
+            aria-label={dictation.listening ? 'Stop dictation' : 'Dictate'} title={dictation.listening ? 'Stop dictation (Esc)' : 'Dictate with your voice'}
+            onClick={dictation.toggle}><Icon name="mic" size={16} /></button>
+        )}
         {busy
-          ? <button className="chat-send chat-stop" aria-label="Stop" onClick={onStop}><Icon name="x" size={16} /></button>
-          : <button className="chat-send" aria-label="Send" disabled={!ready} onClick={onSend}><Icon name="forward" size={16} /></button>}
+          ? <button type="button" className="chat-send chat-stop" aria-label="Stop" title="Stop" onClick={onStop}><Icon name="stop" size={14} fill="currentColor" strokeWidth={0} /></button>
+          : <button type="button" className="chat-send" aria-label="Send" title="Send (Enter)" disabled={!ready} onClick={send}><Icon name="arrowUp" size={18} strokeWidth={2.2} /></button>}
       </div>
+      {dictation.error && <p role="alert" className="chat-mic-error">{dictation.error}</p>}
       {note && <div className="chat-note">{note}</div>}
       {viewing !== null && attached[viewing]?.text !== undefined && (
         <Modal label="Pasted text" title="Pasted text" subtitle={`${attached[viewing].name} · ${attached[viewing].lines} lines`} onClose={closeView}
@@ -434,6 +449,8 @@ export default function Agents() {
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<Mode>('ask')
+  const [effort, setEffort] = useState('')
+  const [usedEffort, setUsedEffort] = useState<{ session: string; effort?: string } | null>(null)   // what OpenCode says a session used last
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | 'folder' | null>(null)
@@ -591,6 +608,7 @@ export default function Agents() {
     try {
       const [messages, pending] = await Promise.all([api<Message[]>(`${base}/sessions/${id}/messages${where()}`), api<Permission[]>(`${base}/permissions${where()}`)])
       setChat((c) => (c.session === id ? { ...c, messages, busy: s?.status === 'busy', permissions: pending.filter((p) => p.sessionID === id) } : c))
+      setUsedEffort({ session: id, effort: lastEffort(messages) })
       const used = client === 'opencode' ? lastModel(messages) : null   // the session goes on with the model it used last
       if (used && modelGroups(models, client, hiddenRef.current).some((g) => g.items.some((i) => i.value === used))) setModel(used)
     } catch (e) { fail(e) }
@@ -740,6 +758,15 @@ export default function Agents() {
   const turns = useMemo(() => turnsOf(chat.messages), [chat.messages])
   const isBusy = (s: Session) => (s.id in live ? live[s.id] : s.status === 'busy')
 
+  // The effort levels of the model chosen: the session's own level, else the one used last with this model, else its default.
+  const efforts = useMemo(() => effortsOf(models, client, model), [models, client, model])
+  const effortKey = efforts.join(',')
+  const sessionUsed = usedEffort && usedEffort.session === chat.session ? usedEffort.effort : undefined
+  useLayoutEffect(() => {   // before the chip is drawn: never a flash of "Default"
+    const saved = recall()
+    setEffort(chooseEffort(efforts, chat.session ? saved.sessionEffort?.[chat.session] : undefined, sessionUsed, saved.effort?.[`${client}|${model}`]))
+  }, [client, model, effortKey, chat.session, sessionUsed])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Autoswitch picks the account and model per request: after each turn, which one answered (Settings > Autoswitch).
   const [via, setVia] = useState<string | null>(null)
   const autoswitch = model.startsWith(`${AUTOSWITCH_PROVIDER}/`) || model === 'och-autoswitch'
@@ -813,13 +840,15 @@ export default function Agents() {
     try {
       let id = chat.session
       if (input.kind === 'command' && input.command.source === 'builtin' && !id) throw new Error(`/${input.command.name} needs an open session.`)
+      const level = efforts.length && effort ? { effort } : {}
       if (!id) {
         id = (await api<{ id: string }>(`${base}/sessions`, 'POST', { directory: dir, client })).id
+        if (efforts.length) rememberEffort(client, model, effort, id)   // the new session keeps the level it started with
         setChat(emptyChat(id))
       }
       const [provider, ...rest] = model.split('/')
       const pick = client === 'claude' ? { model: model || undefined } : model ? { provider, model: rest.join('/') } : {}
-      const turn = { directory: dir, client, agent: agent || undefined, ...pick }
+      const turn = { directory: dir, client, agent: agent || undefined, ...pick, ...level }
       setText('')
       if (input.kind === 'shell') {
         setChat((c) => ({ ...c, busy: true, error: null }))
@@ -828,7 +857,7 @@ export default function Agents() {
         const name = input.command.name
         if (name === 'compact') {
           setChat((c) => ({ ...c, busy: true, error: null }))
-          await api(`${base}/sessions/${id}/compact`, 'POST', { directory: dir, client, ...pick })
+          await api(`${base}/sessions/${id}/compact`, 'POST', { directory: dir, client, ...pick, ...level })
         } else {
           await api(`${base}/sessions/${id}/undo`, 'POST', { directory: dir, client, redo: name === 'redo' })
           await openSession(id)
@@ -884,6 +913,8 @@ export default function Agents() {
     .then(() => setChat((c) => ({ ...c, permissions: c.permissions.filter((x) => x.id !== p.id) })), fail)
 
   const modelOptions = modelGroups(models, client, hiddenRef.current)
+  const effortOptions: PickGroup[] = [{ label: '', items: effortChoices(efforts).map((e) => ({ value: e, label: effortLabel(e), hint: EFFORT_HINT[e] })) }]
+  const changeEffort = (next: string) => { setEffort(next); rememberEffort(client, model, next, chat.session) }
   const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
     ...agents.map((a) => ({ value: a.name, label: a.name, hint: a.description ? a.description.split(/[.\n]/)[0].slice(0, 80) : undefined }))] }]
   const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, bypassOk).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
@@ -1011,6 +1042,7 @@ export default function Agents() {
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
             footer={models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
             display={modelShown?.label ?? 'Model'} />
+          {efforts.length > 0 && <Picker label="Effort" icon="gauge" value={effort} onChange={changeEffort} groups={effortOptions} display={effortLabel(effort, true)} />}
           <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
             display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
         </Composer>

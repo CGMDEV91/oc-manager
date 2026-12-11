@@ -9,6 +9,7 @@ export type Part = {
 export type MessageInfo = {
   id: string; sessionID: string; role: 'user' | 'assistant'; agent?: string; modelID?: string; providerID?: string
   model?: { providerID: string; modelID: string }; time?: { created?: number; completed?: number }
+  variant?: string                      // OpenCode: the effort level a message was sent with
   error?: { name?: string; data?: { message?: string } }
 }
 export type Message = { info: MessageInfo; parts: Part[] }
@@ -208,6 +209,38 @@ export function lastModel(messages: Message[]): string | null {
   return null
 }
 
+// ------------------------------------------------------------------ reasoning effort
+/** A model as the chat's model list gives it; `efforts` are the levels it offers, lowest first (none: no selector). */
+export type ModelEntry = { id: string; name: string; efforts?: string[] }
+const EFFORT_LABEL: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+const EFFORT_SHORT: Record<string, string> = { xhigh: 'XHigh' }
+/** "" is the model's own default (OpenCode without a variant). */
+export const effortLabel = (e: string, short = false) => (!e ? 'Default' : (short && EFFORT_SHORT[e]) || EFFORT_LABEL[e] || `${e[0].toUpperCase()}${e.slice(1)}`)
+
+/** The effort levels of the model chosen in the picker ("provider/model" for OpenCode, the id for Claude Code). */
+export function effortsOf(models: { providers: { id: string; models: ModelEntry[] }[] } | null, client: Client, value: string): string[] {
+  for (const p of models?.providers ?? []) {
+    for (const m of p.models ?? []) {
+      if ((client === 'claude' ? m.id : `${p.id}/${m.id}`) === value) return Array.isArray(m.efforts) ? m.efforts.filter((e) => typeof e === 'string' && e) : []
+    }
+  }
+  return []
+}
+/** What the selector offers: the levels, and "Default" first when the model has no medium to start on. */
+export const effortChoices = (efforts: string[]): string[] => (!efforts.length ? [] : efforts.includes('medium') ? efforts : ['', ...efforts])
+/** The first wanted level the model offers (the session's, then the one used last with this model), else its default:
+ *  medium when it has it, otherwise none. */
+export function chooseEffort(efforts: string[], ...wanted: (string | undefined)[]): string {
+  const choices = effortChoices(efforts)
+  if (!choices.length) return ''
+  return wanted.find((w): w is string => w !== undefined && choices.includes(w)) ?? choices.find((c) => c === 'medium') ?? ''
+}
+/** The effort OpenCode says the last message of a session was sent with, if it said. */
+export function lastEffort(messages: Message[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].info.role === 'user') return messages[i].info.variant || undefined
+  return undefined
+}
+
 // ------------------------------------------------------------------ what the page remembers (this browser only)
 export type ChatMemory = {
   client?: Client
@@ -219,6 +252,8 @@ export type ChatMemory = {
   open?: boolean                        // a chat was open (phones: on the whole screen)
   view?: 'chats' | 'projects'           // general conversations, or sessions grouped by project
   expanded?: string[]                   // project folders unfolded in the list
+  effort?: Record<string, string>       // "<client>|<model>" -> the effort chosen last with that model
+  sessionEffort?: Record<string, string>  // session -> the effort chosen in it (the newest last, a few hundred kept)
 }
 const MEMORY = 'och-chat-state'
 export function recall(): ChatMemory {
@@ -226,5 +261,17 @@ export function recall(): ChatMemory {
 }
 export function remember(change: (m: ChatMemory) => ChatMemory): void {
   try { localStorage.setItem(MEMORY, JSON.stringify(change(recall()))) } catch { /* private mode: nothing kept */ }
+}
+const MAX_SESSION_EFFORTS = 300
+/** Keeps the effort chosen with a model, and in a session when one is open. */
+export function rememberEffort(client: Client, model: string, effort: string, session: string | null): void {
+  remember((m) => {
+    const next: ChatMemory = { ...m, effort: { ...m.effort, [`${client}|${model}`]: effort } }
+    if (session) {
+      const kept = Object.entries(m.sessionEffort ?? {}).filter(([id]) => id !== session)
+      next.sessionEffort = Object.fromEntries([...kept, [session, effort]].slice(-MAX_SESSION_EFFORTS))
+    }
+    return next
+  })
 }
 

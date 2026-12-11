@@ -14,6 +14,8 @@ export const MODES = { ask: 'manual', acceptEdits: 'acceptEdits', bypass: 'bypas
 const IDLE_MS = 10 * 60 * 1000
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const MAX_SESSIONS = 100
+/** The levels of `claude --effort`, lowest first: offered for the models of the person's own plan only. */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** Claude Code's folder name for a project: every character that is not a letter or a digit becomes '-'. */
 export const projectSlug = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-')
@@ -243,8 +245,8 @@ export function ownModels(home, { files = 30, tail = 256 * 1024 } = {}) {
   const out = []
   for (const family of FAMILIES) {
     const ids = [...seen].filter((id) => id.startsWith(`claude-${family}-`)).sort(newer).reverse()
-    if (ids.length) out.push({ id: ids[0], name: modelName(ids[0]) })
-    else if (family !== 'fable') out.push({ id: family, name: `${family[0].toUpperCase()}${family.slice(1)} (latest)` })
+    if (ids.length) out.push({ id: ids[0], name: modelName(ids[0]), efforts: EFFORTS })
+    else if (family !== 'fable') out.push({ id: family, name: `${family[0].toUpperCase()}${family.slice(1)} (latest)`, efforts: EFFORTS })
   }
   return out
 }
@@ -371,12 +373,13 @@ export class ClaudeSessions {
 
   /** `--allow-dangerously-skip-permissions` only makes bypass selectable later in the session: the mode stays the chosen
    *  one. Claude Code refuses to start with it as root (checked with 2.1.341), so there it is left out. */
-  args(id, { mode, agent, model }, resume) {
+  args(id, { mode, agent, model, effort }, resume) {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--permission-prompt-tool', 'stdio', ...(this.root ? [] : ['--allow-dangerously-skip-permissions']), '--permission-mode', MODES[mode] ?? 'manual',
       resume ? '--resume' : '--session-id', id]
     if (agent) args.push('--agent', agent)
     if (model?.own) args.push('--model', model.own)   // a model of the person's own plan
+    if (model?.own && EFFORTS.includes(effort)) args.push('--effort', effort)   // a session flag: another level is another process
     const settings = path.join(this.dataDir, 'claude-settings.json')   // the Office hook, written by och when the Office is on
     if (fs.existsSync(settings)) args.push('--settings', settings)
     const mcp = path.join(this.configDir, 'claude-mcp.json')
@@ -395,9 +398,12 @@ export class ClaudeSessions {
   }
 
   start(dir, id, opts) {
-    const key = JSON.stringify([opts.agent ?? null, opts.model?.id ?? null, opts.model?.own ?? null])
+    const key = JSON.stringify([opts.agent ?? null, opts.model?.id ?? null, opts.model?.own ?? null,
+      opts.model?.own && EFFORTS.includes(opts.effort) ? opts.effort : null])
     const old = this.live.get(id)
     if (old && old.key === key) return old
+    // Only the effort changed while a turn runs: that turn goes on; the new level applies from the next start.
+    if (old?.busy && old.key.replace(/,[^,]*\]$/, '') === key.replace(/,[^,]*\]$/, '')) return old
     if (old) this.stop(id)
     const resume = fs.existsSync(path.join(this.projectDir(dir), `${id}.jsonl`))
     const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', this.bin, ...this.args(id, opts, resume)]] : [this.bin, this.args(id, opts, resume)]

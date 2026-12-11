@@ -187,7 +187,8 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
                 if req["t"] != "req":   # a "config" frame after the settings change
                     continue
                 seen.append(req)
-                data = {"own": [{"id": "", "name": "Default"}, {"id": "claude-opus-5-5", "name": "Opus 5.5"}, {"id": "x; rm -rf", "name": "bad"}]} \
+                data = {"own": [{"id": "", "name": "Default"}, {"id": "claude-opus-5-5", "name": "Opus 5.5", "efforts": ["low", "max", "Bad One"]},
+                                {"id": "x; rm -rf", "name": "bad"}]} \
                     if req["op"] == "models" else {"ok": True}
                 ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
         thread = threading.Thread(target=fake_runner)
@@ -215,14 +216,17 @@ def test_claude_sessions_modes_and_delete_through_a_fake_runner(client):
         models = client.get(f"/api/agents/{runner}/models", params=where, headers=ADMIN).json()
         assert [(g["name"], [m["id"] for m in g["models"]]) for g in models["providers"][:2]] == [
             ("OpenCode Harbor", ["och-autoswitch"]), ("Your Claude account", ["own:claude-opus-5-5"])]   # no "Default", the bad name dropped
+        assert models["providers"][1]["models"][0]["efforts"] == ["low", "max"]   # effort levels for the own models only
+        assert "efforts" not in models["providers"][0]["models"][0]
         # A model of the person's own plan goes to the runner by name, never through this app.
         assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
-                           json={**where, "text": "hi", "model": "own:claude-opus-5-5"}).status_code == 202
+                           json={**where, "text": "hi", "model": "own:claude-opus-5-5", "effort": "max"}).status_code == 202
         assert client.post(f"/api/agents/{runner}/sessions/{CLAUDE_SESSION}/prompt", headers=ADMIN,
                            json={**where, "text": "hi", "model": "own:Bad Name"}).status_code == 422
         thread.join(5)
     assert [s["op"] for s in seen] == ["prompt", "mode", "remove", "remove", "create", "models", "prompt"]
     assert seen[6]["args"]["claude_model"] == {"own": "claude-opus-5-5"}
+    assert seen[6]["args"]["effort"] == "max"
     assert seen[0]["args"] == {"directory": "/home/me/code", "session": CLAUDE_SESSION, "text": "hi", "client": "claude", "agent": "reviewer",
                                "mode": "acceptEdits", "claude_model": {"id": "och-autoswitch", "context": 128000}}
     assert seen[1]["args"]["mode"] == "bypass"
@@ -250,19 +254,50 @@ def test_commands_shell_compact_and_undo_reach_the_runner(client):
         base = f"/api/agents/{runner}"
         assert client.get(f"{base}/commands", params=where, headers=ADMIN).json()[0]["name"] == "review"
         r = client.post(f"{base}/sessions/ses_abc/command", headers=ADMIN,
-                        json={**where, "command": "/review", "arguments": "last commit", "provider": "p", "model": "m", "agent": "build"})
+                        json={**where, "command": "/review", "arguments": "last commit", "provider": "p", "model": "m", "agent": "build", "effort": "high"})
         assert r.status_code == 202, r.text
         assert client.post(f"{base}/sessions/ses_abc/command", headers=ADMIN, json={**where, "command": "rm -rf"}).status_code == 422
         # "!ls" runs without asking: through Remote only once bypass is allowed there.
         assert client.post(f"{base}/sessions/ses_abc/shell", headers=REMOTE, json={**where, "text": "ls"}).status_code == 403
         assert client.post(f"{base}/sessions/ses_abc/shell", headers=ADMIN, json={**where, "text": "ls"}).status_code == 202
-        assert client.post(f"{base}/sessions/ses_abc/compact", headers=ADMIN, json={**where, "provider": "p", "model": "m"}).status_code == 202
+        assert client.post(f"{base}/sessions/ses_abc/compact", headers=ADMIN, json={**where, "provider": "p", "model": "m", "effort": "low"}).status_code == 202
         assert client.post(f"{base}/sessions/ses_abc/undo", headers=ADMIN, json={**where, "redo": True}).status_code == 200
         thread.join(5)
     assert [s["op"] for s in seen] == ["commands", "command", "shell", "compact", "undo"]
     assert seen[1]["args"] == {"directory": "/home/me/code", "session": "ses_abc", "client": "opencode", "agent": "build",
-                               "model": {"providerID": "p", "modelID": "m"}, "command": "review", "arguments": "last commit"}
+                               "model": {"providerID": "p", "modelID": "m"}, "command": "review", "arguments": "last commit", "effort": "high"}
     assert seen[4]["args"]["redo"] is True
+    assert seen[3]["args"]["effort"] == "low"
+
+
+def test_effort_is_checked_and_opencode_variants_come_back_as_efforts(client):
+    client.put("/api/agents/settings", headers=ADMIN, json={"allowed_dirs": ["/home/me/code"]})
+    seen = []
+    with client.websocket_connect("/runner/ws") as ws:
+        ws.send_text(json.dumps(HELLO))
+        runner = json.loads(ws.receive_text())["id"]
+
+        def fake_runner():
+            while len(seen) < 2:
+                req = json.loads(ws.receive_text())
+                if req["t"] != "req":
+                    continue
+                seen.append(req)
+                data = {"default": {}, "providers": [{"id": "p", "name": "P", "models": [
+                    {"id": "m", "name": "M", "variants": ["low", "medium", "high", "<script>"]}, {"id": "n", "name": "N"}, {"id": "o", "variants": []}]},
+                    "junk"]} if req["op"] == "models" else {"ok": True}
+                ws.send_text(json.dumps({"t": "res", "id": req["id"], "ok": True, "data": data}))
+        thread = threading.Thread(target=fake_runner)
+        thread.start()
+        base = f"/api/agents/{runner}"
+        turn = {"directory": "/home/me/code", "text": "hi", "provider": "p", "model": "m"}
+        for bad in ("HIGH", "x", "a" * 13, "hi gh", "high;"):
+            assert client.post(f"{base}/sessions/ses_abc/prompt", headers=ADMIN, json={**turn, "effort": bad}).status_code == 422, bad
+        assert client.post(f"{base}/sessions/ses_abc/prompt", headers=ADMIN, json={**turn, "effort": "xhigh"}).status_code == 202
+        models = client.get(f"{base}/models", params={"directory": "/home/me/code"}, headers=ADMIN).json()
+        thread.join(5)
+    assert seen[0]["op"] == "prompt" and seen[0]["args"]["effort"] == "xhigh"
+    assert models["providers"][0]["models"] == [{"id": "m", "name": "M", "efforts": ["low", "medium", "high"]}, {"id": "n", "name": "N"}, {"id": "o"}]
 
 
 def test_the_runners_own_folder_for_general_chats_is_allowed_and_nothing_next_to_it(client):

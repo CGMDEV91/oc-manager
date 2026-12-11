@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ClaudeSessions, MODES, UUID } from './och-runner-claude.mjs'
+import { ClaudeSessions, EFFORTS, MODES, UUID } from './och-runner-claude.mjs'
 import { withLegacy } from './och-migration.mjs'
 import { decodeFiles, openCodeParts, readPiece, slim } from './och-runner-files.mjs'
 import { ownProviders } from './och-runner-own.mjs'
@@ -27,6 +27,16 @@ const PERMISSION_ID = /^per_[A-Za-z0-9]{1,64}$/
 export const EVENT_TYPES = new Set(['message.updated', 'message.removed', 'message.part.updated', 'message.part.removed',
   'message.part.delta', 'session.created', 'session.updated', 'session.deleted', 'session.status', 'session.idle',
   'session.error', 'permission.asked', 'permission.replied', 'todo.updated'])
+
+const EFFORT = /^[a-z]{2,12}$/
+const VARIANT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+/** The variants (reasoning effort levels) OpenCode lists for a model, lowest first, unknown names last; none: nothing. */
+export function variants(model) {
+  const names = Object.keys(model?.variants && typeof model.variants === 'object' ? model.variants : {}).filter((n) => EFFORT.test(n))
+  const rank = (n) => { const i = VARIANT_ORDER.indexOf(n); return i < 0 ? VARIANT_ORDER.length : i }
+  return names.length ? { variants: names.sort((a, b) => rank(a) - rank(b)) } : {}
+}
 
 const log = (...a) => console.log(new Date().toISOString(), ...a)
 
@@ -148,7 +158,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
         const own = typeof args.claude_model?.own === 'string' && /^[a-z][a-z0-9.\[\]-]{1,60}$/.test(args.claude_model.own) ? args.claude_model.own : null
         const model = own ? { own } : args.claude_model?.id ? { id: String(args.claude_model.id), context: Number(args.claude_model.context) || 128000 } : null
         claude.prompt(dir, args.session, args.text, { mode: args.mode === undefined ? undefined : mode(args.mode), noBypass: args.no_bypass === true,
-          agent: typeof args.agent === 'string' ? args.agent : null, model }, files)
+          agent: typeof args.agent === 'string' ? args.agent : null, model, effort: own && EFFORTS.includes(args.effort) ? args.effort : null }, files)
         return { ok: true }
       }
       const dir = await session(args)
@@ -156,6 +166,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       const body = { parts: files.length ? openCodeParts(args.text, files, uploadsDir, args.session) : [{ type: 'text', text: args.text }] }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
+      if (EFFORT.test(args.effort ?? '')) body.variant = args.effort   // one of the model's variants (its reasoning effort)
       await fetchJson('POST', `/session/${args.session}/prompt_async${q(dir)}`, body)
       return { ok: true }
     },
@@ -178,6 +189,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       const body = { command: name, arguments: rest }
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = `${args.model.providerID}/${args.model.modelID}`
+      if (EFFORT.test(args.effort ?? '')) body.variant = args.effort
       fetchJson('POST', `/session/${args.session}/command${q(dir)}`, body, { wait: false }).catch(() => undefined)
       return { ok: true }
     },
@@ -234,7 +246,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       if (isClaude(args)) return { own: claude.ownModels() }
       const data = await fetchJson('GET', `/config/providers${q(folder(args))}`)
       return { default: data?.default ?? {}, providers: (data?.providers ?? []).map((p) => ({ id: p.id, name: p.name ?? p.id,
-        models: Object.values(p.models ?? {}).map((m) => ({ id: m.id, name: m.name ?? m.id })) })) }
+        models: Object.values(p.models ?? {}).map((m) => ({ id: m.id, name: m.name ?? m.id, ...variants(m) })) })) }
     },
     async permissions(args) {
       if (isClaude(args)) return claude.permissions(folder(args))

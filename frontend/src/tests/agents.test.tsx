@@ -5,7 +5,9 @@ import { highlight, langOf } from '../components/chatHighlight'
 import { actionsLabel, ChatFiles, itemsOf, TurnView, turnsOf } from '../components/chatThread'
 import { blocks, Markdown } from '../components/markdown'
 import Agents, { allowedFolder, Composer, keepModel, longPaste, modelGroups, PermissionCard, type AgentSettings } from '../pages/Agents'
-import { applyEvent, builtins, emptyChat, lastModel, matchCommands, mergeMessages, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
+import { useState } from 'react'
+import { dictated } from '../hooks/useDictation'
+import { applyEvent, builtins, chooseEffort, effortChoices, effortsOf, emptyChat, lastEffort, lastModel, matchCommands, mergeMessages, modesFor, parseInput, placeholderTitle, titleFrom, toolLabel, visibleText, type ChatState } from '../services/agentChat'
 import { answer } from './answer'
 
 const S = 'ses_one'
@@ -727,5 +729,175 @@ describe('second review fixes', () => {
     expect(mode()).toContain('Ask')
     fireEvent.click(within(screen.getByLabelText('Session list')).getByText('Fix the build'))   // the list kept the new one too
     await waitFor(() => expect(mode()).toContain('Ask'))
+  })
+})
+
+describe('effort', () => {
+  const models = { default: {}, providers: [
+    { id: 'p', name: 'P', models: [{ id: 'm', name: 'M', efforts: ['low', 'medium', 'high'] }, { id: 'n', name: 'N' }, { id: 'v', name: 'V', efforts: ['low', 'high'] }] },
+    { id: 'claude', name: 'Your Claude account', models: [{ id: 'own:opus', name: 'Opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }] }] }
+
+  it('belongs to the model chosen, starts on medium, else on no level at all', () => {
+    expect(effortsOf(models, 'opencode', 'p/m')).toEqual(['low', 'medium', 'high'])
+    expect(effortsOf(models, 'opencode', 'p/n')).toEqual([])
+    expect(effortsOf(models, 'claude', 'own:opus')).toHaveLength(5)
+    expect(effortsOf(null, 'claude', 'own:opus')).toEqual([])
+    expect(chooseEffort(['low', 'medium', 'high'])).toBe('medium')
+    expect(chooseEffort(['low', 'medium', 'high'], undefined, 'max', 'high')).toBe('high')   // the first one the model offers
+    expect(effortChoices(['low', 'high'])).toEqual(['', 'low', 'high'])
+    expect(chooseEffort(['low', 'high'])).toBe('')   // "Default": no variant sent
+    expect(chooseEffort([], 'high')).toBe('')
+    expect(lastEffort([{ info: { id: 'u', sessionID: S, role: 'user', variant: 'high' }, parts: [] },
+      { info: { id: 'a', sessionID: S, role: 'assistant' }, parts: [] }])).toBe('high')
+  })
+
+  function withModels(list: unknown) {
+    const before = fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => (url.includes('/models?')
+      ? new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } }) : before(url, init))))
+  }
+
+  it('is offered only for a model that has levels, sent with the message and remembered per model and session', async () => {
+    withModels({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch', efforts: ['low', 'medium', 'high'] }] },
+      { id: 'onprem', name: 'Team OnPremise', models: [{ id: 'qwen-coder', name: 'Qwen Coder' }] }] })
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    const chip = await screen.findByRole('button', { name: 'Effort' })
+    expect(chip.textContent).toContain('Medium')
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('option', { name: /^High/ }))
+    expect(screen.getByRole('button', { name: 'Effort' }).textContent).toContain('High')
+    const memory = JSON.parse(localStorage.getItem('och-chat-state')!)
+    expect(memory.effort['opencode|fam-autoswitch/och-autoswitch']).toBe('high')
+    expect(memory.sessionEffort[S]).toBe('high')
+    // A model without levels: no selector. Back to the first one, its level is still the one chosen.
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    fireEvent.click(await screen.findByText('Qwen Coder'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    fireEvent.click(await screen.findByRole('option', { name: /^Autoswitch/ }))
+    expect((await screen.findByRole('button', { name: 'Effort' })).textContent).toContain('High')
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'think hard' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/prompt'))).toBe(true))
+    expect(calls.find((c) => c.path.endsWith('/prompt'))!.body.effort).toBe('high')
+  })
+
+  it("Claude Code: your own models have levels, medium first; this app's do not", async () => {
+    localStorage.setItem('och-chat-state', JSON.stringify({ client: 'claude' }))
+    withModels({ default: {}, providers: [{ id: 'claude', name: 'Your Claude account', models: [{ id: 'own:opus', name: 'Opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }] },
+      { id: 'fam-x', name: 'OCH - X', models: [{ id: 'x', name: 'X' }] }] })
+    render(<Agents />)
+    const chip = await screen.findByRole('button', { name: 'Effort' })
+    expect(chip.textContent).toContain('Medium')
+    fireEvent.click(chip)
+    expect(screen.getAllByRole('option')).toHaveLength(5)   // no "Default": the model has medium
+    fireEvent.click(screen.getByRole('option', { name: /^Extra high/ }))
+    expect(screen.getByRole('button', { name: 'Effort' }).textContent).toContain('XHigh')
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/prompt'))).toBe(true))
+    const sent = calls.find((c) => c.path.endsWith('/prompt'))!.body
+    expect([sent.client, sent.model, sent.effort]).toEqual(['claude', 'own:opus', 'xhigh'])
+    expect(JSON.parse(localStorage.getItem('och-chat-state')!).sessionEffort.ses_new).toBe('xhigh')   // the new session keeps it
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    fireEvent.click(await screen.findByText('X'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull())
+  })
+})
+
+/** A fake of the browser's speech recognition: the test says what it heard. */
+class FakeSpeech {
+  static last: FakeSpeech | null = null
+  continuous = false; interimResults = false; lang = ''
+  started = false; stopped = false; aborted = false
+  onresult: ((e: unknown) => void) | null = null
+  onerror: ((e: unknown) => void) | null = null
+  onend: (() => void) | null = null
+  constructor() { FakeSpeech.last = this }
+  start() { this.started = true }
+  stop() { this.stopped = true }
+  abort() { this.aborted = true }
+  hear(...pieces: [string, boolean][]) {
+    const results = pieces.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+    act(() => this.onresult?.({ results }))
+  }
+}
+
+function Box({ onSend = () => {} }: { onSend?: () => void }) {
+  const [v, setV] = useState('Hello')
+  return <Composer value={v} onChange={setV} onSend={onSend} onStop={() => {}} busy={false} disabled={false} />
+}
+
+describe('voice dictation', () => {
+  beforeEach(() => { FakeSpeech.last = null; vi.stubGlobal('SpeechRecognition', FakeSpeech) })
+
+  it('writes what is heard after what was typed: guesses live, final words kept', () => {
+    render(<Box />)
+    const mic = screen.getByRole('button', { name: 'Dictate' })
+    expect(mic.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(mic)
+    const rec = FakeSpeech.last!
+    expect([rec.started, rec.continuous, rec.interimResults, rec.lang]).toEqual([true, true, true, navigator.language])
+    expect(screen.getByRole('button', { name: 'Stop dictation' }).getAttribute('aria-pressed')).toBe('true')
+    const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+    rec.hear(['wor', false])
+    expect(box.value).toBe('Hello wor')
+    rec.hear(['world', true], ['and more', false])
+    expect(box.value).toBe('Hello world and more')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+    expect(rec.stopped).toBe(true)
+    act(() => rec.onend?.())
+    expect(box.value).toBe('Hello world')   // the words still being guessed are dropped
+    expect(screen.getByRole('button', { name: 'Dictate' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('Esc stops; sending ends it without writing anything more', () => {
+    const onSend = vi.fn()
+    render(<Box onSend={onSend} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }))
+    const rec = FakeSpeech.last!
+    fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Escape' })
+    expect(rec.stopped).toBe(true)
+    act(() => rec.onend?.())
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }))
+    const again = FakeSpeech.last!
+    again.hear(['send this', true])
+    fireEvent.click(screen.getByLabelText('Send'))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(again.aborted).toBe(true)
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeTruthy()
+  })
+
+  it('says when the microphone is blocked, and is hidden where the browser has no speech recognition', () => {
+    render(<Box />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }))
+    act(() => FakeSpeech.last!.onerror?.({ error: 'not-allowed' }))
+    act(() => FakeSpeech.last!.onend?.())
+    expect(screen.getByRole('alert').textContent).toBe('Microphone blocked: allow it in the browser')
+    cleanup()
+    vi.unstubAllGlobals()
+    render(<Box />)
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull()
+  })
+
+  it('joins the words heard to the text before them', () => {
+    const r = (...p: [string, boolean][]) => Object.assign(p.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })), {})
+    expect(dictated('', r(['hi', true]))).toEqual({ kept: 'hi', text: 'hi' })
+    expect(dictated('Note: ', r(['one', true], [' two', true], ['thr', false]))).toEqual({ kept: 'Note: one two', text: 'Note: one two thr' })
+  })
+})
+
+describe('send and stop buttons', () => {
+  it('Send is muted while there is nothing to send; Stop shows while a turn runs', () => {
+    const { rerender } = render(<Composer value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} disabled={false} />)
+    expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(true)
+    rerender(<Composer value="go" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} disabled={false} />)
+    expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(false)
+    const onStop = vi.fn()
+    rerender(<Composer value="go" onChange={() => {}} onSend={() => {}} onStop={onStop} busy disabled={false} />)
+    expect(screen.queryByLabelText('Send')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Stop'))
+    expect(onStop).toHaveBeenCalled()
   })
 })

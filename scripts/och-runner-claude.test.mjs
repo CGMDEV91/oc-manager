@@ -196,6 +196,36 @@ test("a model of the person's own plan goes with --model and no proxy; attached 
   assert.deepEqual(shown.map((p) => [p.type, p.filename ?? p.text]), [['text', 'what is this?'], ['file', 'shot.png']])
 })
 
+test("effort goes with --effort for the person's own models only, and another level respawns the session with --resume", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
+  const fake = fakeClaude()
+  const claude = new ClaudeSessions({ bin: 'claude', home, dataDir: path.join(home, 'data'), configDir: path.join(home, 'cfg'), token: 'tok',
+    proxyUrl: 'http://127.0.0.1:8787/anthropic', emit: () => {}, spawnFn: fake.spawnFn })
+  const dir = path.join(home, 'code')
+  const { id } = claude.create(dir)
+  claude.prompt(dir, id, 'one', { mode: 'ask', model: { own: 'opus' }, effort: 'high' })
+  const first = fake.spawned[0]
+  assert.equal(first.args[first.args.indexOf('--effort') + 1], 'high')
+  first.proc.stdout.write(`${L({ type: 'result', subtype: 'success' })}\n`)
+  await new Promise((r) => setImmediate(r))
+  claude.prompt(dir, id, 'same', { mode: 'ask', model: { own: 'opus' }, effort: 'high' })
+  assert.equal(fake.spawned.length, 1)   // same level: the same process
+  fs.mkdirSync(claude.projectDir(dir), { recursive: true })
+  fs.writeFileSync(path.join(claude.projectDir(dir), `${id}.jsonl`), `${L({ type: 'user', message: { content: 'one' } })}\n`)
+  fake.spawned[0].proc.stdout.write(`${L({ type: 'result', subtype: 'success' })}\n`)   // turn 'same' ends
+  await new Promise((r) => setImmediate(r))
+  claude.prompt(dir, id, 'two', { mode: 'ask', model: { own: 'opus' }, effort: 'max' })
+  const second = fake.spawned[1]
+  assert.ok(second.args.includes('--resume'))
+  assert.equal(second.args[second.args.indexOf('--effort') + 1], 'max')
+  claude.prompt(dir, id, 'three', { mode: 'ask', model: { id: 'och-autoswitch', context: 128000 }, effort: 'max' })
+  assert.equal(fake.spawned[2].args.includes('--effort'), false)   // not for this app's models
+  assert.equal(claude.args(id, { mode: 'ask', model: { own: 'opus' }, effort: 'turbo' }, false).includes('--effort'), false)
+  assert.deepEqual(claude.ownModels()[0].efforts, ['low', 'medium', 'high', 'xhigh', 'max'])
+  claude.stopAll()
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
 test("lines Claude Code adds by itself are never shown as the person's messages", () => {
   const user = (content, uuid) => L({ type: 'user', uuid, message: { role: 'user', content } })
   const lines = [
@@ -327,4 +357,16 @@ test('read back, a reply keeps the part ids it was streamed with, also after an 
   const line = (content) => JSON.stringify({ type: 'assistant', uuid: 'u', timestamp: '2026-12-11T00:00:00Z', message: { id: 'msg_A', model: 'm', content } })
   const msgs = messagesFromLines([line([{ type: 'thinking', thinking: '', signature: 'x' }]), line([{ type: 'text', text: 'Hi' }])], 'S')
   assert.deepEqual(msgs[0].parts.map((p) => p.id), ['msg_A-1'])
+})
+
+test('a new effort during a running turn keeps that turn going', async () => {
+  const { ClaudeSessions } = await import('./och-runner-claude.mjs')
+  const s = Object.create(ClaudeSessions.prototype)
+  const key = (e) => JSON.stringify([null, 'claude-opus-5-5', true, e])
+  let stopped = 0
+  s.live = new Map([['S', { key: key('medium'), busy: true }]])
+  s.stop = () => { stopped++ }
+  const kept = s.start('/d', 'S', { model: { id: 'claude-opus-5-5', own: true }, effort: 'high' })
+  assert.equal(kept.key, key('medium'))
+  assert.equal(stopped, 0)
 })

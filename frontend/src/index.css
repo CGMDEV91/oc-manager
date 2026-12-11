@@ -499,27 +499,50 @@ body {
 .chat-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow); }
 .chat-composer textarea { display: block; width: 100%; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); padding: .8rem 1rem .3rem; font-size: 14.5px; line-height: 1.5; max-height: 240px; }
 .chat-tools { display: flex; align-items: flex-end; gap: .5rem; padding: .35rem .5rem .5rem .6rem; }
-.chat-send { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), var(--accent-2)); transition: opacity .15s, transform .1s; }
-.chat-send:disabled { opacity: .35; }
-.chat-send:not(:disabled):active { transform: scale(.95); }
-.chat-stop { background: var(--bad); color: #fff; }
+.chat-tools { --stop-ring: #ff5f63; }
+/* Send: a round accent button that lifts on hover; muted, without the gradient, while there is nothing to send. */
+.chat-send { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 1px solid transparent; color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 75%, transparent); transition: transform .15s, box-shadow .15s, background .15s, color .15s; }
+.chat-send:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 10px 22px -8px var(--accent); }
+.chat-send:not(:disabled):active { transform: translateY(0) scale(.94); }
+.chat-send:disabled { cursor: not-allowed; color: var(--muted); background: var(--surface-2); border-color: var(--border); box-shadow: none; }
+.chat-send:focus-visible, .chat-mic:focus-visible, .chat-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Stop: the same size, a dark button with a red ring and a filled red square; a soft ring pulses while the turn runs. */
+.chat-send.chat-stop { color: var(--stop-ring); background: #161925; border-color: transparent; box-shadow: inset 0 0 0 2px var(--stop-ring), 0 6px 16px -8px rgb(0 0 0 / .6); }
+.chat-send.chat-stop:hover { transform: translateY(-1px); background: #1d2131; box-shadow: inset 0 0 0 2px var(--stop-ring), 0 10px 22px -10px var(--stop-ring); }
+.chat-stop::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--stop-ring); opacity: 0; animation: stop-ring 1.8s ease-out infinite; pointer-events: none; }
+:root[data-theme="light"] .chat-tools { --stop-ring: #e0393d; }
+:root[data-theme="light"] .chat-send.chat-stop { background: #1f2333; }
+:root[data-theme="light"] .chat-send.chat-stop:hover { background: #2a2f44; }
+@keyframes stop-ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.45); opacity: 0; } }
+/* Dictation: the microphone turns red and pulses gently while it listens. */
+.chat-mic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 999px; color: var(--muted); transition: background .15s, color .15s; }
+.chat-mic:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.chat-mic:disabled { opacity: .45; }
+.chat-mic[aria-pressed="true"], .chat-mic[aria-pressed="true"]:hover { color: #fff; background: var(--stop-ring); animation: mic-pulse 1.5s ease-in-out infinite; }
+@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--stop-ring) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.chat-mic-error { padding: 0 .75rem .45rem; font-size: 0.75rem; color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .chat-stop::after, .chat-mic[aria-pressed="true"] { animation: none; } .chat-send:not(:disabled):hover { transform: none; } }
 
 .chat-fullscreen { position: fixed; inset: 0; z-index: 40; display: flex; background: var(--bg); padding-bottom: env(safe-area-inset-bottom); }
 .chat-fullscreen .chat-main { flex: 1; border-radius: 0; border: 0; }
 .chat-fullscreen .chat-head { padding: .6rem .75rem; padding-top: max(.6rem, env(safe-area-inset-top)); }
 .chat-fullscreen .chat-scroll { padding: 1rem .75rem .5rem; }
 .chat-fullscreen .chat-bottom { padding: 0 .6rem .6rem; }
-.chat-picks { display: flex; flex: 1; min-width: 0; align-items: center; gap: .3rem; }
+.chat-picks { display: flex; flex: 1; min-width: 0; align-items: center; gap: .3rem; overflow: hidden; }
 .pick-chip { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; max-width: 200px; height: 32px; padding: 0 .6rem; border-radius: 9px; border: 1px solid transparent; font-size: 12.5px; color: var(--ink-2); transition: background .15s, border-color .15s, color .15s; }
 .pick-chip:nth-child(2) { max-width: 300px; }
 .pick-chip:hover, .pick-chip[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border); color: var(--ink); }
 .pick-chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
 .pick-danger { color: var(--bad); }
 .pick-danger:hover { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
-/* On a phone the three choices share the row in proportion, the model getting the most room; nothing scrolls sideways. */
+/* On a phone the choices share the row in proportion, the model getting the most room; nothing scrolls sideways. */
 @media (max-width: 640px) {
-  .chat-picks { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr) minmax(0, .9fr); gap: .2rem; }
-  .pick-chip, .pick-chip:nth-child(2) { max-width: none; width: 100%; padding: 0 .45rem; gap: .25rem; font-size: 12px; }
+  .chat-tools { gap: .3rem; padding-left: .4rem; }
+  .chat-picks { gap: .2rem; }
+  .pick-chip, .pick-chip:nth-child(2) { flex: .9 1 0; max-width: none; padding: 0 .4rem; gap: .25rem; font-size: 12px; }
+  .chat-picks > .pick-chip[aria-label="Model"] { flex-grow: 1.5; }
+  .chat-picks > .pick-chip[aria-label="Effort"] { flex-grow: .75; }
+  .chat-tools .chat-clip, .chat-tools .chat-mic { width: 30px; }
 }
 
 .pick-panel { position: fixed; z-index: 60; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface-solid); box-shadow: 0 24px 60px -12px rgb(0 0 0 / .55); outline: none; }
